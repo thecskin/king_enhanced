@@ -24,6 +24,7 @@
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/carv/AbsSettings.h"
 #include "game/vehicle/carv/CarVBase.h"
+#include "game/vehicle/carv/OncomingSettings.h"
 #include "game/vehicle/tech/TechData.h"
 #include "game/vehicle/tech/TechDataLoader.h"
 #include "game/vehicle/wear/VehicleStateRecord.h"
@@ -627,6 +628,8 @@ void DrawPlayerVehicleSection() {
     gAbsSettings.DrawUi();
     ImGui::SeparatorText("Наложенные машины трафика");
     gGhostOverlapSettings.DrawUi();
+    ImGui::SeparatorText("Встречные для трафика");
+    gOncomingSettings.DrawUi();
     Vehicle* const veh = PlayerVehicle();
     if (!veh) {
         ImGui::TextDisabled("Нет заезда");
