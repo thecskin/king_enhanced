@@ -2925,6 +2925,15 @@ static void BlendCurveDown(ResponseCurve& c, float a) {
     c.BlendFractionDown(a);
 }
 
+namespace {
+
+// Доля сцепления колеса, на которой ABS держит тормозное усилие
+constexpr double kAbsGripShare = 0.9;
+// Ниже этой скорости, м/с, ABS не вмешивается: колесо блокируется, и машина стоит на тормозе
+constexpr double kAbsMinSpeed = 1.0;
+
+} // namespace
+
 // 0x4F3090 - распределение крутящего момента/сил тяги по колёсам. Возврат - сумма вкладов.
 float CarVBase::DistributeWheelForces() {
     (void)GetClampedFrameDt(); // результат не используется
@@ -2987,6 +2996,13 @@ float CarVBase::DistributeWheelForces() {
         }
 
         double diff = (double)drivenShare[i] - (double)torqueMag[i];
+
+        // ABS: тормоз сильнее сцепления колеса держится на доле сцепления, колесо катится и
+        // сохраняет боковые силы
+        if (mCabState.mAbsFitted != 0 && std::fabs(diff) > std::fabs((double)slipLoad) &&
+            std::fabs((double)torqueMag[i]) > std::fabs((double)drivenShare[i]) && std::fabs((double)mForwardSpeed) > kAbsMinSpeed) {
+            diff = std::copysign(kAbsGripShare * std::fabs((double)slipLoad), diff);
+        }
 
         if (std::fabs((double)slipLoad) >= std::fabs(diff)) {
             // SIMPLE: |slipLoad| >= |diff|.
