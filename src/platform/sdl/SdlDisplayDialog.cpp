@@ -94,7 +94,7 @@ void InitState(DialogState& state) {
     state.mPaint           = state.mInitial.paintReflections;
     state.mNoLod           = state.mInitial.noLod;
     state.mHide            = !state.mInitial.showDialog;
-    state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.policeFairAim, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce};
+    state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.policeFairAim, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce, state.mInitial.tyreSmoke};
 }
 
 void ReadState(const DialogState& state, DisplayChoice& choice) {
@@ -116,6 +116,7 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.policeFairAim    = state.mGameplay.policeFairAim;
     choice.trafficDensity   = state.mGameplay.trafficDensity;
     choice.licenceMovieOnce = state.mGameplay.licenceMovieOnce;
+    choice.tyreSmoke        = state.mGameplay.tyreSmoke;
     choice.showDialog       = !state.mHide;
     ReadDisplayMode(state.mModes, state.mMode, choice.frameSize, choice.width, choice.height);
 }

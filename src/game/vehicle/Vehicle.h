@@ -3,6 +3,7 @@
 #include "core/common.h"
 #include "game/items/MovingBox.h"
 #include "game/vehicle/NetVehIn.h"
+#include "game/vehicle/TyreSmoke.h"
 #include "game/vehicle/VehicleBase.h"
 #include "game/vehicle/VehicleCargoState.h"
 #include "game/vehicle/VehicleFire.h"
@@ -277,6 +278,7 @@ public:
     // Базовый тип: у полуприцепа здесь CarVBase, у машины - производный Car_V.
     CarVBase* mCarData; // 0x5460 - объект физики; dtor освобождает
     void* mCopter;      // 0x5464 - объект вертолётной ветки (dtor класса 5 его удаляет)
+    TyreSmoke mTyreSmoke; // дым из-под шин по проскальзыванию (EmitParticles)
     // Слоты кольца событий удара
     enum {
         kImpactFront           = 0,

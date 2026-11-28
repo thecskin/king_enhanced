@@ -207,6 +207,14 @@ public:
     uint8 mRearGroupContact {};       // задняя группа: (контакт2|флаг2) && (контакт3|флаг3), при >=4
     uint8 mWheelSliding[8] {};        // per-wheel байт-флаг (привод/блок; WheelSurfaceResponse; контакт колеса - AggregateContactFlags)
     int mWheelSlipFlag[8] {};         // per-wheel флаг проскальзывания (WheelSurfaceResponse)
+    // Ветка сил колеса в DistributeWheelForces: катится, тяга сильнее сцепления (буксует), тормоз
+    // сильнее сцепления (заблокировано). Читает дым из-под шин
+    enum WheelForceArm : uint8 {
+        kWheelRolling,
+        kWheelSpinning,
+        kWheelLocked
+    };
+    WheelForceArm mWheelForceArm[8] {};
     int mFrontGroupTimer {};          // таймер/счётчик передней группы (=0 при контакте; AggregateContactFlags)
     int mRearGroupTimer {};           // таймер/счётчик задней группы (=0 при контакте; AggregateContactFlags)
     Vector3 mBodyRotPivot;            // точка поворота кузова = серед. передней оси (mRearGroup&&!mFrontGroup, иначе 0); .z всегда зануляется (IntegrateStep)

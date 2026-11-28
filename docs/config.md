@@ -24,10 +24,11 @@
 | `camera` | `CameraSettings` (`game/tasks/viewer/CameraSettings.h`) | внешняя камера и глаз в высокой кабине | [game-core.md](game-core.md#камера-и-ввод-игрока) |
 | `traffic` | `TrafficSettings` (`game/vehicle/TrafficSettings.h`) | переход трафика в подробный режим, меткость полиции | [game-core.md](game-core.md#камера-и-ввод-игрока) |
 | `career` | `CareerSettings` (`game/ai/CareerSettings.h`) | ролик о лицензиях | [game-core.md](game-core.md#камера-и-ввод-игрока) |
+| `effects` | `EffectsUserSettings` (`game/effects/EffectsUserSettings.h`) | дым из-под шин | ниже |
 | `controls` | `ControlsSettings` (`input/ControlsSettings.h`) | экранное управление | [platform.md](platform.md#джойстик-руль-геймпад-сенсорное-управление) |
 | `net` | `NetSettings` (`net/NetSettings.h`) | `port` | [state-and-network.md](state-and-network.md#сетевая-игра) |
 
-Код обращается к группам через ссылки на них: `gDisplaySettings`, `gGraphicsQuality`, `gShadowUserSettings`, `gReflectionUserSettings`, `gCameraSettings`, `gTrafficSettings`, `gCareerSettings`, `gControlsSettings`, `gNetSettings` (`core/UserSettings.cpp`).
+Код обращается к группам через ссылки на них: `gDisplaySettings`, `gGraphicsQuality`, `gShadowUserSettings`, `gReflectionUserSettings`, `gCameraSettings`, `gTrafficSettings`, `gCareerSettings`, `gEffectsUserSettings`, `gControlsSettings`, `gNetSettings` (`core/UserSettings.cpp`).
 
 ### config/dev
 
@@ -41,6 +42,7 @@
 | `dev/weather.json` | `WeatherSettings` (`game/weather/WeatherSettings.h`) | ниже |
 | `dev/dust.json` | `DustSettings` (`game/effects/DustSettings.h`) | ниже |
 | `dev/cabview.json` | `CabViewSettings` (`game/tasks/viewer/CabViewSettings.h`) | [game-core.md](game-core.md#камера-и-ввод-игрока) |
+| `dev/tyreSmoke.json` | `TyreSmokeSettings` (`game/effects/TyreSmokeSettings.h`) | ниже |
 
 В файлах лежат только значения, отличные от умолчаний, поэтому у свежей установки `settings.json` почти пуст, а файлов `dev` нет. Пример:
 
@@ -63,6 +65,10 @@
 `weather.json`: профили погоды отложенного освещения. Поле `profiles` - массив из 8 объектов (профили `[WEATHER1]`..`[WEATHER8]` файла `weather.ini`), у каждого `rain`, `sun`, `thunder`, цветовые группы `fog`, `sunEnv`, `sunSky`, `sunCloud`, `skyAmbient`, `envAmbient`, `moon` (слоты `badNight`, `badSunrise`, `badDay`, `badSunset`, `goodNight`, `goodSunrise`, `goodDay`, `goodSunset` - `[R, G, B]`, 0..255) и скаляры `farPlane`, `fogNear`, `fogFar` (слоты `badNight`, `badDay`, `goodNight`, `goodDay`). Отсчёт - `weather.ini` оригинала: в файле только отличия от него, пустой объект `{}` - профиль как в `weather.ini`. При создании задачи погоды в режиме deferred профили ставятся в таблицы погоды (`WeatherSettings::ApplyToTables`); в forward профили - сам `weather.ini`.
 
 `dust.json`: пыль из-под колёс на грунте - тряска полной пыли, клубов в секунду, время жизни, высота клуба при рождении и в конце, разброс размера, снос и вращение. Смысл и пределы полей - в подсказках раздела "Эффекты" отладочной панели.
+
+`effects.tyreSmoke` (по умолчанию `true`): дым из-под шин по проскальзыванию колеса (`game/vehicle/TyreSmoke.cpp`) у каждой машины с физикой вместо пара оригинала у передних колёс при торможении на ходу (тот шёл, скользят колёса или нет). Проскальзывание колеса, м/с: поперёк - скорость контакта на синус угла увода, вдоль - у заблокированного колеса (тормоз сильнее сцепления) вся продольная скорость, у буксующего (тяга сильнее сцепления) - видимое вращение колеса, обороты x 6 / обороты максимальной мощности. Колесо дымит, пока проходит проверка следа на дороге (скольжение с углом увода больше 10 градусов или буксование), проскальзывание не меньше `minSlip`, покрытие твёрдое (виды 1, 5, 8, 10) и это длится `holdTime` с (перерывы короче 0.25 с выдержку не сбрасывают); клубов в секунду - `puffsPerSecond`, от пятой части у `minSlip` до всех у `fullSlip`; размер клуба - пара оригинала (больше при изношенных шинах). Стоящая машина не дымит. `false` - пар оригинала.
+
+`tyreSmoke.json`: пороги дыма из-под шин - `minSlip` (2 м/с), `fullSlip` (8 м/с), `puffsPerSecond` (20 на колесо), `holdTime` (0.3 с); правятся в разделе "Эффекты" отладочной панели.
 
 ## Модуль `core/config`
 

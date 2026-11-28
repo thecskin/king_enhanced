@@ -2941,6 +2941,7 @@ float CarVBase::DistributeWheelForces() {
     // Цикл A: обнуление сил + локалей.
     for (int i = 0; i < mWheelsCount; ++i) {
         mWheelSlipFlag[i]   = 0;
+        mWheelForceArm[i]   = kWheelRolling;
         mWheelDriveForce[i] = gZeroVector;
         mWheelBrakeForce[i] = gZeroVector;
         wheelWeight[i]      = 0.0f;
@@ -3011,7 +3012,8 @@ float CarVBase::DistributeWheelForces() {
         } else {
             // COMPLEX: |slipLoad| < |diff|.
             if (std::fabs((double)drivenShare[i]) >= std::fabs((double)torqueMag[i])) {
-                mWheelSliding[i] = 1;
+                mWheelForceArm[i] = kWheelSpinning;
+                mWheelSliding[i]  = 1;
                 // Затухание сохранённой боковой силы прошлого кадра
                 mWheelSideForce[i]      = mWheelSideForce[i] * 0.1f;
                 mWheelCorneringForce[i] = mWheelCorneringForce[i] * 0.1f;
@@ -3027,6 +3029,7 @@ float CarVBase::DistributeWheelForces() {
                 continue;
             }
             // |drivenShare| < |torqueMag|: колесо скользит.
+            mWheelForceArm[i] = kWheelLocked;
             if (std::fabs((double)mForwardSpeed) > 1.0) {
                 mWheelSliding[i]  = 1;
                 mWheelSlipFlag[i] = -1;
