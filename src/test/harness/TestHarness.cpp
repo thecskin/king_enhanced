@@ -2,10 +2,17 @@
 
 #include "core/GameClock.h"
 #include "core/KingRand.h"
+#include "game/ai/AiNameIndex.h"
 #include "game/ai/Player.h"
 #include "game/blocks/BlockBase.h"
+#include "game/blocks/BlockContainer.h"
+#include "game/blocks/BlockRoom.h"
 #include "game/core/BackgroundModuleLoad.h"
 #include "game/core/TheGame.h"
+#include "game/items/MovingBox.h"
+#include "game/road/LocalRoadParameters.h"
+#include "game/road/Road.h"
+#include "game/tasks/viewer/OrbitCamera.h"
 #include "game/tasks/viewer/Viewer.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/weather/TaskWeatherAndTime.h"
@@ -17,6 +24,8 @@
 #include "graphics/frame/DeferredRenderer.h"
 #include "graphics/frame/FrameRenderer.h"
 #include "graphics/rhi/FrameCounters.h"
+#include "math/Angles.h"
+#include "math/EngineAxes.h"
 #include "platform/Window.h"
 #include "test/harness/HarnessUtil.h"
 #include "ui/menu/MenuControls.h"
@@ -24,6 +33,7 @@
 
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 #ifdef _WIN32
@@ -38,6 +48,8 @@ constexpr uint32 kMagentaSaveEvery  = 25;
 constexpr uint32 kNo3DSavedMax      = 30;
 constexpr uint32 kSeedBase          = 12345u;
 constexpr int16 kDefaultFixedStepMs = 33;
+// Телепорт к цели, комната которой ещё не загружена: пробы назад к машине через столько метров
+constexpr float kTeleportHopStep = 100.0f;
 // Метка ввода харнесса в поле which: настоящий ввод фильтр отбрасывает
 constexpr SDL_MouseID kHarnessMouse       = 0x52484D53u;
 constexpr SDL_KeyboardID kHarnessKeyboard = 0x52484B42u;
@@ -412,8 +424,63 @@ void TestHarness::RunStep(const ScenarioStep& step) {
         if (mLog) {
             fprintf(mLog, "togglefs %d at %u\n", ok ? 1 : 0, mFrame);
         }
+    } else if (command == "teleport") {
+        Teleport(step);
     } else if (command == "quit") {
         Quit();
+    }
+}
+
+// Машина игрока - на ближайшую к (x, y) дорогу, по её направлению; с z - ровно в (x, y, z), с
+// курсом - этим курсом. Модули грузятся вокруг машины, поэтому если комната цели не загружена,
+// машина встаёт в самую дальнюю загруженную точку пути, и команду повторяют
+void TestHarness::Teleport(const ScenarioStep& step) {
+    const uint32 game      = GetGameFrame();
+    Vehicle* const vehicle = gViewerInstance ? gViewerInstance->mAttachedVehicle : nullptr;
+    if (!vehicle || step.mNumberCount < 2) {
+        if (mLog) {
+            fprintf(mLog, "teleport g%u failed: %s\n", game, vehicle ? "no x y" : "no vehicle");
+        }
+        return;
+    }
+    const Vector3 from = vehicle->GetTaskPosMatrix().pos;
+    const float dx     = step.mX - from.x;
+    const float dy     = step.mY - from.y;
+    const int32 hops   = static_cast<int32>(std::sqrt(dx * dx + dy * dy) / kTeleportHopStep) + 1;
+    for (int32 hop = hops; hop > 0; --hop) {
+        const float t            = static_cast<float>(hop) / static_cast<float>(hops);
+        const bool arrived       = hop == hops;
+        const bool exact         = arrived && step.mNumberCount >= 3;
+        const Vector3 probe      = {from.x + dx * t, from.y + dy * t, exact ? step.mZ : from.z};
+        const PositionId roadPos = GetPositionIdFromVecF(probe);
+        LocalRoadParameters rp;
+        GetRoadParameters(roadPos, &rp);
+        BlockBase* room = BlockContainer::FindBlockByName(nullptr, rp.mRoomName);
+        if (!room) {
+            continue;
+        }
+        Vector3 pos       = GetCoordinatesByPosId(roadPos);
+        const Vector3 dir = GetRoadTangent(roadPos).Normalized();
+        float yaw         = static_cast<float>(-std::atan2(static_cast<double>(dir.x), static_cast<double>(dir.y)));
+        if (exact) {
+            room = ResolveRoomForBoxSegment(static_cast<BlockContainer*>(room), &pos, &probe);
+            pos  = probe;
+        }
+        if (arrived && step.mNumberCount >= 4) {
+            yaw = step.mYaw * kDegToRad;
+        }
+        const Matrix pose = Matrix::FromPosAndAngles(pos, yaw, 0.0f, 0.0f);
+        vehicle->SetVelocity(&gZeroVector);
+        vehicle->SetAngularVelocity(&gZeroVector);
+        vehicle->PlaceAtPose(room, &pose, 0);
+        gOrbitCamera.Reset();
+        if (mLog) {
+            fprintf(mLog, "teleport g%u %s room %s pos %.1f %.1f %.1f yaw %.0f\n", game, arrived ? "arrived" : "partial", room->mName, pos.x, pos.y, pos.z, yaw / kDegToRad);
+        }
+        return;
+    }
+    if (mLog) {
+        fprintf(mLog, "teleport g%u failed: no loaded room toward %.1f %.1f\n", game, step.mX, step.mY);
     }
 }
 
