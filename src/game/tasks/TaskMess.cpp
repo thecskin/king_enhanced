@@ -3,10 +3,82 @@
 #include "game/core/SceneElement.h" // GetDepthModeForRes
 #include "game/core/TheGame.h"
 #include "game/world/NamedResourceStorage.h"
+#include "input/InputManager.h"
+#include "ui/menu/MenuControls.h"
 
 #include <cstring>
+#include <string>
 
 TaskMess* gTaskMess = nullptr; // 0x6F3450
+
+namespace {
+
+// Клавиша в тексте подсказки mess.txt, действие, которое она называет, и её код по умолчанию
+struct KeyHintToken {
+    const char* mText;
+    int32 mAction;
+    int32 mDefaultKey;
+};
+
+// Коды клавиш привязки: Num +, Num -, пробел
+constexpr int32 kKeyNumPlus  = 107;
+constexpr int32 kKeyNumMinus = 109;
+constexpr int32 kKeySpace    = 32;
+
+// Длинные варианты раньше коротких: "<->" - хвост "Num<+>/<->". Русский mess.txt - в cp1251:
+// "<пробел>", "плюс", "минус"; слова заменяются только целиком
+constexpr KeyHintToken kKeyHintTokens[] = {
+    {"Num <+>", kActionBuy, kKeyNumPlus},
+    {"Num<+>", kActionBuy, kKeyNumPlus},
+    {"Num <->", kActionSell, kKeyNumMinus},
+    {"Num<->", kActionSell, kKeyNumMinus},
+    {"<Space Bar>", kActionStartEngine, kKeySpace},
+    {"<\xEF\xF0\xEE\xE1\xE5\xEB>", kActionStartEngine, kKeySpace},
+    {"\xEC\xE8\xED\xF3\xF1", kActionSell, kKeyNumMinus},
+    {"\xEF\xEB\xFE\xF1", kActionBuy, kKeyNumPlus},
+    {"<+>", kActionBuy, kKeyNumPlus},
+    {"<->", kActionSell, kKeyNumMinus},
+};
+
+// Буква латиницы или кириллицы cp1251 (А-я, Ё, ё)
+bool IsHintLetter(char c) {
+    const uint8 code = static_cast<uint8>(c);
+    return (code >= 'A' && code <= 'Z') || (code >= 'a' && code <= 'z') || code >= 0xC0 || code == 0xA8 || code == 0xB8;
+}
+
+// Текст с клавишами по текущим привязкам; клавиша по умолчанию и клавиша без имени
+// остаются как в тексте
+std::string BindKeyHints(const char* text) {
+    std::string out;
+    const char* const start = text;
+    while (*text) {
+        bool replaced = false;
+        for (const KeyHintToken& token : kKeyHintTokens) {
+            const size_t len = strlen(token.mText);
+            if (strncmp(text, token.mText, len) != 0) {
+                continue;
+            }
+            // Слово - только целиком: "плюс" внутри другого слова не клавиша
+            const bool cutBefore = IsHintLetter(token.mText[0]) && text != start && IsHintLetter(text[-1]);
+            const bool cutAfter  = IsHintLetter(token.mText[len - 1]) && IsHintLetter(text[len]);
+            if (cutBefore || cutAfter) {
+                continue;
+            }
+            const int32 key        = gMenuControls ? gMenuControls->GetBinding(token.mAction) : token.mDefaultKey;
+            const char* const name = key != token.mDefaultKey ? GetKeyName(key) : nullptr;
+            out += name ? std::string("<") + name + ">" : std::string(token.mText);
+            text += len;
+            replaced = true;
+            break;
+        }
+        if (!replaced) {
+            out += *text++;
+        }
+    }
+    return out;
+}
+
+} // namespace
 
 // 0x56AE80. Планирование (TaskManager::Add + Activate) - внутри конструктора.
 TaskMess::TaskMess(TheGame* game)
@@ -67,8 +139,10 @@ int32 TaskMess::ShowMessage(int32 state, const char* message) {
         if (gTaskMess->mMessageText) {
             ::operator delete(gTaskMess->mMessageText);
         }
-        gTaskMess->mMessageText = static_cast<char*>(::operator new(strlen(message) + 1));
-        strcpy(gTaskMess->mMessageText, message);
+        // Подсказки называют клавиши по умолчанию: после переназначения - привязанную
+        const std::string text  = BindKeyHints(message);
+        gTaskMess->mMessageText = static_cast<char*>(::operator new(text.size() + 1));
+        strcpy(gTaskMess->mMessageText, text.c_str());
     }
 
     mMessageState = state;
