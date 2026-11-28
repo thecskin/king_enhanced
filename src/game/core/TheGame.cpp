@@ -59,6 +59,7 @@
 #include "game/terrain/TerrainRoam.h"
 #include "game/terrain/TerrainSurface.h"
 #include "game/vehicle/Tractor.h"
+#include "game/vehicle/TrafficSettings.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleGlobals.h"
 #include "game/vehicle/VehicleNodes.h"
@@ -1416,6 +1417,13 @@ static int DestroyVehicle(VrStateObj* obj, int flags) {
     }
 }
 
+namespace {
+
+// Бюджет видеопамяти модулей на сессию, байт (верхний уровень оригинала)
+constexpr int32 kModuleMemBudget = 0x5DC000;
+
+} // namespace
+
 // 0x571EB0 (слот 31) - загрузчик игровой сессии. Вход один - GameBase::OnSessionEnd, то есть тело бежит при
 // каждом входе в заезд
 void TheGame::PreLoadGame() {
@@ -1427,7 +1435,8 @@ void TheGame::PreLoadGame() {
     // Сюда кладётся глобал gTheGame, а не this
     gMenuControls->SetTheGame(gTheGame);
 
-    mModuleRegistry.mMemBudget = 0x5DC000;
+    // Бюджет растёт с плотностью трафика: при нехватке бюджета призраки появляются вдвое реже
+    mModuleRegistry.mMemBudget = static_cast<int32>(kModuleMemBudget * gTrafficSettings.DensityScale(gIsMultiplayerRunning != 0));
 
     // Придорожные объекты: индекс gTechDataAdd -> "класс+номер" + 200. Счётчик перечитывается на каждой итерации
     {

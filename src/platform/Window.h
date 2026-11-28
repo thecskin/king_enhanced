@@ -197,6 +197,7 @@ struct DisplayChoice {
     bool earlyTraffic       = true;
     bool trailerFraming     = true;
     bool policeFairAim      = true;
+    double trafficDensity   = 1.0;
 };
 
 enum class DisplayDialogResult : uint8 {

@@ -54,6 +54,8 @@ struct DisplayLabels {
     const char* mTrailerFramingTip;
     const char* mPoliceFairAim;
     const char* mPoliceFairAimTip;
+    const char* mTrafficDensity;
+    const char* mTrafficDensityTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
@@ -93,6 +95,7 @@ struct GameplayValues {
     bool earlyTraffic       = true;
     bool trailerFraming     = true;
     bool policeFairAim      = true;
+    double trafficDensity   = 1.0;
 };
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
 // тенью); true - значение изменено

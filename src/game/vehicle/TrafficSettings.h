@@ -11,13 +11,21 @@ struct TrafficSettings : config::Section<TrafficSettings, config::Scope::User> {
     static constexpr double kEarlyLeaveDistance    = 170.0;
 
     // Машины трафика переходят в подробный режим дальше от игрока: переход не виден
+    static constexpr double kMinDensity = 0.25;
+    static constexpr double kMaxDensity = 4.0;
+
     CONFIG_FIELD(bool, earlyDetail, true, {.label = "Подробное движение трафика с 150 м", .tooltip = "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м: меньше дёргаются и реже едут задом на виду. Выключено - как в оригинале"})
+    // Плотность попутного трафика: во сколько раз больше машин может быть рядом с игроком и во сколько раз
+    // чаще они появляются; 1 - как в оригинале
+    CONFIG_FIELD(double, density, 1.0, {.min = kMinDensity, .max = kMaxDensity, .label = "Плотность трафика", .tooltip = "Во сколько раз больше попутных машин может ездить вокруг игрока и во сколько раз чаще они появляются. 1 - как в оригинале. Частота появления меняется со следующего заезда", .format = "%.2f"})
 
     // Полиция стреляет не так метко: предупредительные выстрелы, потом редкие попадания
     CONFIG_FIELD(bool, policeFairAim, true, {.label = "Полиция стреляет не так метко", .tooltip = "Полицейские машины и вертолёты сначала несколько секунд бьют предупредительными, а потом попадают тем реже, чем они дальше и чем быстрее едет игрок; промахи ложатся рядом с машиной. Выключено - как в оригинале: вертолёт добивает машину за полминуты"})
 
     double EnterDistance() const { return earlyDetail ? kEarlyEnterDistance : kOriginalEnterDistance; }
     double LeaveDistance() const { return earlyDetail ? kEarlyLeaveDistance : kOriginalLeaveDistance; }
+    // В сетевой игре плотность - оригинала
+    double DensityScale(bool multiplayer) const { return multiplayer ? 1.0 : density; }
 };
 
 extern TrafficSettings& gTrafficSettings;

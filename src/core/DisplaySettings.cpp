@@ -174,6 +174,7 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.earlyTraffic     = gTrafficSettings.earlyDetail;
     choice.trailerFraming   = gCameraSettings.trailerFraming;
     choice.policeFairAim    = gTrafficSettings.policeFairAim;
+    choice.trafficDensity   = gTrafficSettings.density;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -207,6 +208,7 @@ bool RunDisplayDialog(const char* commandLine) {
             gTrafficSettings.earlyDetail     = choice.earlyTraffic;
             gCameraSettings.trailerFraming   = choice.trailerFraming;
             gTrafficSettings.policeFairAim   = choice.policeFairAim;
+            gTrafficSettings.density         = choice.trafficDensity;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

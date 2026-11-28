@@ -46,6 +46,7 @@
 #include "game/road/WayRegistry.h"       // GetWayModule
 #include "game/scheme/SchemeSymbol.h"    // NameEquals
 #include "game/tasks/TaskMess.h"
+#include "game/vehicle/TrafficSettings.h"
 #include "game/vehicle/VehicleGlobals.h" // gTechData
 #include "game/vehicle/carv/Car_V.h"
 #include "game/vehicle/tech/TechData.h"
@@ -1231,7 +1232,7 @@ int xAiStartWorld(CfbStorage* saveStorage, int flags, AiWorldStartInfo* info) {
         AddJob(UpdatePresents, 7.0, "updatePresents");
         // Период призраков зависит от сложности: pow(15, 1 - difficulty*0.7) * 2.66666666666
         AddJob(updateGhosts,
-            std::pow(15.0, 1.0 - gDifficulty * 0.7) * 2.66666666666,
+            std::pow(15.0, 1.0 - gDifficulty * 0.7) * 2.66666666666 / gTrafficSettings.DensityScale(gIsMultiplayerRunning != 0),
             "updateGhosts");
         AddJob(updateDealers, 27.5, "updateDealers");
 
