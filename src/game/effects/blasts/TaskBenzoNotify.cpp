@@ -3,13 +3,13 @@
 #include "game/core/TheGame.h"
 #include "game/tasks/TaskManager.h"
 
-TaskBenzoNotify::TaskBenzoNotify(TheGame* game, int32 pumpId, BenzoPumpCallback callback, ItemBenzo* benzo, float delay)
+TaskBenzoNotify::TaskBenzoNotify(TheGame* game, int32 pumpId, BenzoPumpCallback callback, int32 benzoVrIndex, float delay)
     : Task(0, "BenzoNotify") {
     mElapsed  = 0.0f;
     mDelay    = delay;
     mPumpId   = pumpId;
     mCallback = callback;
-    mBenzo    = benzo;
+    mBenzoVrIndex = benzoVrIndex;
     mGame     = game;
     mGame->mTaskManager.Add(this);
     Task::Activate(1);
@@ -17,7 +17,7 @@ TaskBenzoNotify::TaskBenzoNotify(TheGame* game, int32 pumpId, BenzoPumpCallback 
 
 TaskBenzoNotify::~TaskBenzoNotify() {
     if (mCallback) {
-        mCallback(mPumpId, 1, mBenzo);
+        CallBenzoPump(mCallback, mPumpId, 1, mBenzoVrIndex);
     }
 }
 
