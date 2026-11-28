@@ -39,6 +39,7 @@
 | `dev/headlights.json` | `HeadlightSettings` (`graphics/frame/HeadlightSettings.h`) | [deferred.md](deferred.md#файл-headlightsjson-и-debug-ui) |
 | `dev/weather.json` | `WeatherSettings` (`game/weather/WeatherSettings.h`) | ниже |
 | `dev/dust.json` | `DustSettings` (`game/effects/DustSettings.h`) | ниже |
+| `dev/oncoming.json` | `OncomingSettings` (`game/vehicle/carv/OncomingSettings.h`) | ниже |
 | `dev/cabview.json` | `CabViewSettings` (`game/tasks/viewer/CabViewSettings.h`) | [game-core.md](game-core.md#камера-и-ввод-игрока) |
 | `dev/ghosts.json` | `GhostOverlapSettings` (`game/ai/GhostOverlapSettings.h`) | ниже |
 
@@ -62,6 +63,7 @@
 
 `weather.json`: профили погоды отложенного освещения. Поле `profiles` - массив из 8 объектов (профили `[WEATHER1]`..`[WEATHER8]` файла `weather.ini`), у каждого `rain`, `sun`, `thunder`, цветовые группы `fog`, `sunEnv`, `sunSky`, `sunCloud`, `skyAmbient`, `envAmbient`, `moon` (слоты `badNight`, `badSunrise`, `badDay`, `badSunset`, `goodNight`, `goodSunrise`, `goodDay`, `goodSunset` - `[R, G, B]`, 0..255) и скаляры `farPlane`, `fogNear`, `fogFar` (слоты `badNight`, `badDay`, `goodNight`, `goodDay`). Отсчёт - `weather.ini` оригинала: в файле только отличия от него, пустой объект `{}` - профиль как в `weather.ini`. При создании задачи погоды в режиме deferred профили ставятся в таблицы погоды (`WeatherSettings::ApplyToTables`); в forward профили - сам `weather.ini`.
 
+`oncoming.json`: встречные машины для трафика - косинус курса, дальность помехи, перекрытие слота полосы и минимальная встречная скорость. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
 `dust.json`: пыль из-под колёс на грунте - тряска полной пыли, клубов в секунду, время жизни, высота клуба при рождении и в конце, разброс размера, снос и вращение. Смысл и пределы полей - в подсказках раздела "Эффекты" отладочной панели.
 
 `ghosts.json`: машины трафика - расстояние, ближе которого новая машина не появляется, порог и возраст наложенной пары, дальность сноса вне видимости. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.

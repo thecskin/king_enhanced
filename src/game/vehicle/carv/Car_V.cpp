@@ -20,6 +20,7 @@
 #include "game/vehicle/VehicleGlobals.h"
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/VehicleRunTrace.h"
+#include "game/vehicle/carv/OncomingSettings.h"
 #include "game/vehicle/tech/TechData.h"
 #include "game/vrstate/ModuleRegistry.h"
 #include "game/vrstate/VrStateObj.h"
@@ -250,6 +251,18 @@ void Car_V::ThrottleBrakeGovernor(PositionId /*pos*/, double speedLimit, double 
 
 // Полосы и трафик для AI-вождения
 
+namespace {
+
+// Скорость следования "лидера нет": машина едет своей скоростью
+constexpr double kNoLeader = -1.0;
+// Близкий лидер своей полосы: машина идёт на столько медленнее него, м/с
+constexpr double kCloseLeaderSlowdown = 10.0;
+// Нижний предел скорости следования за медленным близким лидером: 5 м/с = 18 км/ч, машина
+// не встаёт за ним, а ползёт
+constexpr double kMinFollowSpeed = 5.0;
+
+} // namespace
+
 // 0x4D4B10 - скан трафика впереди по полосам
 int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset) {
     int mask              = 0;
@@ -353,10 +366,13 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                                     *outFollowDist = otSpeed;
                                 }
                             } else {
-                                *outFollowDist = otSpeed - 10.0;
-                            }
-                            if (!(*outFollowDist >= 0.0)) { // клип снизу
-                                *outFollowDist = 5.0;
+                                // Предел kMinFollowSpeed - только для близкого лидера: на лидере
+                                // дальше окна + 20 м ветки ничего не пишут, и предел превращал бы
+                                // kNoLeader в 18 км/ч для машины, впереди которой кто-то есть до 150 м
+                                *outFollowDist = otSpeed - kCloseLeaderSlowdown;
+                                if (!(*outFollowDist >= 0.0)) {
+                                    *outFollowDist = kMinFollowSpeed;
+                                }
                             }
                         }
                     }
@@ -374,7 +390,16 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                     if (lateralOffset > 0.0f || (!(speed >= 3.0) && otVel.Length() > 3.0f)) {
                         window = window + 50.0;
                     }
-                    if (!(dist > window)) { // NaN входит
+                    // Встречная машина дальше 40 м препятствием не считается: её место поперёк
+                    // дороги на таком расстоянии грубое, а окно торможения при сближении 30 м/с
+                    // доходит до 90-110 м - машина встала бы перед встречной, которая проезжает
+                    // по своей полосе
+                    // Встречной считается только едущая навстречу машина вне полосы AI: стоящая
+                    // после аварии развёрнутая против хода и едущая по полосе AI остаются препятствием
+                    const bool ownLane     = side > 0.0 && side < halfLane;
+                    const bool oncoming    = om.TransformDir(gWorldFront).Dot(tan) < -gOncomingSettings.cos && otVel.Dot(tan) < -gOncomingSettings.minSpeed && !ownLane;
+                    const bool farOncoming = oncoming && dist > gOncomingSettings.obstacleDist;
+                    if (!(dist > window) && !farOncoming) { // NaN входит
                         // |cos| угла курса чужой машины к касательной проекции:
                         // dot(M * gWorldFront, ptan), суммы в порядке z, y, x
                         double hz       = (double)gWorldFront.z * om.up.z + (double)gWorldFront.y * om.front.z + (double)gWorldFront.x * om.right.z;
@@ -385,9 +410,16 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                         // Центр слота усекается во float, полуширина - в double
                         float center = (float)(side / laneHalf + 4.0);
                         double half  = (std::sqrt(1.0 - c * c) * otHalfLen + c * otHalfWid) / laneHalf * 0.5;
-                        int lo       = (int)((double)center - half);
-                        int hi       = (int)(half + (double)center);
-                        if (hi >= 0 && lo <= 8) {
+                        // Встречная занимает слот, только если перекрывает его больше чем на
+                        // половину: иначе встречная, задевшая осевую на сантиметры, закрывает
+                        // соседнюю полосу, и на двухполосной дороге AI встаёт; перекрытие
+                        // меньше половины не закрывает ничего
+                        if (oncoming) {
+                            half -= gOncomingSettings.slotOverlap;
+                        }
+                        int lo = (int)((double)center - half);
+                        int hi = (int)(half + (double)center);
+                        if (half >= 0.0 && hi >= 0 && lo <= 8) {
                             if (*outNearestDist > dist) {
                                 *outNearestDist = dist;
                             }
@@ -419,7 +451,7 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
 double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginScaled, double spacing, uint8 roadFlags, double followRef, double speed, int invert, int reduceFlag, double* outFollowDist, int* ioFlags, int* outMask, int* outLane, float lateralOffset) {
     *ioFlags &= ~Car_V::kAiBlocked;
     double nearest = 1000.0;
-    *outFollowDist = -1.0;
+    *outFollowDist = kNoLeader;
     int mask       = ScanTrafficAheadLaneMask(veh, speed, invert, reduceFlag, halfLane, spacing, outFollowDist, &nearest, lateralOffset);
     *outMask       = mask;
     if ((*ioFlags & Car_V::kAiLaneChangeCommitted) == 0 && (mask & (3 << (lane + 4))) != 0) {
@@ -521,7 +553,7 @@ double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginSc
 // 0x4D63C0 - лимитер дистанции до трафика и гудок
 double Car_V::TrafficAheadLimiter(int lane, double halfLane, double sideMarginScaled, uint8 roadFlags, float lateralOffset) {
     mAiStepCount      = (int)((halfLane + sideMarginScaled) / (mShadowStep * 0.5));
-    double followDist = -1.0;
+    double followDist = kNoLeader;
     // Возврат LaneDecision не нужен
     LaneDecision(mOwnerVehicle, lane, halfLane, sideMarginScaled, mShadowStep, roadFlags, mAiStopDistance, mCurrentPlanarSpeed, mAiAgainstRoad, mAiObeysTraffic, &followDist, &mAiLaneFlags, &mAiTrafficMask, &mAiLaneSlot, lateralOffset);
     if ((mAiLaneFlags & kAiBlocked) != 0 && !(mAiStopDistance >= 0.0)) { // "упёрся" и нет follow-опоры -> гудок
@@ -944,9 +976,9 @@ double SpawnedVehicleDesiredSpeed(int32 vrId) {
         return -1.0;
     }
 
-    int ioFlags        = 0;    // in/out LaneDecision
-    int trafficMask    = 0;    // out LaneDecision (в поля не идёт)
-    double followDist  = -1.0; // out LaneDecision
+    int ioFlags        = 0;         // in/out LaneDecision
+    int trafficMask    = 0;         // out LaneDecision (в поля не идёт)
+    double followDist  = kNoLeader; // out LaneDecision
     const double speed = veh->mWorldVelocity.Length();
     Car_V* carData     = static_cast<Car_V*>(veh->mCarData);
     double brakeDist   = carData->mAiStopDistance;
