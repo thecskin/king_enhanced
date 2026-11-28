@@ -64,6 +64,10 @@ const int32 gPhysSubStepBonus = 0;
 
 // Нормаль контакта с |z| выше - опора сверху или снизу, а не боковое касание.
 const float kSupportNormalZ = 0.6f;
+// Контакт с землёй - z нормали выше этого
+const float kGroundNormalZ = 0.7f;
+// Насколько поза последнего под-шага у стены может уйти от начала шага, м
+const double kKeptPoseMaxShift = 0.5;
 
 // Удар по предмету, которым правит другая станция. Раскладка - сетевой формат:
 // на месте запроса коллизии отправителя лежат 0xD0 байт, из которых приёмник
@@ -1902,6 +1906,22 @@ bool MovingItem::HasLateralItemContact() {
     return std::fabs(mLastContact.mHitNormal.z) <= kSupportNormalZ && HasItemContact();
 }
 
+// Тело, которое каждый под-шаг заново находит тот же контакт (скольжение по грани-углу,
+// прижатие к стене), при откате висело бы на месте со своей скоростью. Поза под-шага уже
+// вытолкнута из контакта; у стены она берётся не дальше 0.5 м от начала шага, у земли
+// (нормаль вверх) - на любом расстоянии: выталкивание из земли не ограничено.
+bool MovingItem::CanKeepSubStepPose() const {
+    for (const Vector3* row : {&mPosMatrixAlt.right, &mPosMatrixAlt.front, &mPosMatrixAlt.up, &mPosMatrixAlt.pos}) {
+        if (!std::isfinite(row->x) || !std::isfinite(row->y) || !std::isfinite(row->z)) {
+            return false;
+        }
+    }
+    if (mLastContact.mHitNormal.z > kGroundNormalZ) {
+        return true;
+    }
+    return (mPosMatrixAlt.pos - mPrevPosMatrix.pos).LengthSq() < kKeptPoseMaxShift * kKeptPoseMaxShift;
+}
+
 // Удар бортом о мир у машины на подвеске прикладывается на высоте центра масс. Точки
 // борта сидят низко, а инерция крена кузова мала: удар кренит машину, кузов ложится
 // на точки у дороги, и гладкий удар о дорогу гасит их ход вниз линейной скоростью -
@@ -1928,10 +1948,10 @@ Vector3 MovingItem::WallResponsePoint() const {
 void MovingItem::FinishStep(int32* out) {
     if (mSubStepIndex > mSubStepBudget + mSubStepBonus) {
         // Бюджет под-шагов исчерпан: поза откатывается на снимок прошлого кадра. Если
-        // последний под-шаг остановил сосед, берётся поза до точки касания с ним -
-        // откат на прошлый кадр замораживал бы машину, прижатую к соседу, целиком.
+        // последний под-шаг остановил сосед, стена или земля, берётся поза последнего
+        // под-шага - откат на прошлый кадр замораживал бы машину целиком.
         *out = 1;
-        if (HasItemContact()) {
+        if (HasItemContact() || CanKeepSubStepPose()) {
             mBlockA     = mBlockAlt;
             mPosMatrixA = mPosMatrixAlt;
         } else {
