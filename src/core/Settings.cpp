@@ -7,6 +7,7 @@
 #include "game/tasks/viewer/CabViewSettings.h"
 #include "game/vehicle/ClodSettings.h"
 #include "game/vehicle/carv/AbsSettings.h"
+#include "game/vehicle/carv/OncomingSettings.h"
 #include "game/weather/WeatherSettings.h"
 #include "graphics/RenderSettings.h"
 #include "graphics/frame/HeadlightSettings.h"
@@ -36,6 +37,7 @@ void RegisterSections() {
     Registry::AddDev("clods", gClodSettings);
     Registry::AddDev("abs", gAbsSettings);
     Registry::AddDev("ghosts", gGhostSpawnSettings);
+    Registry::AddDev("oncoming", gOncomingSettings);
 }
 
 } // namespace
