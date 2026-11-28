@@ -41,6 +41,7 @@
 | `dev/dust.json` | `DustSettings` (`game/effects/DustSettings.h`) | ниже |
 | `dev/abs.json` | `AbsSettings` (`game/vehicle/carv/AbsSettings.h`) | ниже |
 | `dev/clods.json` | `ClodSettings` (`game/vehicle/ClodSettings.h`) | ниже |
+| `dev/itemwall.json` | `ItemWallSettings` (`game/items/ItemWallSettings.h`) | ниже |
 | `dev/cabview.json` | `CabViewSettings` (`game/tasks/viewer/CabViewSettings.h`) | [game-core.md](game-core.md#камера-и-ввод-игрока) |
 | `dev/physics.json` | `PhysicsSettings` (`game/vehicle/PhysicsSettings.h`) | ниже |
 
@@ -67,6 +68,7 @@
 `abs.json`: ABS, купленный на СТО - доля сцепления, на которой он держит тормозное усилие, и скорость, ниже которой он не вмешивается. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
 
 `clods.json`: комья грязи из-под буксующих колёс - предел числа струй в секунду на колесо. Смысл и предел поля - в подсказке раздела "Эффекты" отладочной панели.
+`itemwall.json`: удар перевёрнутой машины о стену - порог оси up, трение скольжения, нормаль земли и допустимый сдвиг позы последнего под-шага у стены. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
 
 `dust.json`: пыль из-под колёс на грунте - тряска полной пыли, клубов в секунду, время жизни, высота клуба при рождении и в конце, разброс размера, снос и вращение. Смысл и пределы полей - в подсказках раздела "Эффекты" отладочной панели.
 
