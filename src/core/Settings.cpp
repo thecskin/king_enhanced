@@ -30,6 +30,7 @@ void RegisterSections() {
     Registry::AddDev("weather", gWeatherDeferred);
     Registry::AddDev("dust", gDustSettings);
     Registry::AddDev("cabview", gCabViewSettings);
+    Registry::AddDev("abs", gAbsSettings);
 }
 
 } // namespace
