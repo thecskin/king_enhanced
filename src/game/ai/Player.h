@@ -242,6 +242,11 @@ struct AI_Player {
     double mRating;            // +0x300
     uint8 mLeaderAnnounced;    // +0x308 - об этом лидере рынка уже сообщено
     uint8 mUnusedSavedByte {}; // +0x309 - читает только сохранение
+    // Ролик о выданных лицензиях уже показан в этом прохождении; в сохранении - первый из трёх
+    // пустых double под-блока "SBLK"
+    uint8 mLicenceMovieShown {};
+    static constexpr double kLicenceMovieShownMark    = 1.0;
+    static constexpr double kLicenceMovieNotShownMark = -1.0;
     double mRaceStartTime {};  // +0x310
     uint8 mIsVrRegistered;     // +0x318 - ctor: 0
     double mRaceElapsedTime;   // +0x320
