@@ -1,0 +1,51 @@
+name: windows-build
+on:
+  push:
+    branches: [ci/windows]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: branch or commit to build against the base
+        required: false
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [Win32, x64]
+        side: [base, head]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pick commit
+        shell: bash
+        run: |
+          git remote add upstream https://github.com/Voron295/king_enhanced.git
+          git fetch -q upstream main
+          if [ "${{ matrix.side }}" = base ]; then ref=$(git merge-base HEAD upstream/main)
+          else ref="${{ github.event.inputs.ref }}"; [ -n "$ref" ] || ref=HEAD~1; fi
+          git checkout -q "$ref"
+          git log -1 --oneline
+      - name: Configure
+        run: cmake -S . -B build -A ${{ matrix.arch }}
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build build --config Release -- -m -v:minimal 2>&1 | tee build.log
+      - name: Warnings
+        if: always()
+        shell: bash
+        run: |
+          grep -E ': warning [A-Z]+[0-9]+' build.log | grep -v -i third_party \
+            | sed -E 's#^.*[\\/](src[\\/][^(]*)\([0-9,]+\)#\1#; s# \[[^]]*\]$##' | tr '\\' '/' | sort -u > warnings.txt || true
+          wc -l warnings.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.side }}-${{ matrix.arch }}
+          path: |
+            build.log
+            warnings.txt
