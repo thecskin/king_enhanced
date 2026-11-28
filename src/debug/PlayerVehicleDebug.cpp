@@ -22,6 +22,7 @@
 #include "game/vehicle/VehicleGlobals.h"
 #include "game/vehicle/VehicleList.h"
 #include "game/vehicle/VehicleNodes.h"
+#include "game/vehicle/carv/AbsSettings.h"
 #include "game/vehicle/carv/CarVBase.h"
 #include "game/vehicle/carv/OncomingSettings.h"
 #include "game/vehicle/tech/TechData.h"

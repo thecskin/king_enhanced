@@ -36,6 +36,7 @@ void RegisterSections() {
     Registry::AddDev("oncoming", gOncomingSettings);
     Registry::AddDev("ghosts", gGhostOverlapSettings);
     Registry::AddDev("itemwall", gItemWallSettings);
+    Registry::AddDev("abs", gAbsSettings);
 }
 
 } // namespace
