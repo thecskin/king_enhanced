@@ -5,6 +5,8 @@
 #include "game/effects/DustSettings.h"
 #include "game/items/ItemWallSettings.h"
 #include "game/tasks/viewer/CabViewSettings.h"
+#include "game/vehicle/carv/AbsSettings.h"
+#include "game/vehicle/carv/OncomingSettings.h"
 #include "game/weather/WeatherSettings.h"
 #include "graphics/RenderSettings.h"
 #include "graphics/frame/HeadlightSettings.h"
@@ -31,6 +33,8 @@ void RegisterSections() {
     Registry::AddDev("weather", gWeatherDeferred);
     Registry::AddDev("dust", gDustSettings);
     Registry::AddDev("cabview", gCabViewSettings);
+    Registry::AddDev("oncoming", gOncomingSettings);
+    Registry::AddDev("ghosts", gGhostOverlapSettings);
     Registry::AddDev("itemwall", gItemWallSettings);
 }
 
