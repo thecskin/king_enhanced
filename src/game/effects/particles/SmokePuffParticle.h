@@ -43,6 +43,9 @@ void EmitDamageSmoke(Vector3* pos, Vector3* velocity, float density, int32 unuse
 void EmitFireSmoke(Vector3* pos, Vector3* velocity, float intensity);
 // 0x4BAC40 - лёгкий дым очага огня: дым с долей smokeShare, иначе пар
 void EmitFireSmokeLite(Vector3* pos, Vector3* velocity, float smokeShare);
+// Шанс выброса дыма пожара в этом кадре: один на 1/20 с игрового времени. Источники пожара
+// зовутся каждый кадр, а живых спрайтов дыма и пламени должно быть столько же при любом fps
+bool FireEmitChance();
 // Вид клуба EmitExplosionSmoke
 enum : int32 {
     kSmokePuff  = 0,
