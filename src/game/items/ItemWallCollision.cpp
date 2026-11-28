@@ -33,6 +33,10 @@
 
 namespace {
 
+// Ось up кузова ниже этого - машина на боку или на крыше
+constexpr float kOverturnedUpZ       = 0.3f;
+constexpr double kOverturnedFriction = 0.4;
+
 // 0x4E8B81 - удар тела о неподвижную поверхность в базисе контакта (axisT, axisB, armN):
 // нормальная скорость точки гасится упругостью bounce, остальное - линейная система 4x4
 // на касательные компоненты линейной и угловой скорости. Возврат - outLinVel.
@@ -416,9 +420,13 @@ int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, 
 
     const Vector3& n = *colNormal;
 
-    // |(n . (outLinVel - linVel))| * m * 2 / m
+    // |(n . (outLinVel - linVel))| * m * 2 / m. Вместе с трением решателя 1.0 это
+    // трение около 2: машина на боку или на крыше вставала бы на месте, ей - 0.4.
     const double a      = std::fabs((dVector3(outLinVel) - dVector3(linVel)).Dot(dVector3(n)));
-    const float impulse = static_cast<float>((a * mass + a * mass) / mass);
+    float impulse       = static_cast<float>((a * mass + a * mass) / mass);
+    if (bodyM.up.z < kOverturnedUpZ) {
+        impulse = static_cast<float>(a * kOverturnedFriction);
+    }
 
     const float normalDot = outLinVel.Dot(n);
     const Vector3 tangent = n.Cross(outLinVel).Cross(n);
