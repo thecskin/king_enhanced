@@ -191,6 +191,9 @@ int Vehicle_Run(Vehicle* veh, uint32* flags) {
 
         veh->mInVelocity        = GetRoadTangent(pos).Normalized() * 18.0f;
         veh->mInAngularVelocity = gZeroVector;
+        // Скорость, по которой машину видят водители с полной физикой: без неё дальняя машина
+        // оставалась бы с последней скоростью полной физики (или нулём) и считалась бы стоящей
+        veh->mWorldVelocity = playerId->mVelocity.ToVector3();
 
         SetPlayerLaneSlot(playerId, roadIdx);
     }
