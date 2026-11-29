@@ -69,6 +69,10 @@
 #include <cstdlib>
 #include <cstring>
 
+#ifdef KING_TEST_HARNESS
+#include "test/harness/SoundJournal.h"
+#endif
+
 // 0x696770 - объект приложения
 GameApp gGameApp("truck.ini");
 
@@ -186,6 +190,9 @@ void GameApp::ReapStaleVoices() {
     if (!gAudioInitialized) {
         return;
     }
+#ifdef KING_TEST_HARNESS
+    harness::LogSoundFrame();
+#endif
     for (Sound** s = gResSounds; s < gResSounds + 32; ++s) {
         Sound* snd = *s;
         if (snd && snd->mVoiceSlot != -1 && snd->mVoiceGeneration != gVoiceGeneration && !snd->mPlayFlag) {
