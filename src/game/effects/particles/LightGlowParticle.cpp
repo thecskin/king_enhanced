@@ -2,6 +2,7 @@
 
 #include "game/blocks/collision/ColPoint.h"
 #include "game/core/GameBase.h"
+#include "game/core/SimulationTuning.h"
 #include "game/core/TheGame.h"
 #include "game/effects/AEffects.h"
 #include "game/effects/EffectMaterials.h"
@@ -39,12 +40,14 @@ bool IsZeroOrNaN(float v) {
 
 } // namespace
 
-LightGlowParticle::LightGlowParticle(const Vector3* pos, float size, int32 variant, Material** frames, int32 shiftLevel, const PoseInterpolation::Anchor& anchor)
+LightGlowParticle::LightGlowParticle(const Vector3* pos, float size, int32 variant, Material** frames, int32 shiftLevel, const PoseInterpolation::Anchor& anchor, int32 lamp, uint32 tick)
     : ScaledParticle(gTheGamePtr, pos, 1.0f, 1.0f, frames, 1, 6.0f, 6.0f, 100) {
 
     mVariant      = variant;
     mEmitPos      = *pos;
     mAnchor       = anchor;
+    mLamp         = lamp;
+    mTick         = tick;
     mBasePosition = *pos;
     mSize         = size;
     mShiftLevel   = shiftLevel;
@@ -77,7 +80,29 @@ LightGlowParticle::LightGlowParticle(const Vector3* pos, float size, int32 varia
     mBasePosition       = mPosition;
 }
 
+bool LightGlowParticle::IsStale() const {
+    // Проходы кадра идут подряд, без отрисовки между ними: возраст считается от начала кадра,
+    // иначе на долгих кадрах (много проходов) все ореолы гасли бы до отрисовки
+    const int32 age = static_cast<int32>(static_cast<uint32>(gTheGamePtr->mTaskManager.mTickCount) - mTick) - gTheGamePtr->mFramePasses;
+    return age > gSimulationTuning.glowGraceTicks;
+}
+
+void LightGlowParticle::RetireBefore(const PoseInterpolation::Anchor& anchor, int32 lamp, uint32 tick) {
+    for (PoolNode* node = gLightGlowPool->Next(nullptr); node; node = gLightGlowPool->Next(node)) {
+        LightGlowParticle* const glow = static_cast<LightGlowParticle*>(node);
+        if (glow->mAnchor.mSpace == anchor.mSpace && glow->mLamp == lamp && glow->mTick < tick) {
+            glow->Kill();
+        }
+    }
+}
+
 void LightGlowParticle::Update() {
+    if (gTheGamePtr->IsDrawDeferred()) {
+        if (IsStale()) {
+            Kill();
+        }
+        return;
+    }
     if (mTickCounter) {
         Kill();
         return;
@@ -86,6 +111,9 @@ void LightGlowParticle::Update() {
 }
 
 int LightGlowParticle::Render(int renderFlags, Renderer* renderer) {
+    if (gTheGamePtr->IsDrawDeferred() && (mDead || IsStale())) {
+        return 0;
+    }
     mPosition                   = gPoseInterpolation.FollowPoint(mAnchor, mBasePosition);
     const EffectViewCamera view = GetEffectViewCamera(renderer);
     const Vector3 cam           = view.mPos;
@@ -143,7 +171,7 @@ int LightGlowParticle::Render(int renderFlags, Renderer* renderer) {
     return RenderParticle(renderFlags, renderer, &effect);
 }
 
-void EmitLightGlow(const Vector3* pos, const Vector3* dir, float size, const ColPoint* contact, int32 kind, const PoseInterpolation::Anchor& anchor) {
+void EmitLightGlow(const Vector3* pos, const Vector3* dir, float size, const ColPoint* contact, int32 kind, const PoseInterpolation::Anchor& anchor, int32 lamp, uint32 tick) {
     const Vector3 toCam = (gTheGamePtr->mViewPos - dVector3(*pos)).ToVector3();
     const double dist   = toCam.Length();
 
@@ -169,9 +197,9 @@ void EmitLightGlow(const Vector3* pos, const Vector3* dir, float size, const Col
     const double facing = !(cosA >= 0.17f) ? cosA * 5.8823528f : 1.0;
     const float scale   = static_cast<float>(facing * sz * 0.85f);
 
-    auto emit = [pos, &anchor](float spriteSize, int32 variant, Material** frames, int32 shiftLevel) {
+    auto emit = [pos, &anchor, lamp, tick](float spriteSize, int32 variant, Material** frames, int32 shiftLevel) {
         if (PoolNode* const node = PoolAlloc(0xBC, gLightGlowPool)) {
-            new (node) LightGlowParticle(pos, spriteSize, variant, frames, shiftLevel, anchor);
+            new (node) LightGlowParticle(pos, spriteSize, variant, frames, shiftLevel, anchor, lamp, tick);
         }
     };
 
