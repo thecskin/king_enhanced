@@ -16,6 +16,7 @@
 #include "game/ovl/OvlBase.h"
 #include "game/tasks/TaskTvCameraMonitor.h"
 #include "game/tasks/viewer/Viewer.h"
+#include "game/vehicle/FarLaneSettings.h"
 #include "game/vehicle/Tractor.h"
 #include "game/vehicle/Trailer.h"
 #include "game/vehicle/Vehicle.h"
@@ -628,6 +629,8 @@ void DrawPlayerVehicleSection() {
     gAbsSettings.DrawUi();
     ImGui::SeparatorText("Наложенные машины трафика");
     gGhostOverlapSettings.DrawUi();
+    ImGui::SeparatorText("Далёкие машины трафика");
+    gFarLaneSettings.DrawUi();
     ImGui::SeparatorText("Встречные для трафика");
     gOncomingSettings.DrawUi();
     Vehicle* const veh = PlayerVehicle();

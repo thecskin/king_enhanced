@@ -14,6 +14,7 @@
 #include "math/Matrix.h"
 
 #include <new>
+#include <optional>
 // PlayerId - псевдоним итератора списка игроков, форвард-объявить его нельзя.
 #include "game/ai/PlayerId.h"
 
@@ -156,11 +157,13 @@ public:
     // --- Вход MakeNewPos ("in" в строках оригинала "in.main#N"), 0x509C..0x51DF. Поля mIn*
     //     наполняет MakeVehIn из снимка Car_V; у дальних машин (режим 2) позу и скорость кладёт
     //     Vehicle_Run. ---
-    PlayerId mPlayerId;            // 0x509C - игрок-владелец (gPlayersPool.end() = машина без игрока)
-    Matrix mInPose;                // 0x50A0 - in.main: поза кадра
-    Vector3 mInVelocity;           // 0x50D0 - in.V (Run: тангенс дороги * 18)
-    Vector3 mWorldVelocity;        // 0x50DC - Car_V::mCurrentPlanarVelocity (длина - скорость, разности - относительная скорость)
-    Vector3 mInAngularVelocity;    // 0x50E8 - in.W
+    PlayerId mPlayerId;         // 0x509C - игрок-владелец (gPlayersPool.end() = машина без игрока)
+    Matrix mInPose;             // 0x50A0 - in.main: поза кадра
+    Vector3 mInVelocity;        // 0x50D0 - in.V (Run далёкой машины: ход ИИ вдоль дороги)
+    Vector3 mWorldVelocity;     // 0x50DC - Car_V::mCurrentPlanarVelocity (длина - скорость, разности - относительная скорость)
+    Vector3 mInAngularVelocity; // 0x50E8 - in.W
+    // Время игры прошлого прогона позы дальней машины (Vehicle_Run); пусто - прогона не было
+    std::optional<double> mFarPoseTime;
     Vector3 mGravity;              // 0x50F4 - in.gravity (ctor: -gWorldUp * 9.8f)
     float mInSteerAngle {};        // 0x5100 - угол руля
     float mInSuspTravel[8] {};     // 0x5104 - ход подвески по слоту (доборные - от плоскости опоры)
