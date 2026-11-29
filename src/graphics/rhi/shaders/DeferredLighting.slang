@@ -48,6 +48,13 @@ static const int kGBufferKindMask  = 3;
 static const int kGBufferSetShift  = 2;
 static const int kGBufferSetMask   = 255;
 static const int kGBufferWet       = 1024;
+// Бит 11 у неосвещаемого - запечённое (цвет вершин уже держит солнце и луну): его освещают
+// только лампы и фары, нормаль - нормаль грани. От 2048 до 4096 в альфе точны лишь чётные
+// значения, поэтому у запечённого набор ламп в битах 2-9 с чётным значением (тип 0)
+static const int kGBufferBaked     = 2048;
+// Запечённое освещают фары и лампы не дальнобойнее этого, м: заливающие лампы на сотни
+// метров (депо) и солнце уже в его цвете
+static const float kBakedLampReach = 80.0;
 static const float kFoliageWrap    = 0.5;
 
 // Кластеры прохода света, раскладка - rhi::kCluster*

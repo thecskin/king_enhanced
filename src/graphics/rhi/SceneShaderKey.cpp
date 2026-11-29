@@ -166,6 +166,9 @@ SceneSurface SceneSurfaceOf(const SceneShaderKey& key) {
     if (key.mFlags & kScenePuddles) {
         return (key.mFlags & kSceneGBuffer) != 0 ? SceneSurface::Puddles : SceneSurface::Plain;
     }
+    if (key.mFlags & kSceneBaked) {
+        return (key.mFlags & kSceneGBuffer) != 0 ? SceneSurface::Baked : SceneSurface::Plain;
+    }
     return SceneSurface::Plain;
 }
 

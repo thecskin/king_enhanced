@@ -1713,7 +1713,15 @@ float3 ViewColor_0(int view_0, float2 uv_11)
         }
         if(!lit_0)
         {
-            return Gray_0(0.5);
+            if((encoded_6 & int(2048)) != int(0))
+            {
+                _S119 = float3(0.85000002384185791, 0.44999998807907104, 0.20000000298023224);
+            }
+            else
+            {
+                _S119 = Gray_0(0.5);
+            }
+            return _S119;
         }
         if(kind_0 == int(3))
         {

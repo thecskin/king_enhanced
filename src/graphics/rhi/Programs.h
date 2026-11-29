@@ -271,7 +271,7 @@ struct DeferredConstants {
     float depthParams[4]; // _33, _43
     float viewport[4];    // вьюпорт вида в пикселях цели: x, y, 1 / ширина, 1 / высота
     float targetSize[4];  // ширина и высота цели
-    float tonemap[4];     // экспозиция
+    float tonemap[4];     // x - экспозиция, y - доля света ламп и фар на запечённом
     int32 lightCount[4];  // x - направленных
     float clusters[4];    // срезов на единицу log(z / near), near первого среза
     int32 directional[kDeferredMaxDirectional];
