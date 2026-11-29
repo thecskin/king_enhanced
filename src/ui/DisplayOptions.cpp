@@ -44,6 +44,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "По умолчанию",
     "Трафик переходит на полную физику с 150 м",
     "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м, как в оригинале: переход не виден, машины меньше дёргаются и реже едут задом",
+    "Свет кабины",
+    "Кабина освещена слабее мира за стеклом. Выключено - кабина светится, как в оригинале",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -84,6 +86,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Defaults",
     "Traffic switches to full physics at 150 m",
     "Traffic vehicles switch to full physics 150 m from the player instead of 80 m as in the original: the switch is out of sight, less jerking and reversing",
+    "Cab light",
+    "The cab is lit less than the world outside. Off - the cab is lit as in the original",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {

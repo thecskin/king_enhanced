@@ -18,7 +18,7 @@
 | Группа | Структура | Поля | Ключи |
 |---|---|---|---|
 | `graphics.display` | `DisplaySettings` (`core/DisplaySettings.h`) | монитор, размер кадра, окно, vsync, окно выбора при старте, бэкенд, без LOD | [graphics.md](graphics.md#вывод) |
-| `graphics.quality` | `GraphicsQualitySettings` (`core/UserSettings.h`) | `lighting` - улучшенная графика (deferred) | [graphics.md](graphics.md#вывод) |
+| `graphics.quality` | `GraphicsQualitySettings` (`core/UserSettings.h`) | `lighting` - улучшенная графика (deferred), `cabLight` - свет кабины | [graphics.md](graphics.md#вывод) |
 | `graphics.shadows` | `ShadowUserSettings` (`graphics/frame/ShadowUserSettings.h`) | `enabled`, `quality` | [shadows.md](shadows.md#ключи) |
 | `graphics.reflections` | `ReflectionUserSettings` (`graphics/frame/ReflectionUserSettings.h`) | `enabled`, `quality`, `ssr` | [reflections.md](reflections.md#ключи) |
 | `camera` | `CameraSettings` (`game/tasks/viewer/CameraSettings.h`) | внешняя камера и глаз в высокой кабине | [game-core.md](game-core.md#камера-и-ввод-игрока) |
@@ -39,6 +39,7 @@
 | `dev/headlights.json` | `HeadlightSettings` (`graphics/frame/HeadlightSettings.h`) | [deferred.md](deferred.md#файл-headlightsjson-и-debug-ui) |
 | `dev/weather.json` | `WeatherSettings` (`game/weather/WeatherSettings.h`) | ниже |
 | `dev/dust.json` | `DustSettings` (`game/effects/DustSettings.h`) | ниже |
+| `dev/cab.json` | `CabLightSettings` (`game/core/CabLightSettings.h`) | [graphics.md](graphics.md#свет-кабины) |
 
 В файлах лежат только значения, отличные от умолчаний, поэтому у свежей установки `settings.json` почти пуст, а файлов `dev` нет. Пример:
 

@@ -12,6 +12,8 @@
 struct GraphicsQualitySettings : config::Section<GraphicsQualitySettings, config::Scope::User> {
     // "Улучшенная графика" - отложенное освещение; действует со следующего запуска
     CONFIG_FIELD(DisplaySettings::Lighting, lighting, DisplaySettings::Lighting::Deferred, {.label = "Освещение", .names = DisplaySettings::kLightingNames})
+    // Кабина темнее мира за стеклом; false - свет кабины оригинала
+    CONFIG_FIELD(bool, cabLight, true, {.label = "Свет кабины", .tooltip = "Кабина освещена слабее мира за стеклом. Выключено - кабина светится, как в оригинале"})
 };
 
 // Графика: группа graphics

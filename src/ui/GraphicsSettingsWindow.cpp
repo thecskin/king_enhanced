@@ -69,6 +69,7 @@ struct WindowState {
     int32 mShadowLevel     = 3;
     int32 mReflectionLevel = 3;
     bool mSsr              = true;
+    bool mCabLight         = true;
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
@@ -162,6 +163,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mShadowLevel     = GetShadowLevel();
     state.mReflectionLevel = GetReflectionLevel();
     state.mSsr             = gReflectionUserSettings.ssr;
+    state.mCabLight        = gGraphicsQuality.cabLight;
     state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gTrafficSettings.earlyDetail};
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
@@ -293,6 +295,9 @@ void DrawGraphicsTab(float width) {
         if (DisplayCombo("##reflections", state.mLevelItems, state.mReflectionLevel)) {
             sPending.mReflections = true;
         }
+    }
+    if (ShadowCheckbox(labels.mCabLight, "##cablight", &state.mCabLight, labels.mCabLightTip)) {
+        sPending.mSaveDisplay = true;
     }
 
     // Детализация и качество графики оригинала действуют с загрузки заезда
@@ -448,6 +453,7 @@ void ApplyGraphicsSettingsChanges() {
         gDisplaySettings.vsync    = state.mVsync;
         gDisplaySettings.noLod    = state.mNoLod;
         gGraphicsQuality.lighting = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
+        gGraphicsQuality.cabLight = state.mCabLight;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);
