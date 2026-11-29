@@ -1,26 +1,39 @@
 #pragma once
+#include <string>
+#include <unordered_map>
+#include <vector>
 
-class NamedResource;
 class GameModule;
 
-// Хранилище именованных ресурсов. Реестр mBuckets - хеш-таблица с mBucketsCount корзинами,
-// каждая - односвязный список NamedResource; заполняется AddResource(name, ptr), поиск - Get(name).
-// Имена с "$$" - опциональные ресурсы. Очередь mLinkList - отложенные запросы SetLink(name, &target):
-// ProcessLink() вызывает Get() для каждого узла, записывает результат и удаляет разрешённые узлы
+// Хранилище именованных ресурсов: имя -> ресурсы с этим именем, новый раньше старого; Get отдаёт
+// самый новый. AddResource(name, ptr) регистрирует ресурс текущего модуля.
+// Имена с "$$" - опциональные ресурсы. Очередь отложенных запросов SetLink(name, &target):
+// ProcessLink() вызывает Get() для каждого, записывает результат и удаляет разрешённые запросы
 
 class NamedResourceStorage {
 private:
-    NamedResource* mLinkList {};
-    int mBucketsCount {};
-    NamedResource** mBuckets {};
+    // Запись ресурса. Соответствует NamedResource: конструктор 0x5D2810, деструктор 0x5D28C0, пул gResourcePool 0x71E850
+    struct Resource {
+        void* mData {};
+        GameModule* mModule {};
+    };
+
+    // Запрос на запись ресурса по адресу mTarget
+    struct Link {
+        std::string mName;
+        void* mTarget {};
+        GameModule* mModule {};
+    };
+
+    // Имя -> записи; хеш-таблица вместо 500 бакетов GetBucket 0x5D2470
+    std::unordered_map<std::string, std::vector<Resource>> mResources;
+    std::vector<Link> mLinks; // порядок постановки
     GameModule* mCurrentModule {};
 
     static bool mIsInitialized;
 
-    int GetBucket(const char* name);
-
 public:
-    NamedResourceStorage(int bucketsCount);
+    NamedResourceStorage();
     ~NamedResourceStorage();
 
     // 0x71E864 - хранилище построено (его проверяют перед Flush)
@@ -44,7 +57,7 @@ public:
     // найденный ресурс по адресу outPtr
     void SetLink(const char* name, void* outPtr);
 
-    // Обходит mLinkList и записывает найденные ресурсы по их адресам.
+    // Обходит запросы от новых к старым и записывает найденные ресурсы по их адресам.
     // Возвращает имя первого неразрешённого ресурса или nullptr при успехе.
     const char* ProcessLink();
 
