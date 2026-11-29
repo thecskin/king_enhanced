@@ -127,6 +127,7 @@ void CabLight::Begin(const TheGame& game, const Viewer& viewer) {
     mSunVisible        = Approach(mSunVisible, open, dt, gCabLightSettings.shadeTime);
     const float sun    = GetSunLamp();
     mSun               = Approach(mSun, std::clamp(sun / kFullSun, 0.0f, 1.0f), dt, gCabLightSettings.shadeTime);
+    mSunLight          = Approach(mSunLight, sun * (1.0f - gCabLightSettings.sunCloudDimming * mBadWeather), dt, gCabLightSettings.weatherTime);
     if (!gGraphicsQuality.cabLight) {
         return;
     }
