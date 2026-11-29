@@ -238,6 +238,14 @@ public:
     void SetFogRange(float start, float end);
     // Источники света шейдера, не больше rhi::kSceneMaxLights
     void SetLights(const rhi::LightConstants* lights, uint32 count);
+    // Затемнение вида из кабины: доля собственного света кабины (цвет вершин, эмиссия, фоновый
+    // свет) и доля потолка освещённого цвета; 0, 0 - как в оригинале
+    void SetCabDimming(float own, float ceiling);
+    // Подсветка приборов вида из кабины: на циферблат центр в мировых осях и радиус, нормаль и
+    // полутолщина слоя; tint - оттенок и сила (w = 0 - подсветки нет)
+    void SetDials(const float (&dials)[6][4], const float (&tint)[4], const float (&clipToWorld)[16], const float (&viewport)[4]);
+    // Вид и проекция следующих отрисовок
+    const rhi::SceneViewConstants& GetViewConstants() const { return mView.mCurrent; }
     // Развёртка окружения: полная матрица движка (12 чисел: right, front, up, pos)
     // и камера в пространстве объекта
     void SetEnvironmentTransform(const float* matrix, const float* camera);

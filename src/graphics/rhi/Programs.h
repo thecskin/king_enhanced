@@ -144,6 +144,11 @@ struct SceneEnvironmentConstants {
     float fogRange[4];   // начало, конец
     int32 lightCount[4]; // [0]
     LightConstants lights[kSceneMaxLights];
+    float cabDimming[4]; // вид из кабины: доли затемнения собственного света и потолка освещённого
+    float dials[6][4];   // подсветка приборов: на циферблат центр и радиус, нормаль и полутолщина слоя
+    float dialTint[4];   // оттенок подсветки, w - сила
+    float dialClipToWorld[16]; // пиксель вида из кабины (NDC и глубина) -> мировые оси вида
+    float dialViewport[4];     // вьюпорт вида из кабины в пикселях цели
 };
 
 struct SceneMaterialConstants {

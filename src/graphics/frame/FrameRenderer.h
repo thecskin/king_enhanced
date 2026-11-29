@@ -115,6 +115,8 @@ public:
     // GetMirrorTexture
     void BeginView(FrameView view, const Rect* area = nullptr);
     FrameView GetView() const { return mView; }
+    // Вьюпорт устройства последнего вида из кабины, пиксели цели
+    const rhi::Viewport& GetCabViewport() const { return mCabViewport; }
     // Номер вида: меняется на каждой границе вида, в том числе при возврате в Main.
     // Поставленное за вид с другим номером этому виду уже не принадлежит
     uint32 GetViewSerial() const { return mViewSerial; }
@@ -285,6 +287,7 @@ private:
     bool mFrameComplete {};
     FramePhase mPhase {};
     FrameView mView {};
+    rhi::Viewport mCabViewport {};
     uint32 mViewSerial {};
     // Цель верхнего зеркала: цвет и глубина от угла кадра
     rhi::Texture mMirrorColor;
