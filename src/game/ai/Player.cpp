@@ -3063,6 +3063,19 @@ static PositionId GetPositionIdEx(int32 roomId, const dVector3* v) {
     return result;
 }
 
+namespace {
+
+// Гост не спавнится ближе этого расстояния (м) к другой записи AI
+constexpr double kSpawnClearDist = 15.0;
+// Две записи на одной дороге и в одном направлении ближе этого (м) считаются наложенными
+constexpr double kOverlapDist = 4.0;
+// Дальше этого от игрока (м) наложенного госта убирают, пока его не видно
+constexpr double kOverlapFarDist = 150.0;
+// Запись моложе (с) считается только что созданной или вернувшейся из сохранения
+constexpr double kFreshAge = 1.0;
+
+} // namespace
+
 void updateGhosts() {
     if (!gGhostsEnabled) {
         return;
@@ -3108,6 +3121,49 @@ void updateGhosts() {
         }
 
         ai->mFlags |= AI_Player::kFlagDoomed;
+    }
+
+    // Фаза A2: гост ближе kOverlapDist к другой записи AI на той же дороге и в том же направлении - заспавнен
+    // на ней или въехал в неё, пока оба были далёкими телами (те не сталкиваются). Такого госта (младшего из пары)
+    // убираем вне видимости игрока, иначе пара доезжает до игрока наложенной и физика растаскивает кузова
+    // (машины взбираются друг на друга). Пару, вернувшуюся из сохранения наложенной, разбираем сразу,
+    // где бы она ни была: обе записи тогда моложе kFreshAge.
+    {
+        const double now = GetAiGameTime();
+        for (PlayerId p = gPlayersPool.begin(); p != gPlayersPool.end(); ++p) {
+            AI_Player* const ai = &*p;
+            if (!ai || ai->mRole != kRoleGhost || (ai->mFlags & AI_Player::kFlagDoomed) != 0) {
+                continue;
+            }
+            const bool fresh    = now - ai->mCreateTime < kFreshAge;
+            const bool nearMain = Distance(GetPlayerPos(p), mainPos) <= kOverlapFarDist;
+            if (!fresh && nearMain) {
+                continue;
+            }
+            const dVector3 ghostPos = GetPlayerPos(p);
+            for (PlayerId q = gPlayersPool.begin(); q != gPlayersPool.end(); ++q) {
+                AI_Player* const other = &*q;
+                if (!other || other == ai || (other->mFlags & AI_Player::kFlagDoomed) != 0 ||
+                    !(Distance(GetPlayerPos(q), ghostPos) < kOverlapDist)) {
+                    continue;
+                }
+                // Другая дорога или встречное направление - не наложение
+                if (other->mPosition.mRoadId != ai->mPosition.mRoadId ||
+                    ((other->mPosition.mDirFlags ^ ai->mPosition.mDirFlags) & 1) != 0) {
+                    continue;
+                }
+                // Рядом с игроком - только пара, вернувшаяся из сохранения
+                if (nearMain && !(fresh && now - other->mCreateTime < kFreshAge)) {
+                    continue;
+                }
+                // Младший из двух гостов уходит вместо старшего
+                if (other->mRole == kRoleGhost && other->mCreateTime > ai->mCreateTime) {
+                    continue;
+                }
+                ai->mFlags |= AI_Player::kFlagDoomed;
+                break;
+            }
+        }
     }
 
     // Фаза B: в пробке сносим всех незаспавненных гостов
@@ -3164,8 +3220,7 @@ void updateGhosts() {
 
     // До восьми попыток найти на кольце вокруг игрока годную точку дороги.
     PositionId spot;
-    int32 attempt = 0;
-    for (;;) {
+    for (int32 attempt = 0; attempt < 8; ++attempt) {
         // Угол = (ran3 % 628830) * 1e-5, то есть примерно [0, 2*pi).
         const double angle = static_cast<double>(gAiRan3.Next() % 0x9965Eu) * 0.00001;
         // Смещение - два радиуса, хотя точка принимается уже с одного R; по Z
@@ -3179,31 +3234,39 @@ void updateGhosts() {
 
         spot = GetPositionIdEx(roomId, &probe);
         GetRoadParameters(spot, &rp);
-        if ((rp.mFlags & (dRoadSegmentBase::kFlagHighway | dRoadSegmentBase::kFlagClosed)) == 0) {
-            // Годится при dist >= R (NaN - ещё одна попытка).
-            if (Distance(GetCoordinatesByPosIdD(spot), mainPos) >= gGhostSpawnRadius) {
-                break;
-            }
+        if ((rp.mFlags & (dRoadSegmentBase::kFlagHighway | dRoadSegmentBase::kFlagClosed)) != 0) {
+            continue;
         }
-        ++attempt;
-        if (attempt >= 8) {
+        // Годится при dist >= R (NaN - ещё одна попытка).
+        const dVector3 spotPos = GetCoordinatesByPosIdD(spot);
+        if (!(Distance(spotPos, mainPos) >= gGhostSpawnRadius)) {
+            continue;
+        }
+
+        // Шанс растёт с шириной дороги; 0.07142857142857142 = 1/14
+        double chance = std::sqrt(rp.mRoadWidth * 0.07142857142857142);
+        if (rp.mTrafficClass == kTrafficClassHalf) {
+            chance = chance * 0.5;
+        } else if (rp.mTrafficClass == kTrafficClassQuarter) {
+            chance = chance * 0.25;
+        }
+        const double roll = static_cast<double>(gAiRan3.Next() % 1000u);
+        // спавним при chance*1000 > roll (NaN уводит на выход).
+        if (!(chance * 1000.0 > roll)) {
             return;
         }
-    }
 
-    // Шанс растёт с шириной дороги; 0.07142857142857142 = 1/14
-    double chance = std::sqrt(rp.mRoadWidth * 0.07142857142857142);
-    if (rp.mTrafficClass == kTrafficClassHalf) {
-        chance = chance * 0.5;
-    } else if (rp.mTrafficClass == kTrafficClassQuarter) {
-        chance = chance * 0.25;
-    }
-    const double roll = static_cast<double>(gAiRan3.Next() % 1000u);
-    // спавним при chance*1000 > roll (NaN уводит на выход).
-    if (!(chance * 1000.0 > roll)) {
+        // Точка занята другой записью AI - берём следующую попытку
+        bool busy = false;
+        for (PlayerId q = gPlayersPool.begin(); q != gPlayersPool.end() && !busy; ++q) {
+            busy = (&*q != nullptr) && Distance(GetPlayerPos(q), spotPos) < kSpawnClearDist;
+        }
+        if (busy) {
+            continue;
+        }
+        SpawnGhostPlayer(spot);
         return;
     }
-    SpawnGhostPlayer(spot);
 }
 
 // 0x4247A0. Работа - раз в 9 вызовов; перед первым проходом сессии троттл 200
