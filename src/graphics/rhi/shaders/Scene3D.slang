@@ -178,7 +178,12 @@ VSOut WorldVertex(float3 pos, float3 normalIn, float4 diffuseIn, float4 specular
         float alpha = gMatParams.z * float(fade) * 0.0039215689;
         o.diffuse.a = alpha > 0.99 ? 1.0 : alpha;
     }
-    o.specular    = float4(saturate(matSpecular.rgb * specular), 0.0);
+    float3 gloss = saturate(matSpecular.rgb * specular);
+    if (gCabDimming.x != 0.0 || gCabDimming.y != 0.0) {
+        // Блик в кабине не выше потолка: фара чужой машины не даёт белого пятна на капоте
+        gloss = min(gloss, max(float3(1.0, 1.0, 1.0) - gCabDimming.y - o.diffuse.rgb, 0.0));
+    }
+    o.specular = float4(gloss, 0.0);
     return o;
 }
 

@@ -165,6 +165,7 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
     }
     bool _S4;
     float strength_0;
+    float3 gloss_0;
     float4 matDiffuse_0 = MaterialColor_0(SceneMaterial_0.gMatSources_0.x, SceneMaterial_0.gMatDiffuse_0, diffuseIn_0, specularIn_0);
     float4 matAmbient_0 = MaterialColor_0(SceneMaterial_0.gMatSources_0.y, SceneMaterial_0.gMatAmbient_0, diffuseIn_0, specularIn_0);
     float4 matEmissive_0 = MaterialColor_0(SceneMaterial_0.gMatSources_0.z, SceneMaterial_0.gMatEmissive_0, diffuseIn_0, specularIn_0);
@@ -183,6 +184,8 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
     float _S12 = float(fade_0);
     float3 _S13 = viewPos_0.xyz;
     float3 _S14 = float3(0.0, 0.0, -1.0);
+    float3 _S15 = float3(1.0, 1.0, 1.0);
+    float3 _S16 = (float3)0.0;
     for(;;)
     {
         if(k_0 < int(8))
@@ -199,20 +202,19 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
         Light_0 light_0 = SceneEnvironment_0.gLights_0[k_0];
         int type_0 = int(SceneEnvironment_0.gLights_0[k_0].attenuation_0.w);
         bool inView_0 = SceneEnvironment_0.gLights_0[k_0].spot_0.z != 0.0;
-        float3 lightDir_0;
         if(inView_0)
         {
-            lightDir_0 = light_0.direction_0.xyz;
+            gloss_0 = light_0.direction_0.xyz;
         }
         else
         {
-            lightDir_0 = MulRow_0(float4(light_0.direction_0.xyz, 0.0), unpackStorage_0(SceneView_0.gView_0)).xyz;
+            gloss_0 = MulRow_0(float4(light_0.direction_0.xyz, 0.0), unpackStorage_0(SceneView_0.gView_0)).xyz;
         }
         float3 toLight_0;
         float strength_1;
         if(type_0 == int(3))
         {
-            toLight_0 = - normalize(lightDir_0);
+            toLight_0 = - normalize(gloss_0);
             strength_1 = 1.0;
         }
         else
@@ -238,18 +240,18 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
             }
             if(type_0 == int(2))
             {
-                float rho_0 = dot(- toLight_1, normalize(lightDir_0));
-                float _S15 = light_0.spot_0.y;
-                if(rho_0 <= _S15)
+                float rho_0 = dot(- toLight_1, normalize(gloss_0));
+                float _S17 = light_0.spot_0.y;
+                if(rho_0 <= _S17)
                 {
                     strength_1 = 0.0;
                 }
                 else
                 {
-                    float _S16 = light_0.spot_0.x;
-                    if(rho_0 < _S16)
+                    float _S18 = light_0.spot_0.x;
+                    if(rho_0 < _S18)
                     {
-                        strength_1 = strength_0 * pow(max((rho_0 - _S15) / max(_S16 - _S15, 9.99999997475242708e-07), 0.0), light_0.direction_0.w);
+                        strength_1 = strength_0 * pow(max((rho_0 - _S17) / max(_S18 - _S17, 9.99999997475242708e-07), 0.0), light_0.direction_0.w);
                     }
                     else
                     {
@@ -320,22 +322,39 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
         }
         o_0.diffuse_1[int(3)] = strength_0;
     }
-    o_0.specular_1 = float4(saturate(_S11 * specular_2), 0.0);
+    float3 gloss_1 = saturate(_S11 * specular_2);
+    if(SceneEnvironment_0.gCabDimming_0.x != 0.0)
+    {
+        _S4 = true;
+    }
+    else
+    {
+        _S4 = SceneEnvironment_0.gCabDimming_0.y != 0.0;
+    }
+    if(_S4)
+    {
+        gloss_0 = min(gloss_1, max(_S15 - SceneEnvironment_0.gCabDimming_0.y - o_0.diffuse_1.xyz, _S16));
+    }
+    else
+    {
+        gloss_0 = gloss_1;
+    }
+    o_0.specular_1 = float4(gloss_0, 0.0);
     return o_0;
 }
 
 float2 VisibleUv_0(float2 uv_0, int index_0)
 {
-    float2 _S17;
+    float2 _S19;
     if(index_0 < SceneObject_0.gObjectFlags_0.z)
     {
-        _S17 = uv_0;
+        _S19 = uv_0;
     }
     else
     {
-        _S17 = float2(0.0, 0.0);
+        _S19 = float2(0.0, 0.0);
     }
-    return _S17;
+    return _S19;
 }
 
 void SetVisibleUvs_0(inout VSOut_0 o_1, float2 uv0_1, float2 uv1_1, float2 uv2_1, float2 uv3_1)
