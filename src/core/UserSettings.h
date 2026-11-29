@@ -12,6 +12,8 @@
 struct GraphicsQualitySettings : config::Section<GraphicsQualitySettings, config::Scope::User> {
     // "Улучшенная графика" - отложенное освещение; действует со следующего запуска
     CONFIG_FIELD(DisplaySettings::Lighting, lighting, DisplaySettings::Lighting::Deferred, {.label = "Освещение", .names = DisplaySettings::kLightingNames})
+    // Лампы, нарисованные на стенах и потолке тоннелей, светят при улучшенной графике
+    CONFIG_FIELD(bool, tunnelLamps, true, {.label = "Лампы тоннелей", .tooltip = "Нарисованные лампы тоннелей освещают дорогу и машины"})
 };
 
 // Графика: группа graphics
