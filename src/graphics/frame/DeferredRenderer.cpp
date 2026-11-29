@@ -553,7 +553,8 @@ void DeferredRenderer::SetLightShadow(int32 index, int32 view, float strength, f
     light.shadow[1]                    = strength;
     light.shadow[2]                    = normalOffset;
     light.shadow[3]                    = light.attenuation[3];
-    if (static_cast<uint32>(light.color[3]) == rhi::kDeferredLightBeam) {
+    const uint32 type                  = static_cast<uint32>(light.color[3]);
+    if (type == rhi::kDeferredLightBeam || type == rhi::kDeferredLightCone) {
         light.attenuation[3] = beamStart;
     }
 }
@@ -621,7 +622,7 @@ bool DeferredRenderer::SelectObjectLights(const float* sphere, uint32 set, const
             continue;
         }
         // Конус и луч - только объектам, чью сферу задевает их конус
-        if (type == rhi::kDeferredLightSpot || type == rhi::kDeferredLightBeam) {
+        if (type == rhi::kDeferredLightSpot || type == rhi::kDeferredLightBeam || type == rhi::kDeferredLightCone) {
             if (!LightClusters::TouchesSphere(LightClusters::BoundsOf(light), sphere, radius)) {
                 continue;
             }
