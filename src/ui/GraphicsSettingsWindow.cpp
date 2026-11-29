@@ -70,6 +70,7 @@ struct WindowState {
     bool mSsr              = true;
     bool mPaint            = true;
     bool mSoftHeadlights   = true;
+    bool mTunnelLamps      = true;
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
@@ -166,6 +167,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mPaint           = gReflectionUserSettings.paint;
     state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail};
     state.mSoftHeadlights  = gGraphicsQuality.headlights == HeadlightLook::Soft;
+    state.mTunnelLamps     = gGraphicsQuality.tunnelLamps;
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -300,6 +302,9 @@ void DrawGraphicsTab(float width) {
             sPending.mReflections = true;
         }
         if (ShadowCheckbox(labels.mSoftHeadlights, "##softheadlights", &state.mSoftHeadlights, labels.mSoftHeadlightsTip)) {
+            sPending.mSaveDisplay = true;
+        }
+        if (ShadowCheckbox(labels.mTunnelLamps, "##tunnellamps", &state.mTunnelLamps, labels.mTunnelLampsTip)) {
             sPending.mSaveDisplay = true;
         }
     }
@@ -454,10 +459,11 @@ void ApplyGraphicsSettingsChanges() {
         ApplyDisplay();
     }
     if (pending.mDisplay || pending.mSaveDisplay) {
-        gDisplaySettings.vsync      = state.mVsync;
-        gDisplaySettings.noLod      = state.mNoLod;
-        gGraphicsQuality.lighting   = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
-        gGraphicsQuality.headlights = state.mSoftHeadlights ? HeadlightLook::Soft : HeadlightLook::Cut;
+        gDisplaySettings.vsync       = state.mVsync;
+        gDisplaySettings.noLod       = state.mNoLod;
+        gGraphicsQuality.lighting    = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
+        gGraphicsQuality.headlights  = state.mSoftHeadlights ? HeadlightLook::Soft : HeadlightLook::Cut;
+        gGraphicsQuality.tunnelLamps = state.mTunnelLamps;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);
