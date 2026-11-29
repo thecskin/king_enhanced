@@ -1,7 +1,10 @@
 #include "game/core/DashBacklight.h"
 
 #include "core/UserSettings.h"
+#include "game/blocks/BlockContainer.h"
 #include "game/blocks/BlockSpace.h"
+#include "game/blocks/model/BlockModel6.h"
+#include "game/blocks/model/ModelElement.h"
 #include "game/core/CabLightSettings.h"
 #include "game/tasks/viewer/Viewer.h"
 #include "game/vehicle/Vehicle.h"
@@ -83,7 +86,14 @@ float SmoothStep(float edge0, float edge1, float x) {
 
 void DashBacklight::Begin(const Viewer& viewer, float sunLight, double sunHeight) {
     ++mFrame;
-    mSpaces                      = {viewer.mTachoSpace, viewer.mSpeedSpace, viewer.mFuelArrowSpace};
+    const std::array<BlockSpace*, kDials> spaces = {viewer.mTachoSpace, viewer.mSpeedSpace, viewer.mFuelArrowSpace};
+    for (int i = 0; i < kDials; ++i) {
+        if (spaces[i] != mSpaces[i]) {
+            mMeasured[i]  = false;
+            mFaceValid[i] = false;
+        }
+    }
+    mSpaces                      = spaces;
     const Vehicle* const vehicle = viewer.mAttachedVehicle;
     const CabLightSettings& s    = gCabLightSettings;
     float strength               = 0.0f;
@@ -99,6 +109,10 @@ void DashBacklight::Begin(const Viewer& viewer, float sunLight, double sunHeight
     mTint[2] = s.backlightTint[2];
     mTint[3] = std::max(strength, 0.0f);
     End();
+    // Лицо измеряется, только пока подсветка включена: без неё кадр и затраты прежние
+    for (int i = 0; i < kDials && mTint[3] > 0.0f; ++i) {
+        mCollect = mCollect || (mSpaces[i] && mSeen[i] != 0 && !mMeasured[i]);
+    }
 }
 
 void DashBacklight::OnCameraSet() {
@@ -124,7 +138,10 @@ void DashBacklight::OnCameraSet() {
         dials[2 * i + 1][1] = axis.y;
         dials[2 * i + 1][2] = axis.z;
         dials[2 * i + 1][3] = kSlabDepth * std::max(1.0f, reach / kSlabReference);
-        any                 = true;
+        if (mFaceValid[i]) {
+            GetFaceDial(i, &dials[2 * i]);
+        }
+        any = true;
     }
     float clipToWorld[16] {};
     float viewport[4] {};
@@ -135,6 +152,13 @@ void DashBacklight::OnCameraSet() {
 }
 
 void DashBacklight::End() {
+    for (int i = 0; mCollect && i < kDials; ++i) {
+        if (mSeen[i] == mFrame && !mMeasured[i]) {
+            MeasureDial(i);
+        }
+    }
+    mCollect = false;
+    mDrawn.clear();
     const float dials[kDials * 2][4] {};
     const float tint[4] {};
     const float clipToWorld[16] {};
@@ -152,6 +176,47 @@ void DashBacklight::OnSpaceDrawn(const BlockSpace* space, const Renderer& render
             mSeen[i]    = mFrame;
         }
     }
+}
+
+void DashBacklight::OnElementDrawn(const ModelElement& element, const Renderer& renderer) {
+    if (!mCollect || gFrameRenderer.GetView() != FrameView::Cab || element.mDashFaces.empty()) {
+        return;
+    }
+    const BlockContainer* const container = gCurrentRenderingBlockContainer;
+    BlockSpace* const space               = container && container->mType == BlockType::Model6 ? static_cast<const BlockModel6*>(container)->mSpace : nullptr;
+    mDrawn.push_back({&element, space, renderer.mWorldMatrixStack[renderer.mWorldMatrixTop]});
+}
+
+void DashBacklight::MeasureDial(int index) {
+    mMeasured[index] = true;
+    Matrix world;
+    if (mSpaces[index]->GetMatrix(world) != nullptr) {
+        return;
+    }
+    const float scale        = static_cast<float>(world.right.Length());
+    const float needleLength = (mSpheres[index].mCenterLength + mSpheres[index].mRadius) * scale;
+    mFaceValid[index]        = dashdial::Fit(mDrawn, world.pos, world.front.Normalized(), needleLength, needleLength * gCabLightSettings.dialReach, mFaces[index]);
+}
+
+// Матрица пространства модели лица: у модели без цепочки родителей она и есть мировая матрица её элементов
+bool DashBacklight::GetFaceDial(int index, float (*dial)[4]) const {
+    const dashdial::DialFace& face = mFaces[index];
+    Matrix world;
+    if (!face.space || face.space->GetMatrix(world) != nullptr) {
+        return false;
+    }
+    const float scale    = static_cast<float>(world.right.Length());
+    const Vector3 centre = world.TransformPoint(face.centre);
+    const Vector3 normal = world.TransformDir(face.normal).Normalized();
+    dial[0][0]           = centre.x;
+    dial[0][1]           = centre.y;
+    dial[0][2]           = centre.z;
+    dial[0][3]           = face.radius * scale;
+    dial[1][0]           = normal.x;
+    dial[1][1]           = normal.y;
+    dial[1][2]           = normal.z;
+    dial[1][3]           = face.halfDepth * scale;
+    return true;
 }
 
 bool DashBacklight::ReadView(float (&clipToWorld)[16], float (&viewport)[4]) {

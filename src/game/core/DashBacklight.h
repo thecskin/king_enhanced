@@ -1,10 +1,13 @@
 #pragma once
 #include "core/IntTypes.h"
+#include "game/core/DashDialFit.h"
 
 #include <array>
+#include <vector>
 
 class BlockSpace;
 class BoundSphere;
+class ModelElement;
 class Renderer;
 class Viewer;
 
@@ -15,12 +18,18 @@ class Viewer;
 // стрелки. Сфера стрелки запоминается, когда её рисует вид из кабины (действует со следующего
 // кадра: панель может рисоваться раньше стрелки); положение и вид берутся из текущих матриц
 // пространств и камеры в момент, когда вид из кабины ставит камеру, чтобы подсветка шла
-// с циферблатом, а не отставала на кадр
+// с циферблатом, а не отставала на кадр. Лицо циферблата - его грань в модели кабины -
+// измеряется один раз (DashDialFit): центр и радиус диска по окружности оправы, слой по
+// плоскости лица, чтобы обод руля перед прибором остался тёмным. Измеренное хранится в осях
+// модели с гранью и переводится в мир матрицей пространства этой модели. Без лица диск идёт
+// вокруг оси стрелки радиусом по её сфере
 class DashBacklight {
 public:
     // Перед видом кабины: сила подсветки кадра. sunLight - сила солнца мира (0 - нет, около 1 -
     // ясный полдень)
     void Begin(const Viewer& viewer, float sunLight, double sunHeight);
+    // Рисуется элемент модуля кабин: пока лицо циферблата измеряется, кадр запоминает его
+    void OnElementDrawn(const ModelElement& element, const Renderer& renderer);
     // Вид из кабины поставил камеру: циферблаты и вид этого кадра в Scene3D
     void OnCameraSet();
     // После вида кабины: остальные виды без подсветки
@@ -30,6 +39,12 @@ public:
 
 private:
     static constexpr int kDials = 3;
+
+    // Лицо циферблата index по элементам кадра: слой и диск по грани и её текстуре
+    void MeasureDial(int index);
+    // Диск и слой измеренного лица циферблата index в мире вида (два вектора по четыре числа);
+    // false - матрицы пространства модели нет
+    bool GetFaceDial(int index, float (*dial)[4]) const;
 
     // Пиксель вида из кабины -> мировые оси вида (обратная к виду и проекции, строки) и вьюпорт
     // текущего вида: позицию пикселя шейдер восстанавливает по ним
@@ -45,6 +60,13 @@ private:
     std::array<DialSphere, kDials> mSpheres {};
     // Кадр кабины, в котором циферблат видели последний раз
     std::array<uint32, kDials> mSeen {};
+    // Лицо циферблата: измерялось (mMeasured - попытка была, mFaceValid - лицо найдено)
+    std::array<bool, kDials> mMeasured {};
+    std::array<bool, kDials> mFaceValid {};
+    std::array<dashdial::DialFace, kDials> mFaces {};
+    // Элементы, нарисованные в кадре, пока есть неизмеренный циферблат
+    bool mCollect {};
+    std::vector<dashdial::DrawnElement> mDrawn;
     // Оттенок подсветки кадра, w - сила; нулевая сила - подсветки нет
     float mTint[4] {};
     uint32 mFrame {};

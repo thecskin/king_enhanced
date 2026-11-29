@@ -49,6 +49,7 @@ struct RenderBuildContext {
     Vector3* mVertexColors  = nullptr; // нормали меша, перезаписанные цветом либо яркостью
     Material* mMaterials    = nullptr;
     const RGB* mBasePalette = nullptr; // палитра базового модуля
+    bool mKeepDashFaces     = false;   // модуль кабин: треугольники граней остаются для лица циферблата
 };
 
 // Запекатель HW render-данных меша Model6/Model7. prim - кэш примитива блока; pMode - &mFormatFlag (in/out:

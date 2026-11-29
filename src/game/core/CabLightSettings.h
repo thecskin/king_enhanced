@@ -39,7 +39,7 @@ struct CabLightSettings : config::Section<CabLightSettings> {
     CONFIG_FIELD(float, backlight, 1.0f, {.min = 0.0, .max = 4.0, .label = "Подсветка приборов", .tooltip = "Сила подсветки циферблатов ночью; 1 - шкала и цифры в цвете своей текстуры, умноженном на оттенок", .format = "%.2f"})
     CONFIG_FIELD(float, backlightDayShare, 0.12f, {.min = 0.0, .max = 1.0, .label = "Подсветка на солнце", .tooltip = "Доля подсветки под ярким солнцем; в сумерки, в грозу и без солнца - полная", .format = "%.2f"})
     CONFIG_FIELD(BacklightTint, backlightTint, kDefaultBacklightTint, {.min = 0.0, .max = 4.0, .label = "Оттенок подсветки", .tooltip = "Множитель цвета текселя циферблата: тёплая лампа за прибором; больше 1 - серые шкалы светлее", .ui = config::Ui::Color})
-    CONFIG_FIELD(float, dialReach, 0.98f, {.min = 0.1, .max = 3.0, .label = "Радиус циферблата", .tooltip = "Радиус подсвеченного диска в длинах стрелки", .format = "%.2f"})
+    CONFIG_FIELD(float, dialReach, 0.98f, {.min = 0.1, .max = 3.0, .label = "Радиус циферблата", .tooltip = "Радиус подсвеченного диска в длинах стрелки, когда край циферблата по его текстуре не найден", .format = "%.2f"})
 };
 
 inline CabLightSettings gCabLightSettings;
