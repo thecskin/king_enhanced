@@ -1,4 +1,5 @@
-// Вывод кадра: Frame, FrameSharp, FrameFxaa. Полноэкранный треугольник по номеру вершины
+// Вывод кадра: Frame, FrameSharp, FrameFxaa, FrameFxaaRect. Полноэкранный треугольник
+// или квад прямоугольника по номеру вершины
 #include "Common.slang"
 
 struct VSOut {
@@ -10,6 +11,24 @@ struct VSOut {
 VSOut VSMain(uint id : SV_VertexID) {
     VSOut o;
     float2 uv = float2((id << 1) & 2, id & 2);
+    o.uv      = uv;
+    o.pos     = RhiPosition(float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0));
+    return o;
+}
+
+// Прямоугольник FrameFxaaRect в долях цели: левый, верхний, правый, нижний край
+cbuffer FrameRect : register(b0) {
+    float4 gRect;
+};
+
+// Квад прямоугольника gRect двумя треугольниками по номеру вершины (6 вершин);
+// координаты текстуры - те же доли, вьюпорт - вся цель
+[shader("vertex")]
+VSOut VSRect(uint id : SV_VertexID) {
+    static const uint kCorner[6] = {0, 1, 2, 1, 3, 2};
+    uint corner = kCorner[id];
+    VSOut o;
+    float2 uv = lerp(gRect.xy, gRect.zw, float2(float(corner & 1), float(corner >> 1)));
     o.uv      = uv;
     o.pos     = RhiPosition(float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0));
     return o;

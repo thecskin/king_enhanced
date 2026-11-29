@@ -85,6 +85,7 @@ bool ThreadedDevice::Init(const WindowHandles& window) {
             mNative            = mBackend->GetNativeHandles();
             mConstantAlignment = mBackend->GetConstantAlignment();
             mSrgbViews         = mBackend->SupportsSrgbViews();
+            mMaxSamples        = mBackend->GetMaxSamples();
             mPlayer.BindTarget(windowId, mBackend->GetWindowTarget());
         }
     };
@@ -595,6 +596,12 @@ void ThreadedDevice::CopyTexture(Texture dst, Texture src) {
     CmdCopyTexture* const cmd = Record<CmdCopyTexture>();
     cmd->mDst                 = dst.mId;
     cmd->mSrc                 = src.mId;
+}
+
+void ThreadedDevice::ResolveTexture(Texture dst, Texture src) {
+    CmdResolveTexture* const cmd = Record<CmdResolveTexture>();
+    cmd->mDst                    = dst.mId;
+    cmd->mSrc                    = src.mId;
 }
 
 bool ThreadedDevice::MapReadback(Texture texture, MappedData* mapped) {

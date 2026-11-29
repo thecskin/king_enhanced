@@ -10,6 +10,9 @@ struct ShaderSourceGL {
     const char* mFragment {};
     // Scene3D: пиксельная стадия с discard, под цветовой ключ или альфа-тест
     const char* mFragmentDiscard {};
+    // Прямые Scene3D* без вектора движения: цветовой ключ и альфа-тест долей
+    // выборок (rhi::kSceneAlphaCoverage)
+    const char* mFragmentCoverage {};
 };
 
 // nullptr в полях - такого файла нет в exe

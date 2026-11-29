@@ -132,6 +132,10 @@ struct TextureDesc {
     TextureType mType {TextureType::Tex2D};
     // Слоёв массива; у куба всегда 6
     uint32 mLayers {1};
+    // Выборок на пиксель (Device::GetMaxSamples). Больше 1 - только двумерная цель
+    // или глубина без мипов, без выборки шейдером и чтения процессором; цвет
+    // переносится в обычную текстуру через Device::ResolveTexture
+    uint32 mSamples {1};
 };
 
 // G-буфер и вектор движения
@@ -149,7 +153,8 @@ struct TargetAttachment {
 };
 
 // Цвета - текстуры с kTextureRenderTarget подряд с нулевого, глубина - с
-// kTextureDepth. Цвета или глубина могут отсутствовать, размеры вложений совпадают
+// kTextureDepth. Цвета или глубина могут отсутствовать, размеры и число выборок
+// вложений совпадают
 struct RenderTargetDesc {
     TargetAttachment mColor[kMaxColorTargets];
     TargetAttachment mDepth;
@@ -272,6 +277,8 @@ struct BlendState {
     BlendFactor mSrcAlpha {BlendFactor::One};
     BlendFactor mDstAlpha {BlendFactor::Zero};
     uint8 mWriteMask {kWriteAll};
+    // Альфа цвета 0 задаёт долю закрытых выборок пикселя (цель с выборками)
+    bool mAlphaToCoverage {};
 };
 
 struct DepthState {
@@ -295,6 +302,10 @@ struct RasterState {
     // false - глубина за ближней и дальней плоскостями зажимается до границ
     // (нет в GLES)
     bool mDepthClip {true};
+    // Растеризация по выборкам в цель с выборками: D3D11 MultisampleEnable (линии
+    // четырёхугольником, на уровне 10_0 - и треугольники). GL так растеризует
+    // цель с выборками всегда
+    bool mMultisample {};
 };
 
 enum class Topology : uint8 {

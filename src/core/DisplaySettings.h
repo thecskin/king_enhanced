@@ -20,12 +20,18 @@ struct DisplaySettings : config::Section<DisplaySettings, config::Scope::User> {
         Fxaa,
         // По кадрам: сдвиг проекции, история по векторам движения, повышение резкости
         Taa,
+        // По выборкам: сцена в цели с выборками, листва и решётки - долей выборок;
+        // при отложенном освещении - FXAA
+        Msaa,
     };
-    static constexpr uint32 kAntialiasingModeCount = 3;
+    static constexpr uint32 kAntialiasingModeCount = 4;
+    // Варианты GraphicsQualitySettings::msaaSamples
+    static constexpr uint32 kMsaaSampleChoiceCount                    = 3;
+    static constexpr int32 kMsaaSampleChoices[kMsaaSampleChoiceCount] = {2, 4, 8};
 
     static constexpr const char* kFrameSizeNames[]                          = {"monitor", "custom", "menu"};
     static constexpr const char* kLightingNames[]                           = {"forward", "deferred"};
-    static constexpr const char* kAntialiasingNames[kAntialiasingModeCount] = {"off", "fxaa", "taa"};
+    static constexpr const char* kAntialiasingNames[kAntialiasingModeCount] = {"off", "fxaa", "taa", "msaa"};
 
     // Номер монитора в порядке перечисления; -1 и номер вне списка - основной
     CONFIG_FIELD(int32, monitor, -1, {.min = -1, .max = 64})
