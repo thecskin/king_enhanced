@@ -1,9 +1,10 @@
 #pragma once
+#include "audio/Sound.h"
 #include "core/common.h"
 
-class Sound;
+#include <memory>
 
-// Плоская таблица хэндлов звуков игрового вида: 45 ресурсов и три служебных поля в хвосте.
+// Таблица хэндлов звуков игрового вида: 45 ресурсов, служебные поля в хвосте и второй голос extcar.
 // Заполняет её TheGame::OnSessionStart, читают Viewer и звуковой слой машины.
 struct ViewerSounds {
     Sound* mBreak {};         // 0x00 "breakSound"
@@ -26,6 +27,8 @@ struct ViewerSounds {
     Sound* mHorn {};          // 0x44 "hornSound"
     Sound* mBigHorn {};       // 0x48 "bighornSound"
     Sound* mExtCar {};        // 0x4C "extcarSound"
+    // Второй голос extcar: тот же файл и петля, своя точка
+    std::unique_ptr<Sound> mExtCarSecond;
     Sound* mStones {};        // 0x50 "stonesSound"
     Sound* mWater {};         // 0x54 "waterSound"
     Sound* mHelicopter {};    // 0x58 "helicopterSound" (фолбэк - mExtCar)
