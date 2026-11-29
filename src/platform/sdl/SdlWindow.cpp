@@ -646,6 +646,12 @@ bool IsMainWindowMinimized() {
     return IsMinimized();
 }
 
+float MainWindowRefreshRate() {
+    const SDL_DisplayID display       = sWindow ? SDL_GetDisplayForWindow(sWindow) : 0;
+    const SDL_DisplayMode* const mode = display != 0 ? SDL_GetCurrentDisplayMode(display) : nullptr;
+    return mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 0.0f;
+}
+
 bool GetFrameExtraSize(Size& extra) {
 #ifdef _WIN32
     // Рамка стиля Framed (WS_OVERLAPPEDWINDOW) по системной метрике, даже пока

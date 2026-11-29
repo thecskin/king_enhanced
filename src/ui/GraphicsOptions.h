@@ -10,6 +10,10 @@ struct GraphicsOptionLabels {
     const char* mCabFov;
     const char* mCabFovTip;
     const char* mOriginal;
+    const char* mFpsLimit;
+    const char* mFpsLimitTip;
+    const char* mFpsLimitRefresh;
+    const char* mFpsLimitOff;
 };
 
 extern const GraphicsOptionLabels kGraphicsOptionLabelsRussian;
@@ -20,6 +24,8 @@ const GraphicsOptionLabels& GraphicsOptionLabelsFor(const DisplayLabels& labels)
 struct GraphicsOptionValues {
     // CameraSettings::cabFov
     int32 cabFov = 0;
+    // DisplaySettings::fpsLimit
+    int32 fpsLimit = 0;
 };
 
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с

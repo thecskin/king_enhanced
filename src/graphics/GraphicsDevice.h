@@ -48,6 +48,7 @@ public:
 private:
     bool CreateDevice();
     void RevealWindow();
+    void LimitFrameRate(bool vsync);
     void ApplyWindowMode();
     void ResizeFrame();
     bool PrepareBackBuffer();
@@ -59,6 +60,8 @@ private:
 
     rhi::Device* mDevice {};
     bool mPresentVsync = true;
+    // Срок вывода следующего кадра при пределе частоты кадров, тики PerfCounter; 0 - срока нет
+    uint64 mNextPresentTick = 0;
 
     // Память кадра, переведённая в BGRA
     rhi::Texture mFrameTexture;

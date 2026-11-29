@@ -1,20 +1,33 @@
 #include "ui/GraphicsOptions.h"
 
+#include "core/DisplaySettings.h"
 #include "game/tasks/viewer/CameraSettings.h"
 #include "third_party/imgui/imgui.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <iterator>
+#include <string>
+#include <vector>
 
 const GraphicsOptionLabels kGraphicsOptionLabelsRussian = {
     "Свой угол обзора из кабины",
     "Поле зрения из кабины по горизонтали в градусах при кадре 4:3, на широком кадре шире. Кабина и мир за окном меняются вместе, клавиши обзора меняют угол до выхода из игры. Выключено - как в оригинале: 77 градусов, клавиши обзора меняют только мир за окном",
     "как в оригинале",
+    "Предел кадров в секунду",
+    "Без вертикальной синхронизации игра выводит кадры не чаще этого предела: видеокарта не греется зря. С вертикальной синхронизацией предел задаёт монитор. Без предела - так часто, как успевает компьютер",
+    "частота монитора",
+    "без предела",
 };
 
 const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
     "Custom cab field of view",
     "Horizontal field of view from the cab in degrees at 4:3, wider on a wide frame. The cab and the world outside change together, the view keys change the angle until the game exits. Off - as in the original: 77 degrees, the view keys change only the world outside",
     "as in original",
+    "Frame rate limit",
+    "Without vertical sync the game shows frames no more often than this limit, so the video card does not work for nothing. With vertical sync the monitor sets the limit. No limit - as often as the computer manages",
+    "monitor refresh rate",
+    "no limit",
 };
 
 const GraphicsOptionLabels& GraphicsOptionLabelsFor(const DisplayLabels& labels) {
@@ -35,6 +48,43 @@ bool LabelledCheckbox(const char* id, bool* value, const char* label, const char
     ImGui::AlignTextToFramePadding();
     text(label);
     ItemTooltip(tooltip);
+    return changed;
+}
+
+// Пределы частоты кадров в списке; другое значение из файла добавляется к ним
+constexpr int32 kFpsLimitPresets[] = {DisplaySettings::kFpsLimitRefresh, DisplaySettings::kFpsLimitOff, 30, 60, 75, 120, 144, 165, 240};
+
+std::string FpsLimitText(const GraphicsOptionLabels& labels, int32 limit) {
+    if (limit == DisplaySettings::kFpsLimitRefresh) {
+        return labels.mFpsLimitRefresh;
+    }
+    if (limit == DisplaySettings::kFpsLimitOff) {
+        return labels.mFpsLimitOff;
+    }
+    char text[16];
+    snprintf(text, sizeof(text), "%d", limit);
+    return text;
+}
+
+bool FpsLimitCombo(const GraphicsOptionLabels& labels, int32& limit) {
+    std::vector<int32> values(std::begin(kFpsLimitPresets), std::end(kFpsLimitPresets));
+    if (std::find(values.begin(), values.end(), limit) == values.end()) {
+        values.push_back(limit);
+    }
+    bool changed = false;
+    if (ImGui::BeginCombo("##fpsLimit", FpsLimitText(labels, limit).c_str())) {
+        for (const int32 value : values) {
+            const bool current = value == limit;
+            if (ImGui::Selectable(FpsLimitText(labels, value).c_str(), current)) {
+                changed = !current;
+                limit   = value;
+            }
+            if (current) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
     return changed;
 }
 
@@ -64,5 +114,16 @@ bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValue
     }
     ImGui::EndDisabled();
     ItemTooltip(labels.mCabFovTip);
+
+    ImGui::SetCursorPosX(startX);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mFpsLimit);
+    ItemTooltip(labels.mFpsLimitTip);
+    ImGui::SameLine(sliderX);
+    ImGui::SetNextItemWidth(std::max(startX + width - sliderX, ImGui::GetFontSize() * 4.0f));
+    if (FpsLimitCombo(labels, values.fpsLimit)) {
+        changed = true;
+    }
+    ItemTooltip(labels.mFpsLimitTip);
     return changed;
 }
