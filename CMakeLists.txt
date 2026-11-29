@@ -68,6 +68,30 @@ if (NOT WIN32)
     list(FILTER game_sources EXCLUDE REGEX "/imgui_impl_dx11\\.cpp$")
 endif()
 
+# Ролики (Indeo 5 и Cinepak) распаковывает libavcodec (LGPL), отдельной динамической библиотекой.
+# Игра берёт из неё только заголовки при сборке и загружает библиотеку при первом ролике; нет заголовков -
+# ролики идут через системный распаковщик (Video for Windows) или пропускаются.
+# Путь к сборке FFmpeg: KING_FFMPEG_ROOT (папка с include и библиотеками, см. tools/ffmpeg/build.sh).
+option(KING_MOVIES_LIBAVCODEC "Decode movies with a dynamically loaded libavcodec" ON)
+set(KING_FFMPEG_ROOT "$ENV{KING_FFMPEG_ROOT}" CACHE PATH "FFmpeg build with libavcodec headers and libraries")
+set(king_have_libavcodec OFF)
+if (KING_MOVIES_LIBAVCODEC AND (WIN32 OR (UNIX AND NOT APPLE AND NOT ANDROID)))
+    find_package(PkgConfig QUIET)
+    if (PkgConfig_FOUND AND NOT KING_FFMPEG_ROOT)
+        pkg_check_modules(KING_AVCODEC QUIET libavcodec)
+    endif()
+    find_path(KING_AVCODEC_INCLUDE_DIR libavcodec/avcodec.h
+              HINTS ${KING_FFMPEG_ROOT}/include ${KING_AVCODEC_INCLUDE_DIRS})
+    if (KING_AVCODEC_INCLUDE_DIR)
+        set(king_have_libavcodec ON)
+    else()
+        message(STATUS "libavcodec headers not found: movies need the system decoder")
+    endif()
+endif()
+if (NOT king_have_libavcodec)
+    list(FILTER game_sources EXCLUDE REGEX "/src/platform/ffmpeg/")
+endif()
+
 if (WIN32)
     add_executable(
             king
@@ -173,6 +197,17 @@ if (IOS)
 endif()
 
 target_link_libraries(king PRIVATE SDL3::SDL3-static freetype)
+if (king_have_libavcodec)
+    target_include_directories(king SYSTEM PRIVATE ${KING_AVCODEC_INCLUDE_DIR})
+    target_compile_definitions(king PRIVATE KING_HAVE_LIBAVCODEC)
+endif()
+if (king_have_libavcodec AND WIN32 AND KING_FFMPEG_ROOT)
+    # DLL рядом с exe, оттуда их находит LoadLibrary
+    file(GLOB king_ffmpeg_dlls ${KING_FFMPEG_ROOT}/bin/avcodec-*.dll ${KING_FFMPEG_ROOT}/bin/avutil-*.dll)
+    foreach (dll ${king_ffmpeg_dlls})
+        add_custom_command(TARGET king POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different ${dll} $<TARGET_FILE_DIR:king>)
+    endforeach()
+endif()
 if (WIN32)
     target_link_libraries(king PRIVATE winmm vfw32 d3d11 dxgi dwmapi ws2_32)
     # D3DCompile зовёт только imgui_impl_dx11 для двух своих шейдеров
