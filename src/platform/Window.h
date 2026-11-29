@@ -199,6 +199,8 @@ struct DisplayChoice {
     bool runInBackground   = false;
     bool fitMovies         = true;
     bool cleanTextureEdges = true;
+    // Номер режима сглаживания (DisplaySettings::Antialiasing)
+    int32 antialiasing = 0;
     // Вкладка "Геймплей": камеры
     double chaseSmoothing   = 0.0;
     double chaseRotateSpeed = 0.0;

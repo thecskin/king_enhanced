@@ -169,7 +169,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mReflectionLevel = GetReflectionLevel();
     state.mSsr             = gReflectionUserSettings.ssr;
     state.mPaint           = gReflectionUserSettings.paint;
-    state.mOptions         = {gCameraSettings.cabFov, gDisplaySettings.fpsLimit, gDisplaySettings.runInBackground, gDisplaySettings.fitMovies, gGraphicsQuality.cleanTextureEdges};
+    state.mOptions         = {gCameraSettings.cabFov, gDisplaySettings.fpsLimit, gDisplaySettings.runInBackground, gDisplaySettings.fitMovies, gGraphicsQuality.cleanTextureEdges, static_cast<int32>(gGraphicsQuality.antialiasing)};
     state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail};
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
@@ -491,6 +491,7 @@ void ApplyGraphicsSettingsChanges() {
         gDisplaySettings.runInBackground   = state.mOptions.runInBackground;
         gDisplaySettings.fitMovies         = state.mOptions.fitMovies;
         gGraphicsQuality.cleanTextureEdges = state.mOptions.cleanTextureEdges;
+        gGraphicsQuality.antialiasing      = static_cast<DisplaySettings::Antialiasing>(state.mOptions.antialiasing);
     }
     if (pending.mGameplay) {
         gCameraSettings.chaseSmoothing   = state.mGameplay.chaseSmoothing;

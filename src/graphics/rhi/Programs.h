@@ -36,6 +36,8 @@ enum class ProgramId : uint8 {
     Frame,
     // То же, увеличенный тексель остаётся одноцветным (линейный сэмплер)
     FrameSharp,
+    // То же со сглаживанием FXAA; источник - цель размера вывода, линейный сэмплер
+    FrameFxaa,
     // 2D: текстура 0 на цвет вершины, резкие тексели при масштабе
     Sprite2D,
     // 2D: цвет вершины
@@ -105,7 +107,7 @@ enum class ProgramId : uint8 {
     EnvProbeFarFill,
 };
 
-constexpr uint32 kProgramCount = 36;
+constexpr uint32 kProgramCount = 37;
 // Программы Scene3D* (прямые, G-прохода, отложенного прозрачного) идут в ProgramId первыми
 constexpr uint32 kSceneProgramCount = 15;
 constexpr uint32 kSceneStages       = 4;

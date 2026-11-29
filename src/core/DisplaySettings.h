@@ -14,8 +14,16 @@ struct DisplaySettings : config::Section<DisplaySettings, config::Scope::User> {
         Deferred,
     };
 
-    static constexpr const char* kFrameSizeNames[] = {"monitor", "custom", "menu"};
-    static constexpr const char* kLightingNames[]  = {"forward", "deferred"};
+    // Сглаживание краёв трёхмерной сцены после её приведения к цвету кадра, до 2D поверх неё
+    enum class Antialiasing : uint8 {
+        Off,
+        Fxaa,
+    };
+    static constexpr uint32 kAntialiasingModeCount = 2;
+
+    static constexpr const char* kFrameSizeNames[]                          = {"monitor", "custom", "menu"};
+    static constexpr const char* kLightingNames[]                           = {"forward", "deferred"};
+    static constexpr const char* kAntialiasingNames[kAntialiasingModeCount] = {"off", "fxaa"};
 
     // Номер монитора в порядке перечисления; -1 и номер вне списка - основной
     CONFIG_FIELD(int32, monitor, -1, {.min = -1, .max = 64})
