@@ -2,6 +2,7 @@
 
 #include "core/UserSettings.h"
 #include "core/config/Registry.h"
+#include "game/ai/GhostSpawnSettings.h"
 #include "game/effects/DustSettings.h"
 #include "game/tasks/viewer/CabViewSettings.h"
 #include "game/vehicle/ClodSettings.h"
@@ -34,6 +35,7 @@ void RegisterSections() {
     Registry::AddDev("cabview", gCabViewSettings);
     Registry::AddDev("clods", gClodSettings);
     Registry::AddDev("abs", gAbsSettings);
+    Registry::AddDev("ghosts", gGhostSpawnSettings);
 }
 
 } // namespace
