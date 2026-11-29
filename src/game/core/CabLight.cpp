@@ -10,13 +10,25 @@
 #include "graphics/scene3d/Scene3D.h"
 
 #include <algorithm>
+#include <cmath>
 
 CabLight gCabLight;
 
 namespace {
 
+// Самый длинный шаг сглаживания, с: после паузы или загрузки свет не прыгает дальше
+constexpr float kMaxStep = 0.25f;
+
 float Luma(float r, float g, float b) {
     return 0.299f * r + 0.587f * g + 0.114f * b;
+}
+
+// Сглаживание к цели за постоянную времени tau
+float Approach(float value, float target, float dt, float tau) {
+    if (tau <= 0.0f) {
+        return target;
+    }
+    return value + (target - value) * (1.0f - std::exp(-dt / tau));
 }
 
 } // namespace
@@ -43,8 +55,15 @@ float CabLight::GetWorldLight(float held) {
     return light;
 }
 
-void CabLight::Begin(const TheGame& /*game*/) {
-    mWorldLight = GetWorldLight(mWorldLight);
+void CabLight::Begin(const TheGame& game) {
+    // Шаг - игровое время между кадрами кабины: на паузе свет стоит
+    const double now = game.mTimePassed;
+    const float dt   = mLastTime < 0.0 ? kMaxStep : std::clamp(static_cast<float>(now - mLastTime), 0.0f, kMaxStep);
+    mLastTime        = now;
+
+    mWorldLight     = GetWorldLight(mWorldLight);
+    const float bad = gTaskWeather ? static_cast<float>(gTaskWeather->mBadWeather) : 0.0f;
+    mBadWeather     = Approach(mBadWeather, std::clamp(bad, 0.0f, 1.0f), dt, gCabLightSettings.weatherTime);
     if (!gGraphicsQuality.cabLight) {
         return;
     }
@@ -52,8 +71,10 @@ void CabLight::Begin(const TheGame& /*game*/) {
     const float span          = std::max(s.dayWorldLight - s.nightWorldLight, 0.001f);
     const float day           = std::clamp((mWorldLight - s.nightWorldLight) / span, 0.0f, 1.0f);
     const float night         = s.nightShare + (1.0f - s.nightShare) * day;
-    // Потолок - дневная доля: лампа мира может осветить кабину и ночью
-    const float ceiling = s.dayShare;
+    // В непогоду мир за стеклом плоский и светлый (фоновый свет погоды выше), а кабина
+    // оригинала светится как в ясный день. Потолок - дневная доля: лампа мира может
+    // осветить кабину и ночью
+    const float ceiling = s.dayShare * (1.0f - s.stormDimming * mBadWeather);
     gScene3D.SetCabDimming(1.0f - ceiling * night, 1.0f - ceiling);
 }
 
