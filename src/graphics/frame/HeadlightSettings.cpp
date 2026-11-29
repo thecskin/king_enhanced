@@ -143,22 +143,23 @@ ConeBeamSettings HeadlightSettings::DefaultSoftHighBeam() {
     return high;
 }
 
+// Пятно на дороге: узкий конус держит свет на дороге, склоны рядом освещаются слабее
 RoadPoolSettings HeadlightSettings::DefaultNearPool() {
     RoadPoolSettings pool;
-    pool.brightness = 2.0f;
+    pool.brightness = 2.1f;
     pool.color      = {1.0f, 1.0f, 1.0f};
     pool.height     = 30.0f;
     pool.falloff    = 30.0f;
-    pool.inner      = 20.6f;
-    pool.outer      = 58.1f;
+    pool.inner      = 15.0f;
+    pool.outer      = 43.0f;
     return pool;
 }
 
 RoadPoolSettings HeadlightSettings::DefaultFarPool() {
     RoadPoolSettings pool = DefaultNearPool();
-    pool.brightness       = 2.5f;
-    pool.inner            = 26.6f;
-    pool.outer            = 65.0f;
+    pool.brightness       = 2.6f;
+    pool.inner            = 21.0f;
+    pool.outer            = 50.0f;
     return pool;
 }
 
