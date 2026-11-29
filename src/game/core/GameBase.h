@@ -1,5 +1,6 @@
 #pragma once
 #include "game/core/SceneElement.h"
+#include "game/core/SimStep.h"
 #include "game/tasks/TaskManager.h"
 #include "game/vrstate/ModuleRegistry.h"
 #include "game/world/RoomRenderParams.h"
@@ -8,6 +9,8 @@
 #include "math/Vector3.h"
 #include "math/dVector3.h"
 #include "ui/Font.h"
+
+#include <utility>
 
 class SpriteContainer;
 class MenuInGamePause;
@@ -84,6 +87,15 @@ public:
     };
     int mViewInputFlags {};
     TaskManager mTaskManager;
+    // Фиксированный шаг расчёта: проходы планировщика без отрисовки, отрисовка раз за кадр
+    SimStep mSimStep;
+    bool mDrawDeferred {};     // проходы идут без отрисовки (IsDrawDeferred)
+    bool mTailPending {};      // хвост последнего прохода ещё не выполнен
+    bool mStereoStages {};     // созданы стадии второго глаза (21/31/11)
+    bool mFgOverlay[2] {};     // итог UpdateForegroundStage последнего прохода по глазам
+    int32 mFramePasses {};     // проходов расчёта в этом кадре
+    bool mKeysAwaitPass {};    // кадр без прохода: нажатия не сбрасываются
+
     uint32 mRenderFlags {};    // биты kRender*, публикуется в gRenderStateFlags
     int mSessionEndPending {}; // GameBase::Process при простое фоновой загрузки -> слот 35 OnSessionEnd
     // Гейт коллизии вида со сценой; TheGame::PreLoadGame сбрасывает в 0. При нуле слот 43 делает один проход
@@ -133,6 +145,12 @@ public:
     // 0x5E16C0 (слот 12) - тело одного кадра: сброс таймингов -> Clear/BeginScene -> первокадровая настройка ->
     // драйвер задач (mTaskManager.Tick) -> EndScene -> запись таймингов -> конец сессии
     void ProcessRender() override;
+    // Стадии в проходе делают только логику, отрисовка - DrawDeferredFrame раз за кадр
+    bool IsDrawDeferred() const { return mDrawDeferred; }
+    // Кадр, который идёт проходами фиксированного шага (первый кадр сессии идёт целиком)
+    bool RunsFixedStepFrame() const { return mTaskManager.mTickCount > 0 && UsesFixedStep(); }
+    // Кадр прошёл без прохода расчёта: одноразовые нажатия клавиш ждут прохода. Ответ - раз за кадр
+    bool TakeKeysAwaitPass() { return std::exchange(mKeysAwaitPass, false); }
 
     // 0x5DF660 (слот 25) - рендер текущей комнаты под матрицей вида. Живой путь - прямой вызов из
     // TheGame::RenderRoom
@@ -203,8 +221,13 @@ public:
     virtual int UpdateView();            // слот 43
     virtual int UpdateFreeCamera();      // слот 44
     // Слоты 45/46: тайминг кадра и палитра. TheGame::BeginFrame/EndFrame зовут эти базовые тела обычным вызовом
+    // С фиксированным шагом проход берёт из них только логику, отрисовочную половину
+    // (BeginFrameRender / EndFrameRender) зовёт DrawDeferredFrame
     virtual int BeginFrame(); // слот 45
     virtual void EndFrame();  // слот 46
+    int BeginFrameRender();
+    void EndFrameRender();
+
     // слот 47
     virtual int LoadGameModuleFromFolder(char* subFolder, char* b3dName, char* resName);
     // слот 48
@@ -224,4 +247,14 @@ public:
     // Слот 55; живая реализация - SyncGame: разбирает блок принятого сообщения по типу, у типа 0x78 фолбэк
     // в слот 53. applyInterp - гейт интерполяции позы, t - её коэффициент
     virtual int ApplyNetMessageBlock(InetMessage* msg, int32 applyInterp, float t) { return 0; }
+
+private:
+    bool UsesFixedStep() const;
+    // Кадр с фиксированным шагом: долг часов проходами, затем одна отрисовка
+    void RunFixedStepFrame();
+    // Хвост прошлого прохода, ввод игрока, голова нового
+    void RunSimPass();
+    // Довести начатый проход до конца перед возвратом к шагу по кадру
+    void FinishDeferredPass();
+    void DrawDeferredFrame();
 };

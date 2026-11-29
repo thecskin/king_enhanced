@@ -23,10 +23,11 @@
 | `graphics.reflections` | `ReflectionUserSettings` (`graphics/frame/ReflectionUserSettings.h`) | `enabled`, `quality`, `ssr`, `paint` | [reflections.md](reflections.md#ключи) |
 | `camera` | `CameraSettings` (`game/tasks/viewer/CameraSettings.h`) | внешняя камера и глаз в высокой кабине | [game-core.md](game-core.md#камера-и-ввод-игрока) |
 | `traffic` | `TrafficSettings` (`game/vehicle/TrafficSettings.h`) | переход трафика в подробный режим | [game-core.md](game-core.md#камера-и-ввод-игрока) |
+| `simulation` | `SimulationSettings` (`game/core/SimulationSettings.h`) | `fixedStep` - фиксированный шаг расчёта | [game-core.md](game-core.md#фиксированный-шаг-расчёта) |
 | `controls` | `ControlsSettings` (`input/ControlsSettings.h`) | экранное управление | [platform.md](platform.md#джойстик-руль-геймпад-сенсорное-управление) |
 | `net` | `NetSettings` (`net/NetSettings.h`) | `port` | [state-and-network.md](state-and-network.md#сетевая-игра) |
 
-Код обращается к группам через ссылки на них: `gDisplaySettings`, `gGraphicsQuality`, `gShadowUserSettings`, `gReflectionUserSettings`, `gCameraSettings`, `gControlsSettings`, `gNetSettings` (`core/UserSettings.cpp`).
+Код обращается к группам через ссылки на них: `gDisplaySettings`, `gGraphicsQuality`, `gShadowUserSettings`, `gReflectionUserSettings`, `gCameraSettings`, `gSimulationSettings`, `gControlsSettings`, `gNetSettings` (`core/UserSettings.cpp`).
 
 ### config/dev
 
@@ -40,6 +41,7 @@
 | `dev/weather.json` | `WeatherSettings` (`game/weather/WeatherSettings.h`) | ниже |
 | `dev/dust.json` | `DustSettings` (`game/effects/DustSettings.h`) | ниже |
 | `dev/cabview.json` | `CabViewSettings` (`game/tasks/viewer/CabViewSettings.h`) | [game-core.md](game-core.md#камера-и-ввод-игрока) |
+| `dev/simulation.json` | `SimulationTuning` (`game/core/SimulationTuning.h`) | [game-core.md](game-core.md#фиксированный-шаг-расчёта) |
 
 В файлах лежат только значения, отличные от умолчаний, поэтому у свежей установки `settings.json` почти пуст, а файлов `dev` нет. Пример:
 

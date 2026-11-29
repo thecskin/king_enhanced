@@ -4,15 +4,17 @@
 
 #include <atomic>
 
-// Часы в наносекундах: кадр сдвигает их на 1/30 с. Каждый вызов из главного
+// Часы в наносекундах: кадр сдвигает их на 1/30 с (SetFrameRate - на 1/fps). Каждый вызов из главного
 // потока добавляет 1 мкс, чтобы циклы ожидания по часам заканчивались; другие
 // потоки видят время начала кадра. Вызовы дорожки рендера считаются отдельно:
 // логика их не видит, рендер видит время логики плюс свои вызовы
 class VirtualClock {
 public:
-    static constexpr uint64 kFrequency = 1000000000ull;
+    static constexpr uint64 kFrequency      = 1000000000ull;
+    static constexpr uint64 kDefaultFrameNs = 33333333ull;
 
     void SetFrame(uint32 frame);
+    void SetFrameRate(uint32 fps);
     uint64 Read();
     platform::ClockTrack SetTrack(platform::ClockTrack track);
     platform::ClockTrack GetTrack() const;
@@ -23,6 +25,7 @@ public:
 
 private:
     std::atomic<uint32> mFrame {};
+    uint64 mFrameNs {kDefaultFrameNs};
     std::atomic<uint64> mMainThread {};
     std::atomic<uint32> mOtherCalls {};
     uint64 mCallsThisFrame {};
