@@ -208,6 +208,18 @@ Vector3 PoseInterpolation::FollowDir(const Anchor& anchor, const Vector3& dir) c
     return moved->mDrawn.TransformDir(anchor.mInverse.TransformDir(dir));
 }
 
+Vector3 PoseInterpolation::UnfollowPoint(const Anchor& anchor, const Vector3& point) const {
+    const Moved* const moved = FindDrawn(anchor.mSpace);
+    if (!moved) {
+        return point;
+    }
+    return anchor.mMatrix.TransformPoint(DrawnInverse(*moved).TransformPoint(point));
+}
+
+bool PoseInterpolation::IsFollowing(const Anchor& anchor) const {
+    return FindDrawn(anchor.mSpace) != nullptr;
+}
+
 void PoseInterpolation::OnSpaceChange(BlockSpace* space, const Matrix& old, uint32& stamp) {
     if (!mRecording || stamp == mStamp) {
         return;
