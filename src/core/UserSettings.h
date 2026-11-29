@@ -12,6 +12,9 @@
 struct GraphicsQualitySettings : config::Section<GraphicsQualitySettings, config::Scope::User> {
     // "Улучшенная графика" - отложенное освещение; действует со следующего запуска
     CONFIG_FIELD(DisplaySettings::Lighting, lighting, DisplaySettings::Lighting::Deferred, {.label = "Освещение", .names = DisplaySettings::kLightingNames})
+    // Цвет под прозрачными текселями текстур 4444 - от соседних видимых, как у ключевых и 8888;
+    // действует с загрузки текстуры
+    CONFIG_FIELD(bool, cleanTextureEdges, true, {.label = "Чистые края полупрозрачных текстур"})
 };
 
 // Графика: группа graphics
