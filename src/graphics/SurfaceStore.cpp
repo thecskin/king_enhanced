@@ -1,5 +1,6 @@
 #include "graphics/SurfaceStore.h"
 
+#include "core/UserSettings.h"
 #include "graphics/DisplayState.h"
 #include "graphics/Mask.h"
 #include "graphics/Texture.h"
@@ -527,7 +528,8 @@ bool SurfaceStore::PrepareSurfaceTexture(CpuSurface* surface) {
             const uint32 pitch  = width * 4;
             mConvertBuffer.resize(static_cast<size_t>(pitch) * height);
             ConvertPixels(*surface, dirty, mConvertBuffer.data(), pitch, mPalette);
-            if (surface->mMipmapped && (surface->mHasColorKey || surface->mFormat == SURFACE_BGRA) && width == surface->mWidth && height == surface->mHeight) {
+            const bool transparentTexels = surface->mHasColorKey || surface->mFormat == SURFACE_BGRA || (surface->mFormat == SURFACE_4444 && gGraphicsQuality.cleanTextureEdges);
+            if (surface->mMipmapped && transparentTexels && width == surface->mWidth && height == surface->mHeight) {
                 FillTransparentTexels(reinterpret_cast<uint32*>(mConvertBuffer.data()), width, height);
             }
             if (width == surface->mWidth && height == surface->mHeight) {

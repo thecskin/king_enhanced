@@ -161,21 +161,22 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.showDialog = s.showDialog;
     choice.noLod      = s.noLod;
     // Deferred на GLES не делается: выбора нет
-    choice.lightingChoice   = s.activeRenderApi != rhi::Backend::OpenGLES;
-    choice.deferredLighting = s.activeLighting == DisplaySettings::Lighting::Deferred;
-    choice.shadowLevel      = GetShadowLevel();
-    choice.reflectionLevel  = GetReflectionLevel();
-    choice.ssr              = gReflectionUserSettings.ssr;
-    choice.paintReflections = gReflectionUserSettings.paint;
-    choice.cabFov           = gCameraSettings.cabFov;
-    choice.fpsLimit         = s.fpsLimit;
-    choice.runInBackground  = s.runInBackground;
-    choice.fitMovies        = s.fitMovies;
-    choice.chaseSmoothing   = gCameraSettings.chaseSmoothing;
-    choice.chaseRotateSpeed = gCameraSettings.chaseRotateSpeed;
-    choice.highCabinEye     = gCameraSettings.highCabinEye;
-    choice.cabZoom          = gCameraSettings.cabZoom;
-    choice.earlyTraffic     = gTrafficSettings.earlyDetail;
+    choice.lightingChoice    = s.activeRenderApi != rhi::Backend::OpenGLES;
+    choice.deferredLighting  = s.activeLighting == DisplaySettings::Lighting::Deferred;
+    choice.shadowLevel       = GetShadowLevel();
+    choice.reflectionLevel   = GetReflectionLevel();
+    choice.ssr               = gReflectionUserSettings.ssr;
+    choice.paintReflections  = gReflectionUserSettings.paint;
+    choice.cabFov            = gCameraSettings.cabFov;
+    choice.fpsLimit          = s.fpsLimit;
+    choice.runInBackground   = s.runInBackground;
+    choice.fitMovies         = s.fitMovies;
+    choice.cleanTextureEdges = gGraphicsQuality.cleanTextureEdges;
+    choice.chaseSmoothing    = gCameraSettings.chaseSmoothing;
+    choice.chaseRotateSpeed  = gCameraSettings.chaseRotateSpeed;
+    choice.highCabinEye      = gCameraSettings.highCabinEye;
+    choice.cabZoom           = gCameraSettings.cabZoom;
+    choice.earlyTraffic      = gTrafficSettings.earlyDetail;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -202,15 +203,16 @@ bool RunDisplayDialog(const char* commandLine) {
                     }
                 }
             }
-            gCameraSettings.cabFov           = choice.cabFov;
-            s.fpsLimit                       = choice.fpsLimit;
-            s.runInBackground                = choice.runInBackground;
-            s.fitMovies                      = choice.fitMovies;
-            gCameraSettings.chaseSmoothing   = choice.chaseSmoothing;
-            gCameraSettings.chaseRotateSpeed = choice.chaseRotateSpeed;
-            gCameraSettings.highCabinEye     = choice.highCabinEye;
-            gCameraSettings.cabZoom          = choice.cabZoom;
-            gTrafficSettings.earlyDetail     = choice.earlyTraffic;
+            gCameraSettings.cabFov             = choice.cabFov;
+            s.fpsLimit                         = choice.fpsLimit;
+            s.runInBackground                  = choice.runInBackground;
+            s.fitMovies                        = choice.fitMovies;
+            gGraphicsQuality.cleanTextureEdges = choice.cleanTextureEdges;
+            gCameraSettings.chaseSmoothing     = choice.chaseSmoothing;
+            gCameraSettings.chaseRotateSpeed   = choice.chaseRotateSpeed;
+            gCameraSettings.highCabinEye       = choice.highCabinEye;
+            gCameraSettings.cabZoom            = choice.cabZoom;
+            gTrafficSettings.earlyDetail       = choice.earlyTraffic;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

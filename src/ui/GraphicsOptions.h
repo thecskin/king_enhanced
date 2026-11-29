@@ -18,6 +18,8 @@ struct GraphicsOptionLabels {
     const char* mRunInBackgroundTip;
     const char* mFitMovies;
     const char* mFitMoviesTip;
+    const char* mCleanTextureEdges;
+    const char* mCleanTextureEdgesTip;
 };
 
 extern const GraphicsOptionLabels kGraphicsOptionLabelsRussian;
@@ -34,6 +36,8 @@ struct GraphicsOptionValues {
     bool runInBackground = false;
     // DisplaySettings::fitMovies
     bool fitMovies = true;
+    // GraphicsQualitySettings::cleanTextureEdges
+    bool cleanTextureEdges = true;
 };
 
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
