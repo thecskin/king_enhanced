@@ -9,6 +9,7 @@
 #include "game/ai/Player.h"                  // GetCurrentPlayerId / GetPlayerFlags
 #include "game/core/SceneElement.h"          // GetDepthModeForRes
 #include "game/core/ScreenElement.h"         // pGraphicsData
+#include "game/core/TheGame.h"
 #include "game/tasks/TaskPager.h"            // gTaskPager->mMatrixFont
 #include "game/vehicle/PassCar.h"
 #include "game/world/NamedResourceStorage.h" // GetByName<Mask>/<Sound>
@@ -268,8 +269,9 @@ void TaskMess::DrawHudLine() {
         }
     }
 
-    // Состояние перечитывается из поля, а не из снимка в начале тела.
-    if (mMessageState == kMessHint) {
+    // Состояние перечитывается из поля, а не из снимка в начале тела. С фиксированным шагом
+    // подсказку гасит начало первого прохода кадра, а не отрисовка
+    if (mMessageState == kMessHint && !gTheGame->IsDrawDeferred()) {
         mMessageState = kMessNone;
     }
 }

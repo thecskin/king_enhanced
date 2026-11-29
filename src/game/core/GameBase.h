@@ -95,6 +95,8 @@ public:
     bool mFgOverlay[2] {};     // итог UpdateForegroundStage последнего прохода по глазам
     int32 mFramePasses {};     // проходов расчёта в этом кадре
     bool mKeysAwaitPass {};    // кадр без прохода: нажатия не сбрасываются
+    double mDrawnTime {};      // время кадров с фиксированным шагом: сумма для средней длины кадра
+    int32 mDrawnFrames {};     // и число этих кадров
 
     uint32 mRenderFlags {};    // биты kRender*, публикуется в gRenderStateFlags
     int mSessionEndPending {}; // GameBase::Process при простое фоновой загрузки -> слот 35 OnSessionEnd
@@ -147,6 +149,8 @@ public:
     void ProcessRender() override;
     // Стадии в проходе делают только логику, отрисовка - DrawDeferredFrame раз за кадр
     bool IsDrawDeferred() const { return mDrawDeferred; }
+    // Средняя длина кадра при фиксированном шаге: тики идут проходами, а не кадрами
+    double GetAverageFrameLength() const { return mDrawnFrames > 0 ? mDrawnTime / mDrawnFrames : 0.0; }
     // Кадр, который идёт проходами фиксированного шага (первый кадр сессии идёт целиком)
     bool RunsFixedStepFrame() const { return mTaskManager.mTickCount > 0 && UsesFixedStep(); }
     // Кадр прошёл без прохода расчёта: одноразовые нажатия клавиш ждут прохода. Ответ - раз за кадр
@@ -247,6 +251,9 @@ public:
     // Слот 55; живая реализация - SyncGame: разбирает блок принятого сообщения по типу, у типа 0x78 фолбэк
     // в слот 53. applyInterp - гейт интерполяции позы, t - её коэффициент
     virtual int ApplyNetMessageBlock(InetMessage* msg, int32 applyInterp, float t) { return 0; }
+    // Начало прохода фиксированного шага: заявки на один кадр, которые гасит отрисовка, гаснут
+    // в первом проходе кадра - кадр без прохода рисует их снова, а не теряет
+    virtual void BeginSimPass() {}
 
 private:
     bool UsesFixedStep() const;
