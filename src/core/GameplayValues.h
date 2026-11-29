@@ -13,6 +13,7 @@ struct GameplayValues {
     bool looseWheels        = true;
     bool bmwTuning          = true;
     bool trailerFraming     = true;
+    bool policeFairAim      = true;
     double trafficDensity   = 1.0;
     bool licenceMovieOnce   = true;
     bool tyreSmoke          = true;

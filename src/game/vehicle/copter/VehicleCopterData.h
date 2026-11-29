@@ -1,5 +1,6 @@
 #pragma once
 #include "core/common.h"
+#include "game/vehicle/PoliceAim.h"
 #include "game/vehicle/copter/CopterPilot.h"
 #include "game/vehicle/copter/CopterWay.h"
 #include "math/Matrix.h"
@@ -63,6 +64,7 @@ public:
     Vehicle* mTarget {};                  // цель; ~Vehicle валидирует её
                                           //         через FindVehicleInList
     Vehicle* mTargetTrailer {};           // полуприцеп цели
+    PoliceAim mPoliceAim;                 // попадания и промахи пулемёта (TrafficSettings::policeFairAim)
     Vector3 mHomePos;                     // Init0: позиция позы (pose->pos)
     float mStreamRadius;                  // радиус стриминга и поводка от mHomePos:
                                           // Reset ставит 300.0f, ctor - аргумент
