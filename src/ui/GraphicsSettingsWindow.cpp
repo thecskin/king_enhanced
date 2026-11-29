@@ -323,6 +323,8 @@ void DrawGraphicsTab(float width) {
     }
 
     ImGui::Spacing();
+    // Подпись msaa - по выбору улучшенной графики, а где его нет (GLES) - по текущему кадру
+    state.mOptions.deferredLighting = gDisplaySettings.activeRenderApi != rhi::Backend::OpenGLES ? state.mDeferred : deferredNow;
     if (DrawGraphicsOptions(GraphicsOptionLabelsFor(labels), state.mOptions, width, DrawShadowText)) {
         sPending.mOptions     = true;
         state.mOptionsUnsaved = true;

@@ -25,6 +25,10 @@ struct GraphicsOptionLabels {
     const char* mAntialiasingTip;
     // Режимы по порядку DisplaySettings::Antialiasing
     const char* mAntialiasingModes[DisplaySettings::kAntialiasingModeCount];
+    // Пункт msaa при улучшенной графике, где вместо него FXAA: в списке и коротко в
+    // закрытом списке
+    const char* mMsaaDeferred;
+    const char* mMsaaDeferredShort;
     const char* mTaaSharpen;
     const char* mTaaSharpenTip;
     const char* mMsaaSamples;
@@ -56,6 +60,8 @@ struct GraphicsOptionValues {
     // Наибольшее число выборок видеокарты: варианты больше него недоступны; 0 -
     // видеокарта ещё неизвестна (окно до запуска игры)
     int32 maxMsaaSamples = 0;
+    // Выбрана улучшенная графика (deferred): пункт msaa подписан mMsaaDeferred
+    bool deferredLighting = false;
 };
 
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с

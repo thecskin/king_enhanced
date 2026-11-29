@@ -180,6 +180,7 @@ void DrawGraphicsTab(DialogState& state, float fieldX, float comboWidth, float o
     ImGui::Checkbox(labels.mNoLod, &state.mNoLod);
     ImGui::Spacing();
     ImGui::SetCursorPosX(fieldX);
+    state.mOptions.deferredLighting = state.mInitial.lightingChoice && state.mDeferred;
     DrawGraphicsOptions(GraphicsOptionLabelsFor(labels), state.mOptions, optionsWidth, [](const char* text) { ImGui::TextUnformatted(text); });
 }
 

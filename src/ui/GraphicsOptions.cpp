@@ -27,6 +27,8 @@ const GraphicsOptionLabels kGraphicsOptionLabelsRussian = {
     "Сглаживание",
     "Сглаживание лесенки на краях трёхмерной картинки. FXAA ищет резкие перепады яркости и смягчает их. TAA каждый кадр чуть сдвигает картинку и копит кадры: края и листва ровнее и не мерцают, текстуры в движении немного мягче. MSAA проверяет края по нескольким точкам внутри пикселя: края ровные, текстуры резкие, края листвы и решёток тоже сглажены, но видеокарте тяжелее. MSAA работает с обычной графикой, с улучшенной графикой вместо него FXAA. Полоса приборов сверху, карта, надписи и меню поверх картинки не размываются. Выключено - как в оригинале",
     {"выключено", "FXAA", "TAA", "MSAA"},
+    "MSAA (с улучшенной графикой - FXAA)",
+    "MSAA -> FXAA",
     "Резкость TAA",
     "Насколько TAA подчёркивает мелкие детали после сглаживания: 0 - без этого, картинка мягче всего; больше - резче, но края снова чуть заметнее",
     "Число выборок MSAA",
@@ -50,6 +52,8 @@ const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
     "Anti-aliasing",
     "Smooths the jagged edges of the 3D picture. FXAA finds sharp brightness steps and softens them. TAA shifts the picture slightly every frame and accumulates frames: edges and leaves are smoother and do not flicker, textures are a little softer in motion. MSAA tests edges at several points inside a pixel: edges are smooth, textures stay sharp, the edges of leaves and fences are smoothed too, but it is harder on the video card. MSAA works with normal graphics; with enhanced graphics FXAA is used instead. The gauge strip at the top, the map, text and menus over the picture stay sharp. Off - as in the original",
     {"off", "FXAA", "TAA", "MSAA"},
+    "MSAA (FXAA with enhanced graphics)",
+    "MSAA -> FXAA",
     "TAA sharpening",
     "How much TAA brings out fine detail after smoothing: 0 - none, the softest picture; more - sharper, but edges show a little again",
     "MSAA samples",
@@ -138,14 +142,21 @@ bool MsaaSamplesCombo(int32& samples, int32 maxSamples) {
     return changed;
 }
 
-bool AntialiasingCombo(const GraphicsOptionLabels& labels, int32& mode) {
+const char* AntialiasingModeText(const GraphicsOptionLabels& labels, int32 mode, bool deferredLighting, bool preview) {
+    if (deferredLighting && mode == static_cast<int32>(DisplaySettings::Antialiasing::Msaa)) {
+        return preview ? labels.mMsaaDeferredShort : labels.mMsaaDeferred;
+    }
+    return labels.mAntialiasingModes[mode];
+}
+
+bool AntialiasingCombo(const GraphicsOptionLabels& labels, int32& mode, bool deferredLighting) {
     constexpr int32 kModeCount = static_cast<int32>(DisplaySettings::kAntialiasingModeCount);
     const int32 shown          = mode >= 0 && mode < kModeCount ? mode : 0;
     bool changed               = false;
-    if (ImGui::BeginCombo("##antialiasing", labels.mAntialiasingModes[shown])) {
+    if (ImGui::BeginCombo("##antialiasing", AntialiasingModeText(labels, shown, deferredLighting, true))) {
         for (int32 value = 0; value < kModeCount; ++value) {
             const bool current = value == mode;
-            if (ImGui::Selectable(labels.mAntialiasingModes[value], current)) {
+            if (ImGui::Selectable(AntialiasingModeText(labels, value, deferredLighting, false), current)) {
                 changed = !current;
                 mode    = value;
             }
@@ -202,7 +213,7 @@ bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValue
     ItemTooltip(labels.mAntialiasingTip);
     ImGui::SameLine(sliderX);
     ImGui::SetNextItemWidth(std::max(startX + width - sliderX, ImGui::GetFontSize() * 4.0f));
-    if (AntialiasingCombo(labels, values.antialiasing)) {
+    if (AntialiasingCombo(labels, values.antialiasing, values.deferredLighting)) {
         changed = true;
     }
     ItemTooltip(labels.mAntialiasingTip);
