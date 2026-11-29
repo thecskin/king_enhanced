@@ -1,4 +1,5 @@
 #pragma once
+#include "game/vehicle/PoliceAim.h"
 #include "game/vehicle/Vehicle.h"
 
 // Суммы экрана штрафа за превышение (пишет PassCar, читает TaskMessDraw)
@@ -17,6 +18,8 @@ public:
     int32 mPursuitActive {};
     // Время погони: Process копит mGlobalRate
     double mPursuitTime {};
+    // Попадания и промахи стрельбы полиции (TrafficSettings::policeFairAim)
+    PoliceAim mPoliceAim;
 
     // 0x4D11F0
     PassCar(TheGame* game, Car_V* cv, PlayerId playerId);

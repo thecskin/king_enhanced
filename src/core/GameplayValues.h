@@ -11,6 +11,7 @@ struct GameplayValues {
     bool cabZoom            = true;
     bool earlyTraffic       = true;
     bool trailerFraming     = true;
+    bool policeFairAim      = true;
     double trafficDensity   = 1.0;
     bool licenceMovieOnce   = true;
     bool tyreSmoke          = true;
