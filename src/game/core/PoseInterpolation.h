@@ -14,6 +14,18 @@ class GameBase;
 // переписала сама отрисовка, остаётся с её матрицей
 class PoseInterpolation {
 public:
+    // Точка, привязанная к пространству: матрица пространства в момент привязки и обратная ей
+    // (точек у привязки много, обратную считают один раз)
+    struct Anchor {
+        const BlockSpace* mSpace {};
+        Matrix mMatrix;
+        Matrix mInverse;
+
+        Anchor() = default;
+        Anchor(const BlockSpace* space, const Matrix& matrix)
+            : mSpace(space), mMatrix(matrix), mInverse(matrix.GetInverse()) {}
+    };
+
     // Начать запись изменений: следующий проход станет первым состоянием
     void Start();
     // Выключить: без фиксированного шага и между сессиями
@@ -21,6 +33,13 @@ public:
     bool IsRecording() const { return mRecording; }
     // Позиция камеры, с которой нарисован последний кадр
     const Vector3& GetDrawnCameraPos() const { return mDrawnCameraPos; }
+
+    // Матрица, с которой отрисовка кадра ставит пространство. false вне отрисовки, без
+    // фиксированного шага и для пространства, не менявшегося за проход
+    bool GetDrawnMatrix(const BlockSpace* space, Matrix* drawn) const;
+    // Точка и направление, снятые при матрице привязки, на нарисованной позе пространства
+    Vector3 FollowPoint(const Anchor& anchor, const Vector3& point) const;
+    Vector3 FollowDir(const Anchor& anchor, const Vector3& dir) const;
 
     // Конец прохода: изменения с прошлого прохода становятся парой прошлое - текущее
     void Capture(GameBase* game);
@@ -39,7 +58,9 @@ private:
         Matrix mPrev;
         Matrix mCur;
         Matrix mDrawn;
-        bool mRigid {}; // обе позы - жёсткие повороты
+        mutable Matrix mDrawnInverse; // считается при первой надобности за кадр
+        mutable bool mHasDrawnInverse {};
+        bool mRigid {};               // обе позы - жёсткие повороты
     };
     struct Camera {
         dVector3 mViewPos;
@@ -51,6 +72,9 @@ private:
         const void* mRoom; // комната вида: портальный обход начинается с неё
     };
 
+    // Пара пространства, рисуемого в этом кадре в промежуточной позе; nullptr вне отрисовки
+    const Moved* FindDrawn(const BlockSpace* space) const;
+    static const Matrix& DrawnInverse(const Moved& moved);
     static Camera ReadCamera(GameBase* game);
     static void WriteCamera(GameBase* game, const Camera& camera);
 
