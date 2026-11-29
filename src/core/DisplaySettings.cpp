@@ -183,6 +183,10 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.mapIconScale     = gHudSettings.mapIconScale;
     choice.mapSize          = gHudSettings.mapSize;
     choice.minimapSize      = gHudSettings.minimapSize;
+    choice.cabLight         = gGraphicsQuality.cabLight;
+    choice.dashBacklight    = gGraphicsQuality.dashBacklight;
+    choice.cabWorldLight    = gGraphicsQuality.cabWorldLight;
+    choice.wallLight        = gGraphicsQuality.wallLight;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -225,6 +229,10 @@ bool RunDisplayDialog(const char* commandLine) {
             gHudSettings.mapIconScale        = choice.mapIconScale;
             gHudSettings.mapSize             = choice.mapSize;
             gHudSettings.minimapSize         = choice.minimapSize;
+            gGraphicsQuality.cabLight        = choice.cabLight;
+            gGraphicsQuality.dashBacklight   = choice.dashBacklight;
+            gGraphicsQuality.cabWorldLight   = choice.cabWorldLight;
+            gGraphicsQuality.wallLight       = choice.wallLight;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

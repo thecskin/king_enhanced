@@ -207,6 +207,11 @@ struct DisplayChoice {
     double mapIconScale = 1.0;
     double mapSize      = 1.0;
     double minimapSize  = 1.0;
+    // Свет в кабине и на стенах: graphics.quality; свет мира и стен - только при deferred
+    bool cabLight      = true;
+    bool dashBacklight = true;
+    bool cabWorldLight = true;
+    bool wallLight     = true;
 };
 
 enum class DisplayDialogResult : uint8 {
