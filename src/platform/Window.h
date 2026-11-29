@@ -196,6 +196,7 @@ struct DisplayChoice {
     bool cabZoom            = true;
     bool earlyTraffic       = true;
     bool trailerFraming     = true;
+    bool policeFairAim      = true;
 };
 
 enum class DisplayDialogResult : uint8 {

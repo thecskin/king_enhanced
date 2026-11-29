@@ -49,6 +49,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м, как в оригинале: переход не виден, машины меньше дёргаются и реже едут задом",
     "Камера охватывает автопоезд",
     "С полуприцепом внешняя камера отходит за его конец и поднимается над крышей: дорогу впереди видно поверх прицепа. Выключено - как в оригинале: камера над серединой прицепа",
+    "Полиция стреляет не так метко",
+    "Полицейские машины и вертолёты сначала несколько секунд стреляют предупредительными, а потом попадают тем реже, чем они дальше и чем быстрее едет игрок; промахи ложатся рядом с машиной. Выключено - как в оригинале: вертолёт добивает машину за полминуты",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -94,6 +96,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Traffic vehicles switch to full physics 150 m from the player instead of 80 m as in the original: the switch is out of sight, less jerking and reversing",
     "Chase camera frames the whole rig",
     "With a semitrailer the chase camera moves back past its end and rises over its roof: the road ahead shows over the trailer. Off - as in the original: the camera sits over the middle of the trailer",
+    "Police aim less accurately",
+    "Police cars and helicopters fire warning shots for the first few seconds, then hit less often the farther they are and the faster the player drives; misses land beside the vehicle. Off - as in the original: a helicopter finishes the vehicle in half a minute",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
@@ -197,7 +201,7 @@ float CheckboxWidth(const char* label) {
 } // namespace
 
 float GameplayOptionsWidth(const DisplayLabels& labels, float sliderWidth) {
-    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic), CheckboxWidth(labels.mTrailerFraming)});
+    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic), CheckboxWidth(labels.mTrailerFraming), CheckboxWidth(labels.mPoliceFairAim)});
 }
 
 bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, float width, void (*text)(const char*)) {
@@ -278,5 +282,14 @@ bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, fl
     ImGui::AlignTextToFramePadding();
     text(labels.mTrailerFraming);
     ItemTooltip(labels.mTrailerFramingTip);
+    ImGui::SetCursorPosX(startX);
+    if (ImGui::Checkbox("##policeFairAim", &values.policeFairAim)) {
+        changed = true;
+    }
+    ItemTooltip(labels.mPoliceFairAimTip);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mPoliceFairAim);
+    ItemTooltip(labels.mPoliceFairAimTip);
     return changed;
 }
