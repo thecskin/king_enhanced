@@ -45,6 +45,10 @@ struct DialogState {
     int32 mReflectionLevel = 3;
     bool mSsr              = true;
     bool mNoLod            = true;
+    bool mCabLight         = true;
+    bool mDashBacklight    = true;
+    bool mCabWorldLight    = true;
+    bool mWallLight        = true;
     GameplayValues mGameplay;
     bool mHide            = false;
     float mGraphicsHeight = 0.0f;
@@ -91,6 +95,10 @@ void InitState(DialogState& state) {
     state.mReflectionLevel = std::clamp(state.mInitial.reflectionLevel, 0, 4);
     state.mSsr             = state.mInitial.ssr;
     state.mNoLod           = state.mInitial.noLod;
+    state.mCabLight        = state.mInitial.cabLight;
+    state.mDashBacklight   = state.mInitial.dashBacklight;
+    state.mCabWorldLight   = state.mInitial.cabWorldLight;
+    state.mWallLight       = state.mInitial.wallLight;
     state.mHide            = !state.mInitial.showDialog;
     state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.earlyTraffic};
 }
@@ -104,12 +112,23 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.reflectionLevel  = state.mReflectionLevel;
     choice.ssr              = state.mSsr;
     choice.noLod            = state.mNoLod;
+    choice.cabLight         = state.mCabLight;
+    choice.dashBacklight    = state.mDashBacklight;
+    choice.cabWorldLight    = state.mCabWorldLight;
+    choice.wallLight        = state.mWallLight;
     choice.chaseSmoothing   = state.mGameplay.chaseSmoothing;
     choice.chaseRotateSpeed = state.mGameplay.chaseRotateSpeed;
     choice.highCabinEye     = state.mGameplay.highCabinEye;
     choice.earlyTraffic     = state.mGameplay.earlyTraffic;
     choice.showDialog       = !state.mHide;
     ReadDisplayMode(state.mModes, state.mMode, choice.frameSize, choice.width, choice.height);
+}
+
+// Пункт света: флажок в колонке полей, подсказка по наведению
+void LightCheckbox(const char* label, const char* tip, float fieldX, bool* value) {
+    ImGui::SetCursorPosX(fieldX);
+    ImGui::Checkbox(label, value);
+    ImGui::SetItemTooltip("%s", tip);
 }
 
 // Вкладка "Графика": монитор, разрешение, окно, улучшенная графика
@@ -161,6 +180,12 @@ void DrawGraphicsTab(DialogState& state, float fieldX, float comboWidth) {
     }
     ImGui::SetCursorPosX(fieldX);
     ImGui::Checkbox(labels.mNoLod, &state.mNoLod);
+    LightCheckbox(labels.mCabLight, labels.mCabLightTip, fieldX, &state.mCabLight);
+    LightCheckbox(labels.mDashBacklight, labels.mDashBacklightTip, fieldX, &state.mDashBacklight);
+    if (state.mInitial.lightingChoice && state.mDeferred) {
+        LightCheckbox(labels.mCabWorldLight, labels.mCabWorldLightTip, fieldX, &state.mCabWorldLight);
+        LightCheckbox(labels.mWallLight, labels.mWallLightTip, fieldX, &state.mWallLight);
+    }
 }
 
 // Окно imgui на всю клиентскую область; contentSize - размер, под который
@@ -180,8 +205,12 @@ Outcome DrawDialog(DialogState& state, Size& contentSize) {
     const float hideWidth     = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(labels.mHide).x;
     const float deferredWidth = state.mInitial.lightingChoice ? fieldX + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(labels.mDeferred).x : 0.0f;
     const float noLodWidth    = fieldX + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(labels.mNoLod).x;
+    float lightWidth          = 0.0f;
+    for (const char* label : {labels.mCabLight, labels.mDashBacklight, labels.mCabWorldLight, labels.mWallLight}) {
+        lightWidth = std::fmax(lightWidth, fieldX + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(label).x);
+    }
     const float gameplayWidth = style.WindowPadding.x + GameplayOptionsWidth(labels, ImGui::GetFontSize() * 10.0f);
-    const float right         = std::fmax(std::fmax(std::fmax(fieldX + comboWidth, style.WindowPadding.x + hideWidth), std::fmax(deferredWidth, noLodWidth)), gameplayWidth);
+    const float right         = std::fmax(std::fmax(std::fmax(fieldX + comboWidth, style.WindowPadding.x + hideWidth), std::fmax(std::fmax(deferredWidth, noLodWidth), lightWidth)), gameplayWidth);
 
     // Высота окна - по вкладке графики, она выше: окно не прыгает при смене вкладки
     const float tabsTop = ImGui::GetCursorPosY();

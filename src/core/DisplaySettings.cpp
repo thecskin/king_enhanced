@@ -174,6 +174,10 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.chaseRotateSpeed = gCameraSettings.chaseRotateSpeed;
     choice.highCabinEye     = gCameraSettings.highCabinEye;
     choice.earlyTraffic     = gTrafficSettings.earlyDetail;
+    choice.cabLight         = gGraphicsQuality.cabLight;
+    choice.dashBacklight    = gGraphicsQuality.dashBacklight;
+    choice.cabWorldLight    = gGraphicsQuality.cabWorldLight;
+    choice.wallLight        = gGraphicsQuality.wallLight;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -203,6 +207,10 @@ bool RunDisplayDialog(const char* commandLine) {
             gCameraSettings.chaseRotateSpeed = choice.chaseRotateSpeed;
             gCameraSettings.highCabinEye     = choice.highCabinEye;
             gTrafficSettings.earlyDetail     = choice.earlyTraffic;
+            gGraphicsQuality.cabLight        = choice.cabLight;
+            gGraphicsQuality.dashBacklight   = choice.dashBacklight;
+            gGraphicsQuality.cabWorldLight   = choice.cabWorldLight;
+            gGraphicsQuality.wallLight       = choice.wallLight;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:
