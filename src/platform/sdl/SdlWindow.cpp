@@ -799,6 +799,10 @@ void HideSystemCursor() {
     }
 }
 
+bool IsMainWindowFocused() {
+    return sWindow && (SDL_GetWindowFlags(sWindow) & SDL_WINDOW_INPUT_FOCUS) != 0;
+}
+
 // На Windows перенос курсора кладёт в очередь событие движения в новую точку
 bool WarpMouse(int32 x, int32 y) {
     if (!sWindow) {

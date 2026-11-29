@@ -18,6 +18,8 @@ const GraphicsOptionLabels kGraphicsOptionLabelsRussian = {
     "Без вертикальной синхронизации игра выводит кадры не чаще этого предела: видеокарта не греется зря. С вертикальной синхронизацией предел задаёт монитор. Без предела - так часто, как успевает компьютер",
     "частота монитора",
     "без предела",
+    "Игра не останавливается без фокуса",
+    "Когда окно игры теряет фокус (переключение на другое окно), игра идёт дальше со звуком. Рассчитано на оконный режим. Выключено - как в оригинале: игра встаёт до возврата в окно",
 };
 
 const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
@@ -28,6 +30,8 @@ const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
     "Without vertical sync the game shows frames no more often than this limit, so the video card does not work for nothing. With vertical sync the monitor sets the limit. No limit - as often as the computer manages",
     "monitor refresh rate",
     "no limit",
+    "Keep running without focus",
+    "When the game window loses focus (switching to another window), the game keeps running with sound. Meant for windowed mode. Off - as in the original: the game stops until you return to the window",
 };
 
 const GraphicsOptionLabels& GraphicsOptionLabelsFor(const DisplayLabels& labels) {
@@ -91,7 +95,7 @@ bool FpsLimitCombo(const GraphicsOptionLabels& labels, int32& limit) {
 } // namespace
 
 float GraphicsOptionsWidth(const GraphicsOptionLabels& labels, float sliderWidth) {
-    return CheckboxWidth(labels.mCabFov) + ImGui::GetStyle().ItemSpacing.x + sliderWidth;
+    return std::max(CheckboxWidth(labels.mCabFov) + ImGui::GetStyle().ItemSpacing.x + sliderWidth, CheckboxWidth(labels.mRunInBackground));
 }
 
 bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValues& values, float width, void (*text)(const char*)) {
@@ -125,5 +129,10 @@ bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValue
         changed = true;
     }
     ItemTooltip(labels.mFpsLimitTip);
+
+    ImGui::SetCursorPosX(startX);
+    if (LabelledCheckbox("##runInBackground", &values.runInBackground, labels.mRunInBackground, labels.mRunInBackgroundTip, text)) {
+        changed = true;
+    }
     return changed;
 }

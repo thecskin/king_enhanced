@@ -14,6 +14,8 @@ struct GraphicsOptionLabels {
     const char* mFpsLimitTip;
     const char* mFpsLimitRefresh;
     const char* mFpsLimitOff;
+    const char* mRunInBackground;
+    const char* mRunInBackgroundTip;
 };
 
 extern const GraphicsOptionLabels kGraphicsOptionLabelsRussian;
@@ -26,6 +28,8 @@ struct GraphicsOptionValues {
     int32 cabFov = 0;
     // DisplaySettings::fpsLimit
     int32 fpsLimit = 0;
+    // DisplaySettings::runInBackground
+    bool runInBackground = false;
 };
 
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с

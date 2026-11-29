@@ -33,6 +33,8 @@ struct DisplaySettings : config::Section<DisplaySettings, config::Scope::User> {
     static constexpr int32 kMinFpsLimit     = 20;
     static constexpr int32 kMaxFpsLimit     = 1000;
     CONFIG_FIELD(int32, fpsLimit, kFpsLimitOff, {.min = kFpsLimitRefresh, .max = kMaxFpsLimit})
+    // Окно без фокуса не останавливает игру
+    CONFIG_FIELD(bool, runInBackground, false)
     CONFIG_FIELD(bool, showDialog, true)
     // Модели всегда самым детальным уровнем LOD; отсечение по дальности остаётся
     CONFIG_FIELD(bool, noLod, true)
