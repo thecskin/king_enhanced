@@ -40,6 +40,8 @@ const char* SurfacePixelFile(rhi::ProgramId id, rhi::SceneSurface surface) {
 
 // Стадии варианта с вектором движения (build_shaders.py MOTION_SUFFIX)
 constexpr const char* kMotionSuffix = "_motion";
+// Пиксельная стадия с долей выборок (build_shaders.py A2C_SUFFIX)
+constexpr const char* kCoverageSuffix = "_a2c";
 
 // Стадии программы Scene3D*; suffix - вариант стадий (kMotionSuffix)
 ShaderSourceD3D11 SceneSourceD3D11(rhi::ProgramId id, const char* suffix) {
@@ -81,11 +83,13 @@ ShaderSourceD3D11 SceneSourceD3D11(rhi::ProgramId id, const char* suffix) {
 
 } // namespace
 
-ShaderSourceD3D11 GetSceneShaderSourceD3D11(rhi::ProgramId id, rhi::SceneSurface surface, bool motion) {
+ShaderSourceD3D11 GetSceneShaderSourceD3D11(rhi::ProgramId id, rhi::SceneSurface surface, bool motion, bool coverage) {
     const char* const suffix = motion ? kMotionSuffix : "";
     ShaderSourceD3D11 source = SceneSourceD3D11(id, suffix);
     if (const char* const pixel = SurfacePixelFile(id, surface)) {
         source.mPixel = Stage(pixel, suffix);
+    } else if (coverage && !motion && id >= rhi::ProgramId::Scene3DColor && id <= rhi::ProgramId::Scene3DMeshColorAnimated) {
+        source.mPixel = Stage("scene_ps.dxbc", kCoverageSuffix);
     }
     return source;
 }
@@ -114,6 +118,8 @@ ShaderSourceD3D11 GetShaderSourceD3D11(rhi::ProgramId id) {
             return {Stage("frame_vs.dxbc"), Stage("frame_sharp_ps.dxbc")};
         case rhi::ProgramId::FrameFxaa:
             return {Stage("frame_vs.dxbc"), Stage("frame_fxaa_ps.dxbc")};
+        case rhi::ProgramId::FrameFxaaRect:
+            return {Stage("frame_rect_vs.dxbc"), Stage("frame_fxaa_ps.dxbc")};
         case rhi::ProgramId::FrameTaa:
             return {Stage("frame_vs.dxbc"), Stage("frame_taa_ps.dxbc")};
         case rhi::ProgramId::FrameTaaSharpen:

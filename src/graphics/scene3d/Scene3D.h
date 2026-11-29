@@ -333,6 +333,11 @@ public:
     // Матрицы отрисовок этого и прошлого кадра
     scene3d::MotionTracker& GetMotionTracker() { return *mMotion; }
 
+    // --- сглаживание по выборкам
+    // Следующие отрисовки идут в цель с выборками: растеризация по выборкам,
+    // непрозрачное с цветовым ключом или альфа-тестом - долей выборок вместо discard
+    void SetMultisampled(bool multisampled);
+
 private:
     template <typename T>
     struct BlockState {
@@ -412,9 +417,13 @@ private:
     void PrepareObject(uint64 motionKey, float motionWeight, bool normal, int32 uvCount = 0, int32 meshFlags = 0, int32 gbufferFlags = 0) { WriteObject(mWorld, motionKey, motionWeight, normal, uvCount, meshFlags, gbufferFlags); }
     const Rect* GetViewport() const { return mViewportSet ? &mViewport : nullptr; }
     rhi::Sampler GetSampler(const scene3d::SamplerKey& key);
-    // Программа варианта; повторный запрос того же ключа не идёт в устройство
-    rhi::Program GetProgram(const rhi::SceneShaderKey& key);
-    rhi::Pipeline GetPipeline(rhi::Program program, const rhi::VertexLayout& layout, uint32 layoutId, BlendMode blend, bool depthTest, bool depthWrite, rhi::CompareFunc func, rhi::CullMode cull, rhi::Topology topology);
+    // Программа варианта; повторный запрос того же ключа не идёт в устройство.
+    // coverage - UsesCoverage
+    rhi::Program GetProgram(const rhi::SceneShaderKey& key, bool coverage);
+    rhi::Pipeline GetPipeline(rhi::Program program, const rhi::VertexLayout& layout, uint32 layoutId, BlendMode blend, bool depthTest, bool depthWrite, rhi::CompareFunc func, rhi::CullMode cull, rhi::Topology topology, bool coverage);
+    // Цветовой ключ и альфа-тест прямой программы непрозрачного в цели с выборками -
+    // долей выборок: смешивание иначе читает альфу как прозрачность
+    bool UsesCoverage(const rhi::SceneShaderKey& key, BlendMode blend) const;
     // Изменённые блоки - одной записью в кольцо, привязка всех блоков к обеим
     // стадиям. false - бэкенд отказал в записи
     bool BindConstants(rhi::Buffer materialBuffer = {}, uint32 materialOffset = 0);
@@ -490,6 +499,7 @@ private:
     // Проекция вида без сдвига сглаживания
     RenderMatrix mProjection {};
     scene3d::MotionView mMotionView {};
+    bool mMultisampled {};
     float mJitter[2] {};
     float mJitterScale[2] {1.0f, 1.0f};
     uint32 mJitterFrame[2] {};

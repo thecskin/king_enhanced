@@ -96,7 +96,7 @@ void InitState(DialogState& state) {
     state.mPaint           = state.mInitial.paintReflections;
     state.mNoLod           = state.mInitial.noLod;
     state.mHide            = !state.mInitial.showDialog;
-    state.mOptions         = {state.mInitial.cabFov, state.mInitial.fpsLimit, state.mInitial.runInBackground, state.mInitial.fitMovies, state.mInitial.cleanTextureEdges, state.mInitial.antialiasing, state.mInitial.taaSharpen};
+    state.mOptions         = {state.mInitial.cabFov, state.mInitial.fpsLimit, state.mInitial.runInBackground, state.mInitial.fitMovies, state.mInitial.cleanTextureEdges, state.mInitial.antialiasing, state.mInitial.taaSharpen, state.mInitial.msaaSamples};
     state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic};
 }
 
@@ -117,6 +117,7 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.cleanTextureEdges = state.mOptions.cleanTextureEdges;
     choice.antialiasing      = state.mOptions.antialiasing;
     choice.taaSharpen        = state.mOptions.taaSharpen;
+    choice.msaaSamples       = state.mOptions.msaaSamples;
     choice.chaseSmoothing    = state.mGameplay.chaseSmoothing;
     choice.chaseRotateSpeed  = state.mGameplay.chaseRotateSpeed;
     choice.highCabinEye      = state.mGameplay.highCabinEye;

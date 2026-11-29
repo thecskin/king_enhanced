@@ -25,10 +25,12 @@ const GraphicsOptionLabels kGraphicsOptionLabelsRussian = {
     "Чистые края полупрозрачных текстур",
     "Под прозрачными точками полупрозрачных текстур (кабина, листва, дым, трещины на стекле) лежит цвет соседних видимых точек, а не чёрный: вдали и при сглаживании текстур у краёв нет тёмной каймы. Выключено - как в оригинале: у таких текстур кайма остаётся. Действует со следующей загрузки уровня",
     "Сглаживание",
-    "Сглаживание лесенки на краях трёхмерной картинки. FXAA ищет резкие перепады яркости и смягчает их. TAA каждый кадр чуть сдвигает картинку и копит кадры: края и листва ровнее и не мерцают, текстуры в движении немного мягче. Полоса приборов сверху, карта, надписи и меню поверх картинки не размываются. Выключено - как в оригинале",
-    {"выключено", "FXAA", "TAA"},
+    "Сглаживание лесенки на краях трёхмерной картинки. FXAA ищет резкие перепады яркости и смягчает их. TAA каждый кадр чуть сдвигает картинку и копит кадры: края и листва ровнее и не мерцают, текстуры в движении немного мягче. MSAA проверяет края по нескольким точкам внутри пикселя: края ровные, текстуры резкие, края листвы и решёток тоже сглажены, но видеокарте тяжелее. MSAA работает с обычной графикой, с улучшенной графикой вместо него FXAA. Полоса приборов сверху, карта, надписи и меню поверх картинки не размываются. Выключено - как в оригинале",
+    {"выключено", "FXAA", "TAA", "MSAA"},
     "Резкость TAA",
     "Насколько TAA подчёркивает мелкие детали после сглаживания: 0 - без этого, картинка мягче всего; больше - резче, но края снова чуть заметнее",
+    "Число выборок MSAA",
+    "Сколько точек внутри пикселя проверяет MSAA: больше - ровнее края, но тяжелее видеокарте. Числа больше, чем умеет видеокарта, недоступны",
 };
 
 const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
@@ -46,10 +48,12 @@ const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
     "Clean edges of semi-transparent textures",
     "Transparent points of semi-transparent textures (cab, leaves, smoke, glass cracks) carry the colour of their visible neighbours instead of black: no dark rim along edges in the distance and with texture smoothing. Off - as in the original: such textures keep the rim. Applies from the next session load",
     "Anti-aliasing",
-    "Smooths the jagged edges of the 3D picture. FXAA finds sharp brightness steps and softens them. TAA shifts the picture slightly every frame and accumulates frames: edges and leaves are smoother and do not flicker, textures are a little softer in motion. The gauge strip at the top, the map, text and menus over the picture stay sharp. Off - as in the original",
-    {"off", "FXAA", "TAA"},
+    "Smooths the jagged edges of the 3D picture. FXAA finds sharp brightness steps and softens them. TAA shifts the picture slightly every frame and accumulates frames: edges and leaves are smoother and do not flicker, textures are a little softer in motion. MSAA tests edges at several points inside a pixel: edges are smooth, textures stay sharp, the edges of leaves and fences are smoothed too, but it is harder on the video card. MSAA works with normal graphics; with enhanced graphics FXAA is used instead. The gauge strip at the top, the map, text and menus over the picture stay sharp. Off - as in the original",
+    {"off", "FXAA", "TAA", "MSAA"},
     "TAA sharpening",
     "How much TAA brings out fine detail after smoothing: 0 - none, the softest picture; more - sharper, but edges show a little again",
+    "MSAA samples",
+    "How many points inside a pixel MSAA tests: more - smoother edges, but harder on the video card. Numbers above what the video card supports are unavailable",
 };
 
 const GraphicsOptionLabels& GraphicsOptionLabelsFor(const DisplayLabels& labels) {
@@ -100,6 +104,30 @@ bool FpsLimitCombo(const GraphicsOptionLabels& labels, int32& limit) {
             if (ImGui::Selectable(FpsLimitText(labels, value).c_str(), current)) {
                 changed = !current;
                 limit   = value;
+            }
+            if (current) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+// Число выборок не больше maxSamples (0 - видеокарта ещё неизвестна)
+bool MsaaSamplesCombo(int32& samples, int32 maxSamples) {
+    char shown[16];
+    snprintf(shown, sizeof(shown), "%d", samples);
+    bool changed = false;
+    if (ImGui::BeginCombo("##msaaSamples", shown)) {
+        for (const int32 value : DisplaySettings::kMsaaSampleChoices) {
+            char text[16];
+            snprintf(text, sizeof(text), "%d", value);
+            const bool current   = value == samples;
+            const bool supported = maxSamples == 0 || value <= maxSamples;
+            if (ImGui::Selectable(text, current, supported ? ImGuiSelectableFlags_None : ImGuiSelectableFlags_Disabled)) {
+                changed = !current;
+                samples = value;
             }
             if (current) {
                 ImGui::SetItemDefaultFocus();
@@ -190,6 +218,19 @@ bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValue
             changed = true;
         }
         ItemTooltip(labels.mTaaSharpenTip);
+    }
+
+    if (values.antialiasing == static_cast<int32>(DisplaySettings::Antialiasing::Msaa)) {
+        ImGui::SetCursorPosX(startX);
+        ImGui::AlignTextToFramePadding();
+        text(labels.mMsaaSamples);
+        ItemTooltip(labels.mMsaaSamplesTip);
+        ImGui::SameLine(sliderX);
+        ImGui::SetNextItemWidth(std::max(startX + width - sliderX, ImGui::GetFontSize() * 4.0f));
+        if (MsaaSamplesCombo(values.msaaSamples, values.maxMsaaSamples)) {
+            changed = true;
+        }
+        ItemTooltip(labels.mMsaaSamplesTip);
     }
 
     ImGui::SetCursorPosX(startX);

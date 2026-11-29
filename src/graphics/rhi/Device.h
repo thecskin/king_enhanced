@@ -46,6 +46,9 @@ public:
     virtual uint32 GetConstantAlignment() const { return 256; }
     // CreateSrgbView работает; известно после Init
     virtual bool SupportsSrgbViews() const { return false; }
+    // Наибольшее число выборок цели (TextureDesc::mSamples) для цвета BGRA8 вместе
+    // с глубиной D24S8, степень двойки; 1 - без выборок. Известно после Init
+    virtual uint32 GetMaxSamples() const { return 1; }
 
     // --- ресурсы ---
     // initialData обязателен для Static
@@ -79,6 +82,9 @@ public:
     // Текстуры одного типа, размера и формата, уровень 0 всех слоёв; цвет или
     // глубина. Мипы, копия и чтение текстуры цели открытого прохода запрещены
     virtual void CopyTexture(Texture dst, Texture src) = 0;
+    // Цвет с выборками src в двумерную dst без выборок того же размера и формата:
+    // среднее выборок пикселя. Вне прохода
+    virtual void ResolveTexture(Texture dst, Texture src) = 0;
     // Только kTextureReadback: уровень 0 слоя 0, ждёт окончания всех отрисовок
     // в текстуру. Глубина читается только не в GLES
     virtual bool MapReadback(Texture texture, MappedData* mapped) = 0;

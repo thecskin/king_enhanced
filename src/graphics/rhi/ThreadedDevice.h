@@ -39,6 +39,7 @@ public:
     bool HasPersistentBuffers() const override { return mPersistent && mBackend->HasPersistentBuffers(); }
     uint32 GetConstantAlignment() const override { return mConstantAlignment; }
     bool SupportsSrgbViews() const override { return mSrgbViews; }
+    uint32 GetMaxSamples() const override { return mMaxSamples; }
 
     Buffer CreateBuffer(const BufferDesc& desc, const void* initialData) override;
     Texture CreateTexture(const TextureDesc& desc) override;
@@ -58,6 +59,7 @@ public:
     void UnmapTexture(Texture texture) override;
     void GenerateMips(Texture texture) override;
     void CopyTexture(Texture dst, Texture src) override;
+    void ResolveTexture(Texture dst, Texture src) override;
     bool MapReadback(Texture texture, MappedData* mapped) override;
     void UnmapReadback(Texture texture) override;
 
@@ -194,6 +196,7 @@ private:
     NativeHandles mNative;
     uint32 mConstantAlignment {256};
     bool mSrgbViews {};
+    uint32 mMaxSamples {1};
     bool mReady {};
     bool mThreaded {};
     // Исполняет mPlayer; без потока рендера (thread=2) mPlayer зовётся здесь же

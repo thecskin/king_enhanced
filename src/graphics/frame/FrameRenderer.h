@@ -80,7 +80,10 @@ enum class FrameView : uint8 {
 // растягивает в кадр, дальше всё рисуется в кадр. Кадр без BeginGameFrame - только 2D.
 // При сглаживании по кадрам трёхмерное видов сцены рисуется в цели с вектором
 // движения (rhi::kSceneMotionTarget, у G-фазы rhi::kGBufferMotionTarget), 2D и
-// полноэкранные проходы - в те же цели без него
+// полноэкранные проходы - в те же цели без него. При сглаживании по выборкам (только
+// прямое освещение) всё до EndScene, кроме верхнего зеркала и видов вне кадра,
+// рисуется в цель сцены с выборками; её цвет переносится в цель сцены в EndScene и
+// перед чтением сцены посреди кадра (копия для стекла, копия и чтение кадра)
 // Прошлый кадр цел до первой записи в текущий: его читают снимки паузы, сделанные до
 // начала рисования
 class FrameRenderer final : public CanvasHost {
@@ -102,6 +105,8 @@ public:
     rhi::Texture GetMirrorTexture() const { return mMirrorAntialiased ? mMirrorAaColor : mMirrorColor; }
     uint32 GetMirrorWidth() const { return mMirrorWidth; }
     uint32 GetMirrorHeight() const { return mMirrorHeight; }
+    // Наибольшее число выборок цели у видеокарты; 0 - устройства нет
+    uint32 GetMaxSamples() const { return mDevice ? mDevice->GetMaxSamples() : 0; }
 
     // Начало кадра со сценой; при сглаживании по кадрам - сдвиг проекции этого кадра
     void BeginGameFrame();
@@ -224,10 +229,19 @@ private:
     // Цели сглаживания по кадрам и цель сцены с целью движения; false - не создались
     bool PrepareTaaTargets();
     void ReleaseTaaTargets();
-    // Вектор движения и сдвиг проекции текущего вида (Scene3D)
-    void ApplyMotionView();
-    // Цель сцены, в том числе с целью движения
-    bool IsSceneTarget(rhi::RenderTarget target) const { return target == mSceneTarget || (target.IsValid() && target == mSceneMotionTarget); }
+    // Вектор движения, сдвиг проекции и выборки текущего вида (Scene3D)
+    void ApplyViewState();
+    // Число выборок сглаживания msaa по настройке и видеокарте; меньше 2 - без него
+    uint32 MsaaSamples() const;
+    // Цель сцены с выборками; false - не создалась
+    bool PrepareMsaaTargets();
+    void ReleaseMsaaTargets();
+    // Цвет цели с выборками в SceneColor(), если в неё рисовали после прошлого переноса
+    void ResolveScene();
+    // Цель сцены этого кадра: в фазе сцены кадра msaa - с выборками
+    rhi::RenderTarget SceneTarget() const { return mMsaaFrame && mPhase == FramePhase::Scene ? mMsaaTarget : mSceneTarget; }
+    // Цель сцены, в том числе с целью движения и с выборками
+    bool IsSceneTarget(rhi::RenderTarget target) const { return target == mSceneTarget || (target.IsValid() && (target == mSceneMotionTarget || target == mMsaaTarget)); }
     // Открыть цель текущего рисования; вьюпорт игры в координатах кадра, nullptr - вся цель
     bool BindCurrent(const Rect* viewport);
     void PrepareMirrorTarget(uint32 width, uint32 height);
@@ -250,6 +264,8 @@ private:
     void AntialiasMirror();
     // FXAA: source в target той же величины
     bool DrawFxaa(rhi::Texture source, rhi::RenderTarget target, uint32 width, uint32 height);
+    // FXAA прямоугольника кадра rect из source в target той же величины (размер сцены)
+    void DrawFxaaRect(rhi::Texture source, rhi::RenderTarget target, const Rect& rect);
     CanvasVertex MakeVertex(float px, float py) const;
     void MakeQuad(CanvasVertex* out, float left, float top, float right, float bottom) const;
     bool Upload2D(const CanvasVertex* vertices, uint32 count, uint32* baseVertex);
@@ -270,6 +286,7 @@ private:
     rhi::Program mCaptureProgram;
     rhi::Program mCaptureLightProgram;
     rhi::Program mFxaaProgram;
+    rhi::Program mFxaaRectProgram;
     rhi::VertexLayout mLayout2D;
     rhi::Pipeline mDepthClearPipeline;
     rhi::Pipeline mCapturePipeline;
@@ -277,10 +294,12 @@ private:
     rhi::Pipeline mFramePipeline;
     rhi::Pipeline mFrameSharpPipeline;
     rhi::Pipeline mFxaaPipeline;
+    rhi::Pipeline mFxaaRectPipeline;
     rhi::Sampler mSamplerLinear;
     rhi::Sampler mSamplerPoint;
     rhi::Buffer mVertexBuffer2D;
     rhi::Buffer mConstantsCapture;
+    rhi::Buffer mConstantsRect;
     uint32 mVertexCapacity2D {};
     uint32 mVertexOffset2D {};
 
@@ -311,6 +330,23 @@ private:
     bool mTaaFrame {};
     bool mTaaDrawn {};
     bool mTaaResolved {};
+    // Прямоугольники кадра боковых зеркал кадра taa: без истории, после сглаживания по
+    // кадрам - FXAA
+    static constexpr uint32 kMaxSideMirrors = 4;
+    Rect mSideMirrors[kMaxSideMirrors] {};
+    uint32 mSideMirrorCount {};
+    // Сцена с выборками (сглаживание msaa) в размере цели сцены
+    rhi::Texture mMsaaColor;
+    rhi::Texture mMsaaDepth;
+    rhi::RenderTarget mMsaaTarget;
+    uint32 mMsaaSamples {};
+    // Число выборок, с которым цели не создались: повтор - после смены настройки или целей
+    uint32 mMsaaFailedSamples {};
+    // Кадр сглаживается по выборкам; в цель с выборками рисовали после переноса
+    bool mMsaaFrame {};
+    bool mMsaaDirty {};
+    // Глубина mSceneTarget в кадре msaa не очищалась: следующее открытие её очищает
+    bool mSceneDepthStale {};
     bool mPassOpen {};
     rhi::RenderTarget mPassTarget;
     // Цель ещё не открывалась в этом кадре: первое открытие очищает её

@@ -51,6 +51,7 @@ ENTRIES = [
     Entry('color2d_ps', 'Quad2D.slang', 'PSColored', 'fragment', ('hlsl', 'gl')),
     Entry('capture2d_ps', 'Quad2D.slang', 'PSCapture', 'fragment', ('hlsl', 'gl')),
     Entry('frame_vs', 'Frame.slang', 'VSMain', 'vertex', ('hlsl', 'gl')),
+    Entry('frame_rect_vs', 'Frame.slang', 'VSRect', 'vertex', ('hlsl', 'gl')),
     Entry('frame_ps', 'Frame.slang', 'PSMain', 'fragment', ('hlsl', 'gl')),
     Entry('frame_sharp_ps', 'Frame.slang', 'PSSharp', 'fragment', ('hlsl', 'gl')),
     Entry('frame_fxaa_ps', 'Frame.slang', 'PSFxaa', 'fragment', ('hlsl', 'gl')),
@@ -110,6 +111,7 @@ GL_PROGRAMS = [
     ('Frame', 'frame_vs', 'frame_ps'),
     ('FrameSharp', 'frame_vs', 'frame_sharp_ps'),
     ('FrameFxaa', 'frame_vs', 'frame_fxaa_ps'),
+    ('FrameFxaaRect', 'frame_rect_vs', 'frame_fxaa_ps'),
     ('FrameTaa', 'frame_vs', 'frame_taa_ps'),
     ('FrameTaaSharpen', 'frame_vs', 'frame_taa_sharpen_ps'),
     ('Scene3DColor', 'scene_color_vs', 'scene_variant_ps'),
@@ -165,6 +167,15 @@ def motion_entry(entry):
 
 ENTRIES += [motion_entry(entry) for entry in ENTRIES if entry.source in MOTION_SOURCES]
 GL_PROGRAMS += [(program, vs + MOTION_SUFFIX, ps + MOTION_SUFFIX) for program, vs, ps in GL_PROGRAMS if program.startswith('Scene3D')]
+
+# Пиксельная стадия прямых программ сцены для цели с выборками (сглаживание msaa):
+# цветовой ключ и альфа-тест долей выборок вместо discard (SCENE_A2C 1), имя с
+# суффиксом _a2c; вершинные стадии и вариант без discard - общие с обычными программами
+A2C_SUFFIX = '_a2c'
+A2C_ENTRIES = ('scene_ps', 'scene_variant_discard_ps')
+ENTRIES += [Entry(entry.name + A2C_SUFFIX, entry.source, entry.entry, entry.stage, entry.targets, entry.relaxed, dict(entry.defines, SCENE_A2C=1), entry.profile, entry.es,
+                  entry.invariant) for entry in ENTRIES if entry.name in A2C_ENTRIES]
+GL_PROGRAMS += [(program, vs, ps + A2C_SUFFIX) for program, vs, ps in GL_PROGRAMS if ps == 'scene_variant_discard_ps']
 
 GL_VERSIONS = [('gl330', ['--version', '330', '--no-es']), ('es300', ['--version', '300', '--es'])]
 

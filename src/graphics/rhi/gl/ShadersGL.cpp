@@ -40,6 +40,7 @@ static_assert(offsetof(rhi::ShadowConstants, rect) == 1024);
 static_assert(offsetof(rhi::CaptureConstants, wobble) == 16);
 static_assert(sizeof(rhi::CaptureConstants) == 1040);
 static_assert(sizeof(rhi::TaaConstants) == 32);
+static_assert(sizeof(rhi::FrameRectConstants) == 16);
 static_assert(sizeof(rhi::DeferredDebugConstants) == 1248);
 
 // "quad2d_vs" -> текст quad2d_vs.es300.glsl или quad2d_vs.gl330.glsl; suffix - вариант
@@ -67,6 +68,8 @@ const char* SurfacePixelFile(rhi::ProgramId id, rhi::SceneSurface surface) {
 
 // Стадии варианта с вектором движения (build_shaders.py MOTION_SUFFIX)
 constexpr const char* kMotionSuffix = "_motion";
+// Пиксельная стадия с долей выборок (build_shaders.py A2C_SUFFIX)
+constexpr const char* kCoverageSuffix = "_a2c";
 
 // Стадии программы Scene3D*; suffix - вариант стадий (kMotionSuffix)
 ShaderSourceGL SceneSourceGL(rhi::ProgramId id, bool es, const char* suffix) {
@@ -114,6 +117,8 @@ ShaderSourceGL GetSceneShaderSourceGL(rhi::ProgramId id, rhi::SceneSurface surfa
     if (const char* const pixel = SurfacePixelFile(id, surface)) {
         source.mFragment        = File(pixel, es, suffix);
         source.mFragmentDiscard = source.mFragment;
+    } else if (!motion && id >= rhi::ProgramId::Scene3DColor && id <= rhi::ProgramId::Scene3DMeshColorAnimated) {
+        source.mFragmentCoverage = File("scene_variant_discard_ps", es, kCoverageSuffix);
     }
     return source;
 }
@@ -142,6 +147,8 @@ ShaderSourceGL GetShaderSourceGL(rhi::ProgramId id, bool es) {
             return {File("frame_vs", es), File("frame_sharp_ps", es)};
         case rhi::ProgramId::FrameFxaa:
             return {File("frame_vs", es), File("frame_fxaa_ps", es)};
+        case rhi::ProgramId::FrameFxaaRect:
+            return {File("frame_rect_vs", es), File("frame_fxaa_ps", es)};
         case rhi::ProgramId::FrameTaa:
             return {File("frame_vs", es), File("frame_taa_ps", es)};
         case rhi::ProgramId::FrameTaaSharpen:

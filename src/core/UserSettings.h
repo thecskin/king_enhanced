@@ -19,6 +19,9 @@ struct GraphicsQualitySettings : config::Section<GraphicsQualitySettings, config
     CONFIG_FIELD(DisplaySettings::Antialiasing, antialiasing, DisplaySettings::Antialiasing::Off, {.label = "Сглаживание", .names = DisplaySettings::kAntialiasingNames})
     // Сила повышения резкости после сглаживания по кадрам (taa): 0 - без него
     CONFIG_FIELD(float, taaSharpen, 0.25f, {.min = 0.0, .max = 1.0, .label = "Резкость TAA", .format = "%.2f"})
+    // Выборок на пиксель при сглаживании msaa: 2, 4 или 8, не больше, чем умеет
+    // видеокарта; действует со следующего кадра
+    CONFIG_FIELD(int32, msaaSamples, 4, {.min = 2, .max = 8, .label = "Число выборок MSAA"})
 };
 
 // Графика: группа graphics

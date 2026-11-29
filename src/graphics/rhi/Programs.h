@@ -41,6 +41,9 @@ enum class ProgramId : uint8 {
     FrameSharp,
     // То же со сглаживанием FXAA; источник - цель размера вывода, линейный сэмплер
     FrameFxaa,
+    // FXAA в прямоугольнике цели: 6 вершин, константы FrameRectConstants в слоте 0
+    // вершинной стадии
+    FrameFxaaRect,
     // Сглаживание по кадрам: сцена этого кадра (текстура 0, со сдвигом проекции),
     // история (1, линейный сэмплер), векторы движения (2) - в новую историю;
     // константы TaaConstants в слоте 0 пиксельной стадии
@@ -116,7 +119,7 @@ enum class ProgramId : uint8 {
     EnvProbeFarFill,
 };
 
-constexpr uint32 kProgramCount = 39;
+constexpr uint32 kProgramCount = 40;
 // Программы Scene3D* (прямые, G-прохода, отложенного прозрачного) идут в ProgramId первыми
 constexpr uint32 kSceneProgramCount = 15;
 constexpr uint32 kSceneStages       = 4;
@@ -462,6 +465,11 @@ struct RhiTestSlotConstants {
 struct CaptureConstants {
     float params[4]; // x - номер такта, y - экспозиция (DeferredCapture)
     float wobble[256];
+};
+
+// Прямоугольник FrameFxaaRect в долях цели: левый, верхний, правый, нижний край
+struct FrameRectConstants {
+    float rect[4];
 };
 
 // Сглаживание по кадрам (FrameTaa, FrameTaaSharpen)

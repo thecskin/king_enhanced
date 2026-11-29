@@ -28,6 +28,7 @@ public:
     bool HasPersistentBuffers() const override { return mBufferStorage && gAllowPersistentBuffers; }
     uint32 GetConstantAlignment() const override { return mUniformAlignment; }
     bool SupportsSrgbViews() const override { return mSrgbViews; }
+    uint32 GetMaxSamples() const override { return mMaxSamples; }
 
     Buffer CreateBuffer(const BufferDesc& desc, const void* initialData) override;
     Texture CreateTexture(const TextureDesc& desc) override;
@@ -47,6 +48,7 @@ public:
     void UnmapTexture(Texture texture) override;
     void GenerateMips(Texture texture) override;
     void CopyTexture(Texture dst, Texture src) override;
+    void ResolveTexture(Texture dst, Texture src) override;
     bool MapReadback(Texture texture, MappedData* mapped) override;
     void UnmapReadback(Texture texture) override;
 
@@ -106,6 +108,8 @@ private:
         Format mFormat {};
         TextureType mType {};
         uint32 mFlags {};
+        // Больше 1 - GL_TEXTURE_2D_MULTISAMPLE
+        uint32 mSamples {1};
         // Память под MapTexture и MapReadback
         std::vector<uint8> mCpuCopy;
         // Сэмплер, чьи параметры поставлены самой текстуре (mTextureSampling); 0 - свои
@@ -217,6 +221,7 @@ private:
     bool mTextureSampling {};
     float mMaxAnisotropy {1.0f};
     bool mSrgbViews {};
+    uint32 mMaxSamples {1};
     // 1x1 вместо пустой привязки: программа сцены читает все свои текстуры, а
     // выборка из неполной текстуры 0 стоит драйверу проверок и предупреждений
     GLuint mBlankTexture {};
@@ -285,6 +290,7 @@ private:
     Bound<bool> mBoundPolygonOffset;
     float mBoundOffset[2] {};
     Bound<bool> mBoundDepthClamp;
+    Bound<bool> mBoundAlphaToCoverage;
     Bound<bool> mBoundFramebufferSrgb;
     bool mViewportKnown {};
     GLint mBoundViewport[4] {};

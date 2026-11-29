@@ -27,6 +27,8 @@ struct GraphicsOptionLabels {
     const char* mAntialiasingModes[DisplaySettings::kAntialiasingModeCount];
     const char* mTaaSharpen;
     const char* mTaaSharpenTip;
+    const char* mMsaaSamples;
+    const char* mMsaaSamplesTip;
 };
 
 extern const GraphicsOptionLabels kGraphicsOptionLabelsRussian;
@@ -49,6 +51,11 @@ struct GraphicsOptionValues {
     int32 antialiasing = 0;
     // GraphicsQualitySettings::taaSharpen
     float taaSharpen = 0.25f;
+    // GraphicsQualitySettings::msaaSamples
+    int32 msaaSamples = 4;
+    // Наибольшее число выборок видеокарты: варианты больше него недоступны; 0 -
+    // видеокарта ещё неизвестна (окно до запуска игры)
+    int32 maxMsaaSamples = 0;
 };
 
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
