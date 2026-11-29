@@ -2,6 +2,7 @@
 
 #include "audio/MidiPlayer.h"
 #include "audio/Sound.h"
+#include "core/DisplaySettings.h"
 #include "core/GameApp.h"
 #include "core/Log.h"
 #include "game/core/CabChan.h"
@@ -60,10 +61,27 @@ static void FillFrame(int32 width, int32 height) {
     gCanvas.FillRect({0.0f, 0.0f, static_cast<float>(right), static_cast<float>(bottom)}, 0xFF000000u);
 }
 
+// Прямоугольник ролика на кадре шире 800: по форме ролика, вписан в кадр по центру
+static void FitMovieBox(uint32 movieWidth, uint32 movieHeight, int32 frameWidth, int32 frameHeight, int32& x, int32& y, int32& width, int32& height) {
+    width  = frameWidth;
+    height = frameHeight;
+    if (movieWidth != 0 && movieHeight != 0) {
+        const int64 wide = static_cast<int64>(frameWidth) * movieHeight;
+        const int64 tall = static_cast<int64>(frameHeight) * movieWidth;
+        if (wide > tall) {
+            width = static_cast<int32>(tall / movieHeight);
+        } else {
+            height = static_cast<int32>(wide / movieWidth);
+        }
+    }
+    x = (frameWidth - width) / 2;
+    y = (frameHeight - height) / 2;
+}
+
 // 0x528C20. mFrameIndex здесь - состояние ролика: < 7 идёт, 7 - досмотрен
 // (Finish), иное - ничего не делать.
-// Широкий экран: кадр 800x600 центрируется (знаковое деление на 2), а весь
-// экран перед этим заливается чёрным.
+// Широкий экран: кадр 800x600 центрируется (знаковое деление на 2), а весь экран перед
+// этим заливается чёрным; ролик посреди игры при fitMovies вписывается в кадр по своей форме.
 // Выход из ролика: режимы 0/1 (меню) - вернуть 800x600 и меню, 2/3/4 -
 // экран итогов в фазе 0/2/5, 5 - возврат в игру, 6 - интро новой игры.
 void ScreenElementMovie::ProcessRender() {
@@ -73,10 +91,14 @@ void ScreenElementMovie::ProcessRender() {
         int32 width  = GetWidth();
         int32 height = GetHeight();
         if (width > 800) {
-            x                 = (width - 800) / 2;
-            width             = 800;
-            y                 = (height - 600) / 2;
-            height            = 600;
+            if (gDisplaySettings.fitMovies && mPlayer.IsInGame()) {
+                FitMovieBox(mPlayer.GetFrameWidth(), mPlayer.GetFrameHeight(), GetWidth(), GetHeight(), x, y, width, height);
+            } else {
+                x      = (width - 800) / 2;
+                width  = 800;
+                y      = (height - 600) / 2;
+                height = 600;
+            }
             const int32 fillH = GetHeight();
             const int32 fillW = GetWidth();
             FillFrame(fillW, fillH);

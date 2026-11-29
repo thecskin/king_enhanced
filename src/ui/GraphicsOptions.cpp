@@ -20,6 +20,8 @@ const GraphicsOptionLabels kGraphicsOptionLabelsRussian = {
     "без предела",
     "Игра не останавливается без фокуса",
     "Когда окно игры теряет фокус (переключение на другое окно), игра идёт дальше со звуком. Рассчитано на оконный режим. Выключено - как в оригинале: игра встаёт до возврата в окно",
+    "Ролики во время игры на весь кадр",
+    "Ролики посреди игры (победа, арест, конец игры) растягиваются на весь кадр с сохранением пропорций. Выключено - как в оригинале: на большом кадре ролик идёт маленьким окном 800x600 по центру",
 };
 
 const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
@@ -32,6 +34,8 @@ const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
     "no limit",
     "Keep running without focus",
     "When the game window loses focus (switching to another window), the game keeps running with sound. Meant for windowed mode. Off - as in the original: the game stops until you return to the window",
+    "Full-frame movies in a session",
+    "Movies during a session (a win, an arrest, game over) are stretched over the whole frame keeping their proportions. Off - as in the original: on a large frame the movie plays in a small 800x600 box in the middle",
 };
 
 const GraphicsOptionLabels& GraphicsOptionLabelsFor(const DisplayLabels& labels) {
@@ -95,7 +99,7 @@ bool FpsLimitCombo(const GraphicsOptionLabels& labels, int32& limit) {
 } // namespace
 
 float GraphicsOptionsWidth(const GraphicsOptionLabels& labels, float sliderWidth) {
-    return std::max(CheckboxWidth(labels.mCabFov) + ImGui::GetStyle().ItemSpacing.x + sliderWidth, CheckboxWidth(labels.mRunInBackground));
+    return std::max({CheckboxWidth(labels.mCabFov) + ImGui::GetStyle().ItemSpacing.x + sliderWidth, CheckboxWidth(labels.mRunInBackground), CheckboxWidth(labels.mFitMovies)});
 }
 
 bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValues& values, float width, void (*text)(const char*)) {
@@ -132,6 +136,10 @@ bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValue
 
     ImGui::SetCursorPosX(startX);
     if (LabelledCheckbox("##runInBackground", &values.runInBackground, labels.mRunInBackground, labels.mRunInBackgroundTip, text)) {
+        changed = true;
+    }
+    ImGui::SetCursorPosX(startX);
+    if (LabelledCheckbox("##fitMovies", &values.fitMovies, labels.mFitMovies, labels.mFitMoviesTip, text)) {
         changed = true;
     }
     return changed;

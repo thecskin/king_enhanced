@@ -197,6 +197,7 @@ struct DisplayChoice {
     int32 cabFov         = 0;
     int32 fpsLimit       = 0;
     bool runInBackground = false;
+    bool fitMovies       = true;
     // Вкладка "Геймплей": камеры
     double chaseSmoothing   = 0.0;
     double chaseRotateSpeed = 0.0;
