@@ -5,6 +5,7 @@
 #include "third_party/imgui/imgui.h"
 #include "third_party/imgui/imgui_impl_opengl3.h"
 #include "third_party/imgui/imgui_impl_sdl3.h"
+#include "ui/AudioOptions.h"
 #include "ui/DisplayOptions.h"
 #include "ui/EmbeddedFonts.h"
 
@@ -46,6 +47,7 @@ struct DialogState {
     bool mSsr              = true;
     bool mNoLod            = true;
     GameplayValues mGameplay;
+    AudioValues mAudio;
     bool mHide            = false;
     float mGraphicsHeight = 0.0f;
     bool mPopupOpen       = false;
@@ -93,6 +95,7 @@ void InitState(DialogState& state) {
     state.mNoLod           = state.mInitial.noLod;
     state.mHide            = !state.mInitial.showDialog;
     state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.earlyTraffic};
+    state.mAudio           = ReadAudioValues();
 }
 
 void ReadState(const DialogState& state, DisplayChoice& choice) {
@@ -193,6 +196,11 @@ Outcome DrawDialog(DialogState& state, Size& contentSize) {
         }
         if (ImGui::BeginTabItem(labels.mGameplayTab)) {
             DrawGameplayOptions(labels, state.mGameplay, right - style.WindowPadding.x, [](const char* text) { ImGui::TextUnformatted(text); });
+            ImGui::EndTabItem();
+        }
+        const AudioLabels& audioLabels = GetAudioLabels(labels);
+        if (ImGui::BeginTabItem(audioLabels.mTab)) {
+            DrawAudioOptions(audioLabels, state.mAudio, right - style.WindowPadding.x, [](const char* text) { ImGui::TextUnformatted(text); });
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
@@ -448,6 +456,8 @@ DisplayDialogResult RunDisplayDialog(const std::vector<MonitorInfo>& monitors, D
     const Outcome outcome = RunLoop(state, gl, display);
     if (outcome == Outcome::Accepted) {
         ReadState(state, choice);
+        // Звук - сразу в настройки звука, мимо DisplayChoice: в файл их пишет сохранение после окна
+        ApplyAudioValues(state.mAudio);
     }
 
     ImGui_ImplOpenGL3_Shutdown();
