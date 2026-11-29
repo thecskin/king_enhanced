@@ -2,6 +2,7 @@
 
 #include "core/UserSettings.h"
 #include "core/config/Registry.h"
+#include "game/ai/GhostOverlapSettings.h"
 #include "game/effects/DustSettings.h"
 #include "game/items/ItemWallSettings.h"
 #include "game/tasks/viewer/CabViewSettings.h"

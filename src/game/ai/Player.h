@@ -332,6 +332,14 @@ struct AI_Player {
     void WriteMpFullState(std::vector<char>& out);
 };
 
+// Одна полоса одной дороги в одном направлении. Номер полосы и направление отсчитываются
+// от своей дороги: на перекрёстке записи разных дорог с одним номером иначе считались бы
+// соседями по полосе
+inline bool SharesLane(const AI_Player& a, const AI_Player& b) {
+    return a.mLaneSlot == b.mLaneSlot && a.mPosition.mRoadId >= 0 && a.mPosition.mRoadId == b.mPosition.mRoadId &&
+           ((a.mPosition.mDirFlags ^ b.mPosition.mDirFlags) & kPositionReversed) == 0;
+}
+
 // 0x420A40 - 1, если маршрут исчерпан: флаг 4, пустые hops, либо текущий узел
 // позиции - узел последнего hop'а.
 int IsRouteFinished(AI_Player* ai);
