@@ -41,6 +41,8 @@ public:
 
     int32 mFrameIndex = 0; // ScreenElementMovie::Play сбрасывает в 0
     int32 mMode       = 0; // kMode*
+    // Ролик посреди игры: итоги и ролик с возвратом в игру, не меню и не заставка
+    bool IsInGame() const { return mMode >= kModeGameOver && mMode <= kModeInGameClip; }
 
     MoviePlayer() = default;
     ~MoviePlayer() { Close(); }
