@@ -27,6 +27,8 @@ namespace {
 constexpr float kMaxStep = 0.25f;
 // Сила лампы солнца, при которой солнце полное (полдень ясного дня - около 0.99)
 constexpr float kFullSun = 0.6f;
+// В непогоду солнце для подсветки приборов слабее ещё на эту долю: мир плоский и светлый
+constexpr float kSunCloudDimming = 0.3f;
 // Отрезок, укороченный больше чем на столько, м, упёрся в мир
 constexpr float kShadeHitTolerance = 0.01f;
 // Начала отрезков к солнцу от глаза в осях машины, м: глаз, по бокам, вперёд и назад -
@@ -119,6 +121,7 @@ void CabLight::Begin(const TheGame& game, const Viewer& viewer) {
     mSunVisible        = Approach(mSunVisible, open, dt, gCabLightSettings.shadeTime);
     const float sun    = GetSunLamp();
     mSun               = Approach(mSun, std::clamp(sun / kFullSun, 0.0f, 1.0f), dt, gCabLightSettings.shadeTime);
+    mSunLight          = Approach(mSunLight, sun * (1.0f - kSunCloudDimming * mBadWeather), dt, gCabLightSettings.weatherTime);
     if (!gGraphicsQuality.cabLight) {
         return;
     }

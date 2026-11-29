@@ -1,6 +1,13 @@
 #pragma once
 #include "core/config/Section.h"
 
+#include <array>
+
+using BacklightTint = std::array<float, 3>;
+
+// Тёплая лампа за прибором; больше 1 - серые шкалы светлее
+inline constexpr BacklightTint kDefaultBacklightTint = {1.3f, 1.12f, 0.8f};
+
 // Свет вида из кабины: файл config/dev/cab.json. Доли - от света кабины оригинала
 struct CabLightSettings : config::Section<CabLightSettings> {
     CONFIG_FIELD(float, dayShare, 0.8f, {.min = 0.0, .max = 1.0, .label = "Свет днём", .tooltip = "Доля собственного света кабины днём в ясную погоду", .format = "%.2f"})
@@ -18,6 +25,11 @@ struct CabLightSettings : config::Section<CabLightSettings> {
     CONFIG_FIELD(float, shadeDimming, 0.35f, {.min = 0.0, .max = 1.0, .label = "Затемнение в тени", .tooltip = "На какую долю темнее кабина днём, когда солнце закрыто; 0 - тень не ищется", .format = "%.2f"})
     CONFIG_FIELD(float, shadeReach, 120.0f, {.min = 1.0, .max = 1000.0, .label = "Дальность тени, м", .tooltip = "Длина отрезков к солнцу: что дальше, кабину не затеняет", .format = "%.0f"})
     CONFIG_FIELD(float, shadeTime, 0.3f, {.min = 0.0, .max = 10.0, .label = "Сглаживание тени, с", .tooltip = "Постоянная времени входа в тень и выхода из неё", .format = "%.2f"})
+    // Подсветка приборов при включённых фарах
+    CONFIG_FIELD(float, backlight, 1.0f, {.min = 0.0, .max = 4.0, .label = "Подсветка приборов", .tooltip = "Сила подсветки циферблатов ночью; 1 - шкала и цифры в цвете своей текстуры, умноженном на оттенок", .format = "%.2f"})
+    CONFIG_FIELD(float, backlightDayShare, 0.12f, {.min = 0.0, .max = 1.0, .label = "Подсветка на солнце", .tooltip = "Доля подсветки под ярким солнцем; в сумерки, в грозу и без солнца - полная", .format = "%.2f"})
+    CONFIG_FIELD(BacklightTint, backlightTint, kDefaultBacklightTint, {.min = 0.0, .max = 4.0, .label = "Оттенок подсветки", .tooltip = "Множитель цвета текселя циферблата: тёплая лампа за прибором; больше 1 - серые шкалы светлее", .ui = config::Ui::Color})
+    CONFIG_FIELD(float, dialReach, 0.98f, {.min = 0.1, .max = 3.0, .label = "Радиус циферблата", .tooltip = "Радиус подсвеченного диска в длинах стрелки", .format = "%.2f"})
 };
 
 inline CabLightSettings gCabLightSettings;
