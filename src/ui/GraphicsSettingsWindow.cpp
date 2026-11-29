@@ -74,6 +74,7 @@ struct WindowState {
     bool mPaint            = true;
     bool mCabLight         = true;
     bool mDashBacklight    = true;
+    bool mCabWorldLight    = true;
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
@@ -177,6 +178,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mInterface       = ReadInterfaceValues(gHudSettings);
     state.mCabLight        = gGraphicsQuality.cabLight;
     state.mDashBacklight   = gGraphicsQuality.dashBacklight;
+    state.mCabWorldLight   = gGraphicsQuality.cabWorldLight;
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -309,6 +311,9 @@ void DrawGraphicsTab(float width) {
         ImGui::SetNextItemWidth(comboWidth);
         if (DisplayCombo("##reflections", state.mLevelItems, state.mReflectionLevel)) {
             sPending.mReflections = true;
+        }
+        if (ShadowCheckbox(labels.mCabWorldLight, "##cabworldlight", &state.mCabWorldLight, labels.mCabWorldLightTip)) {
+            sPending.mSaveDisplay = true;
         }
     }
     if (ShadowCheckbox(labels.mCabLight, "##cablight", &state.mCabLight, labels.mCabLightTip)) {
@@ -522,6 +527,7 @@ void ApplyGraphicsSettingsChanges() {
         gGraphicsQuality.lighting      = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
         gGraphicsQuality.cabLight      = state.mCabLight;
         gGraphicsQuality.dashBacklight = state.mDashBacklight;
+        gGraphicsQuality.cabWorldLight = state.mCabWorldLight;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);
