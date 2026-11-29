@@ -36,8 +36,12 @@ int BlockLod::ReadFromFile(FILE* f, void* data1, void* data2) {
 int8 BlockLod::FindDetailedList() {
     BlockBase* const inside  = GetSubBlockAt(0);
     BlockBase* const outside = GetSubBlockAt(1);
-    if (!inside || !outside) {
+    if (!inside && !outside) {
         return kNoDetailedList;
+    }
+    // Единственный список: на прочих расстояниях узел ничего не рисует, детальный - он
+    if (!inside || !outside) {
+        return inside ? 0 : 1;
     }
     if (mShape.mType != ShapeData::kShapePlane) {
         return 0;
@@ -80,7 +84,11 @@ uint32 BlockLod::CountFaces(BlockBase* block) {
 
 int32 BlockLod::SelectList(Vector3 eye) {
     const int32 list = mShape.ContainsPoint(eye) ? 0 : 1;
-    if (!gDisplaySettings.noLod || mDetailedList == kNoDetailedList || list == mDetailedList || !DrawsSomething(list, eye)) {
+    if (!gDisplaySettings.noLod || mDetailedList == kNoDetailedList || list == mDetailedList) {
+        return list;
+    }
+    // Вложенный узел, который ничего не рисует, - намеренно пустой список; отсутствующий - расстояние без детали
+    if (GetSubBlockAt(list) && !DrawsSomething(list, eye)) {
         return list;
     }
     return mDetailedList;
