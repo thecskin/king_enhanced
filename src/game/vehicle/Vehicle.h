@@ -13,6 +13,7 @@
 #include "math/Matrix.h"
 
 #include <new>
+#include <optional>
 // PlayerId - псевдоним итератора списка игроков, форвард-объявить его нельзя.
 #include "game/ai/PlayerId.h"
 
@@ -156,7 +157,7 @@ public:
     //     Vehicle_Run. ---
     PlayerId mPlayerId;            // 0x509C - игрок-владелец (gPlayersPool.end() = машина без игрока)
     Matrix mInPose;                // 0x50A0 - in.main: поза кадра
-    Vector3 mInVelocity;           // 0x50D0 - in.V (Run: тангенс дороги * 18)
+    Vector3 mInVelocity;           // 0x50D0 - in.V (Run далёкой машины: ход ИИ вдоль дороги)
     Vector3 mWorldVelocity;        // 0x50DC - Car_V::mCurrentPlanarVelocity (длина - скорость, разности - относительная скорость)
     Vector3 mInAngularVelocity;    // 0x50E8 - in.W
     Vector3 mGravity;              // 0x50F4 - in.gravity (ctor: -gWorldUp * 9.8f)
@@ -278,6 +279,9 @@ public:
     // Базовый тип: у полуприцепа здесь CarVBase, у машины - производный Car_V.
     CarVBase* mCarData; // 0x5460 - объект физики; dtor освобождает
     void* mCopter;      // 0x5464 - объект вертолётной ветки (dtor класса 5 его удаляет)
+
+    // Время игры прошлого прогона позы дальней машины (Vehicle_Run); пусто - прогона не было
+    std::optional<double> mFarPoseTime;
     // Слоты кольца событий удара
     enum {
         kImpactFront           = 0,

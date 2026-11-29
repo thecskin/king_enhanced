@@ -17,6 +17,7 @@
 #include "game/road/Road.h"
 #include "game/tasks/TaskTrfLights.h"
 #include "game/tasks/viewer/Viewer.h"
+#include "game/vehicle/FarLaneSettings.h"
 #include "game/vehicle/PassCar.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleFire.h"
@@ -35,6 +36,7 @@
 #include "net/InetMessage.h"
 #include "net/NetSession.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -180,20 +182,28 @@ int Vehicle_Run(Vehicle* veh, uint32* flags) {
         // x-строка обратной матрицы на прошлую позицию машины (mInPose.pos)
         double prevX = inv.TransformPoint(veh->mInPose.pos).x;
 
-        // decay = 0.2^(10 * rate); 0.2 - float 0.2f, расширенный до double
-        double decay = std::exp2(std::log(0.20000000298023224) * gTheGame->mGlobalRate * 10.0 * 1.4426950408889634);
+        // Задача дальней машины идёт не каждый кадр, поэтому сход считается по времени игры с прошлого
+        // прогона. Смена режима сбрасывает отметку: без прошлого прогона сход идёт за один кадр
+        const double now = GetGameTickCount();
+        const double gap = veh->mFarPoseTime ? now - *veh->mFarPoseTime : 0.0;
+        const double dt  = gap > 0.0 ? gap : gTheGame->mGlobalRate;
+        double roadPart  = ((double)roadIdx + 0.5) * carData->mShadowStep;
+        // Прошлая поза дальше ширины дороги - телепорт или возрождение: тело ставится сразу
+        const bool teleported = std::fabs(prevX - roadPart) > rp.mRoadWidth;
+        const double decay    = teleported ? 0.0 : std::exp(-dt / gFarLaneSettings.farLaneBlendTime);
         // S = дорожная часть * (1 - decay) + прошлая координата * decay
-        double roadPart    = ((double)roadIdx + 0.5) * carData->mShadowStep;
         double s           = roadPart * (1.0 - decay) + prevX * decay;
         const Vector3 sPos = (dVector3(gWorldRight) * s).ToVector3();
 
         veh->mInPose = Matrix::Translation(sPos.x, sPos.y, sPos.z) * roadM;
 
-        veh->mInVelocity        = GetRoadTangent(pos).Normalized() * 18.0f;
+        // Скорость записи AI (вектор в осях мира, м/с, из шага AI; у held-записи ноль): по ней соседи
+        // с полной физикой видят далёкую машину, а вдоль дороги она же уходит в скорость тела
+        const Vector3 tangent   = GetRoadTangent(pos).Normalized();
+        veh->mWorldVelocity     = playerId->mVelocity.ToVector3();
+        veh->mInVelocity        = tangent * static_cast<float>(std::max(0.0, static_cast<double>(veh->mWorldVelocity.Dot(tangent))));
+        veh->mFarPoseTime       = now;
         veh->mInAngularVelocity = gZeroVector;
-        // Скорость, по которой машину видят водители с полной физикой: без неё дальняя машина
-        // оставалась бы с последней скоростью полной физики (или нулём) и считалась бы стоящей
-        veh->mWorldVelocity = playerId->mVelocity.ToVector3();
 
         SetPlayerLaneSlot(playerId, roadIdx);
     }
