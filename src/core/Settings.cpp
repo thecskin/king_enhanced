@@ -8,6 +8,7 @@
 #include "graphics/frame/HeadlightSettings.h"
 #include "graphics/frame/ReflectionSettings.h"
 #include "graphics/frame/ShadowSettings.h"
+#include "graphics/frame/TunnelLampSettings.h"
 #include "net/NetDevSettings.h"
 
 #ifdef KING_TEST_HARNESS
@@ -26,6 +27,7 @@ void RegisterSections() {
     Registry::AddDev("reflections", gReflectionSettings);
     Registry::AddDev("net", gNetDevSettings);
     Registry::AddDev("headlights", gHeadlightSettings);
+    Registry::AddDev("tunnelLamps", gTunnelLampSettings);
     Registry::AddDev("weather", gWeatherDeferred);
     Registry::AddDev("dust", gDustSettings);
 }

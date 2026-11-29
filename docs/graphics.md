@@ -142,6 +142,7 @@ GameApp::DrawFrame
 | `vsync` | `true` | вертикальная синхронизация |
 | `showDialog` | `true` | окно выбора при старте; при `false` его открывают Shift или ключ командной строки `-display`. При включённой улучшенной графике окно задаёт уровни теней и отражений (выкл, low, medium, high, ultra) - поля `enabled` и `quality` групп `graphics.shadows` и `graphics.reflections`, а при включённых отражениях - `graphics.reflections.ssr` |
 | `graphics.quality.lighting` | `forward` | улучшенная графика: `forward` или `deferred`, действует со следующего запуска; на GLES всегда `forward` |
+| `graphics.quality.tunnelLamps` | `true` | лампы, нарисованные на стенах и потолке тоннелей, освещают дорогу и машины при улучшенной графике ([deferred.md](deferred.md#лампы-тоннелей)); пункт "Лампы тоннелей", действует сразу |
 | `graphics.quality.headlights` | `soft` | вид фар при улучшенной графике: `soft` - широкий мягкий свет и пятно на дороге, `cut` - узкий луч с резкой верхней границей; пункт "Мягкие фары", действует сразу |
 | `noLod` | `true` | рисовать самый детальный список LOD |
 

@@ -70,6 +70,7 @@ struct WindowState {
     int32 mReflectionLevel = 3;
     bool mSsr              = true;
     bool mSoftHeadlights   = true;
+    bool mTunnelLamps      = true;
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
@@ -164,6 +165,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mReflectionLevel = GetReflectionLevel();
     state.mSsr             = gReflectionUserSettings.ssr;
     state.mSoftHeadlights  = gGraphicsQuality.headlights == HeadlightLook::Soft;
+    state.mTunnelLamps     = gGraphicsQuality.tunnelLamps;
     state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gTrafficSettings.earlyDetail};
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
@@ -296,6 +298,9 @@ void DrawGraphicsTab(float width) {
             sPending.mReflections = true;
         }
         if (ShadowCheckbox(labels.mSoftHeadlights, "##softheadlights", &state.mSoftHeadlights, labels.mSoftHeadlightsTip)) {
+            sPending.mSaveDisplay = true;
+        }
+        if (ShadowCheckbox(labels.mTunnelLamps, "##tunnellamps", &state.mTunnelLamps, labels.mTunnelLampsTip)) {
             sPending.mSaveDisplay = true;
         }
     }
@@ -453,7 +458,8 @@ void ApplyGraphicsSettingsChanges() {
         gDisplaySettings.vsync      = state.mVsync;
         gDisplaySettings.noLod      = state.mNoLod;
         gGraphicsQuality.lighting   = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
-        gGraphicsQuality.headlights = state.mSoftHeadlights ? HeadlightLook::Soft : HeadlightLook::Cut;
+        gGraphicsQuality.headlights  = state.mSoftHeadlights ? HeadlightLook::Soft : HeadlightLook::Cut;
+        gGraphicsQuality.tunnelLamps = state.mTunnelLamps;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);
