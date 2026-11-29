@@ -8,13 +8,17 @@ using BacklightTint = std::array<float, 3>;
 // Тёплая лампа за прибором; больше 1 - серые шкалы светлее
 inline constexpr BacklightTint kDefaultBacklightTint = {1.3f, 1.12f, 0.8f};
 
+// Свет кабины глубокой ночью, доля дневного. Лампы и луна доходят до кабины слабее, чем в
+// нашей прежней сборке: приборная доска и капот там ночью около 0.6 оригинала, а не 0.3
+inline constexpr float kDefaultNightShare = 0.6f;
+
 // Свет вида из кабины: файл config/dev/cab.json. Доли - от света кабины оригинала
 struct CabLightSettings : config::Section<CabLightSettings> {
     CONFIG_FIELD(float, dayShare, 0.8f, {.min = 0.0, .max = 1.0, .label = "Свет днём", .tooltip = "Доля собственного света кабины днём в ясную погоду", .format = "%.2f"})
     // Ночью собственный свет кабины - доля nightShare дневного. Свет мира - фоновый свет погоды
     // и половина солнца (яркость, 0..1): ночь ниже nightWorldLight, день выше dayWorldLight,
     // между ними доля растёт линейно
-    CONFIG_FIELD(float, nightShare, 0.3f, {.min = 0.0, .max = 1.0, .label = "Свет ночью", .tooltip = "Доля собственного света кабины глубокой ночью от дневной; 1 - ночью как днём", .format = "%.2f"})
+    CONFIG_FIELD(float, nightShare, kDefaultNightShare, {.min = 0.0, .max = 1.0, .label = "Свет ночью", .tooltip = "Доля собственного света кабины глубокой ночью от дневной; 1 - ночью как днём", .format = "%.2f"})
     CONFIG_FIELD(float, nightWorldLight, 0.21f, {.min = 0.0, .max = 2.0, .label = "Свет мира ночью", .tooltip = "Свет мира (фоновый свет погоды и половина солнца), при котором и ниже которого в кабине ночь", .format = "%.2f"})
     CONFIG_FIELD(float, dayWorldLight, 0.65f, {.min = 0.0, .max = 2.0, .label = "Свет мира днём", .tooltip = "Свет мира, при котором и выше которого в кабине день", .format = "%.2f"})
     // Непогода (0 - ясно, 1 - гроза) гасит собственный свет кабины на эту долю
