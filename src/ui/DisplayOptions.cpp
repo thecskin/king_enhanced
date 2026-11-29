@@ -80,6 +80,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Кабина освещена слабее мира за стеклом. Выключено - кабина светится, как в оригинале",
     "Подсветка приборов",
     "При включённых фарах шкалы и стрелки приборов в кабине подсвечены тёплым светом. Выключено - приборы без подсветки, как в оригинале",
+    "Свет мира в кабине",
+    "Солнце, луна, фонари и фары других машин освещают капот и кабину (улучшенная графика). Выключено - кабину освещает только её собственный свет",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -153,6 +155,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "The cab is lit less than the world outside. Off - the cab is lit as in the original",
     "Dashboard backlight",
     "With the headlights on, the cab gauges' scales and needles are lit with a warm light. Off - unlit gauges as in the original",
+    "World light in the cab",
+    "The sun, the moon, street lamps and other vehicles' headlights light the hood and the cab (enhanced graphics). Off - the cab is lit by its own light only",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
