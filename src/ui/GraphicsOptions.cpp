@@ -232,6 +232,8 @@ bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValue
     }
 
     if (values.antialiasing == static_cast<int32>(DisplaySettings::Antialiasing::Msaa)) {
+        // С улучшенной графикой вместо MSAA работает FXAA: число выборок ни на что не влияет.
+        ImGui::BeginDisabled(values.deferredLighting);
         ImGui::SetCursorPosX(startX);
         ImGui::AlignTextToFramePadding();
         text(labels.mMsaaSamples);
@@ -242,6 +244,7 @@ bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValue
             changed = true;
         }
         ItemTooltip(labels.mMsaaSamplesTip);
+        ImGui::EndDisabled();
     }
 
     ImGui::SetCursorPosX(startX);
