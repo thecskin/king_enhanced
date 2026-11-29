@@ -5,6 +5,7 @@
 #include "game/ai/GhostOverlapSettings.h"
 #include "game/effects/DustSettings.h"
 #include "game/tasks/viewer/CabViewSettings.h"
+#include "game/vehicle/FarLaneSettings.h"
 #include "game/vehicle/carv/OncomingSettings.h"
 #include "game/weather/WeatherSettings.h"
 #include "graphics/RenderSettings.h"
@@ -33,6 +34,7 @@ void RegisterSections() {
     Registry::AddDev("dust", gDustSettings);
     Registry::AddDev("cabview", gCabViewSettings);
     Registry::AddDev("ghosts", gGhostOverlapSettings);
+    Registry::AddDev("farlane", gFarLaneSettings);
     Registry::AddDev("oncoming", gOncomingSettings);
 }
 
