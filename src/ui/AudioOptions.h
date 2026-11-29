@@ -8,6 +8,9 @@ struct AudioLabels {
     const char* mSoftPanTip;
     const char* mDoppler;
     const char* mDopplerTip;
+    const char* mAmbience;
+    const char* mAmbienceTip;
+    const char* mOriginalValue;
 };
 
 extern const AudioLabels kAudioLabelsRussian;
@@ -18,7 +21,8 @@ const AudioLabels& GetAudioLabels(const DisplayLabels& display);
 
 struct AudioValues {
     bool softPan = true;
-    bool doppler = false;
+    bool doppler    = false;
+    double ambience = 0.5;
 };
 
 AudioValues ReadAudioValues();
