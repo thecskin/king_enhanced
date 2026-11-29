@@ -839,6 +839,7 @@ void DeferredRenderer::DrawLighting(float scaleX, float scaleY) {
     c.targetSize[0]               = static_cast<float>(mWidth);
     c.targetSize[1]               = static_cast<float>(mHeight);
     c.tonemap[0]                  = gDeferredExposure;
+    c.tonemap[1]                  = gDeferredBakedLight;
     float x                       = 0.0f;
     float y                       = 0.0f;
     float width                   = static_cast<float>(mWidth);

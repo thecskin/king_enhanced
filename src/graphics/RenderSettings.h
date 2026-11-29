@@ -33,6 +33,9 @@ struct RenderSettings : config::Section<RenderSettings> {
     CONFIG_FIELD(bool, offscreenLamps, true)
     CONFIG_FIELD(float, exposure, 1.0f, {.min = 0.05, .max = 20.0})
     CONFIG_FIELD(float, glowGain, 2.0f, {.min = 0.0, .max = 20.0})
+    // Доля света ламп и фар на запечённом (стены и потолки тоннелей): лампы тоннелей
+    // висят у самой стены, полный свет выбеливает её
+    CONFIG_FIELD(float, bakedLight, 0.3f, {.min = 0.0, .max = 1.0})
     // Лучи фар машин; false - прожекторы фар модели, как в forward
     CONFIG_FIELD(bool, headlightCones, true)
 

@@ -21,5 +21,6 @@ void RenderSettings::Apply() const {
     gDeferredOffscreenLamps = offscreenLamps;
     gDeferredExposure       = exposure;
     gDeferredGlowGain       = glowGain;
+    gDeferredBakedLight     = bakedLight;
     gDeferredHeadlightCones = headlightCones;
 }

@@ -904,6 +904,9 @@ uint32 Scene3D::SurfaceKeyFlags(int32 gbufferFlags, bool gbuffer, bool hdr) cons
     if (gbuffer && mPuddles && (gbufferFlags & scene3d::kGObjectWet) != 0) {
         return rhi::kScenePuddles;
     }
+    if (gbuffer && (gbufferFlags & scene3d::kGObjectBaked) != 0) {
+        return rhi::kSceneBaked;
+    }
     return 0;
 }
 
@@ -1160,6 +1163,10 @@ void Scene3D::DrawStatic(const MaterialDesc& material, const scene3d::StaticDraw
     rhi::Sampler samplers[rhi::kSceneStages] {};
     uint8 present[rhi::kSceneStages] {};
     int32 gbufferFlags = DrawFlags(drawClass, material, lit, false);
+    // Статический меш без нормалей - запечённый блок модуля: свет оригинала в цвете вершин
+    if (drawClass == DrawClass::GUnlit && mBakedLight && !lit && gbufferFlags == 0) {
+        gbufferFlags = scene3d::kGObjectBaked | static_cast<int32>(mLightSet << scene3d::kGObjectLightSetShift);
+    }
     if (!BeginDraw(material, textures, samplers, present, gbuffer || hdr ? &gbufferFlags : nullptr)) {
         return;
     }
@@ -1172,7 +1179,7 @@ void Scene3D::DrawStatic(const MaterialDesc& material, const scene3d::StaticDraw
     if (draw.mSlot && !hdr && PrepareSlot(material, present, draw)) {
         scene3d::MaterialSlot& slot = *draw.mSlot;
         const uint32 surface        = SurfaceKeyFlags(gbufferFlags, gbuffer, false);
-        const uint32 variant        = area | (gbuffer ? 4u : 0u) | (surface == rhi::kScenePuddles ? 8u : 0u) | (surface == rhi::kSceneWater ? 16u : 0u);
+        const uint32 variant        = area | (gbuffer ? 4u : 0u) | (surface == rhi::kScenePuddles ? 8u : 0u) | (surface == rhi::kSceneWater ? 16u : 0u) | (surface == rhi::kSceneBaked ? 32u : 0u);
         if (!slot.mPrograms[variant].IsValid()) {
             rhi::SceneShaderKey key = slot.mKey;
             key.mFlags |= AreaKeyFlags(area) | (gbuffer ? rhi::kSceneGBuffer : 0u) | surface;

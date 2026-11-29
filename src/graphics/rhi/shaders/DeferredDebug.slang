@@ -318,7 +318,7 @@ float3 ViewColor(int view, float2 uv) {
             return float3(0.25, 0.5, 1.0);
         }
         if (!lit) {
-            return Gray(0.5);
+            return (encoded & kGBufferBaked) != 0 ? float3(0.85, 0.45, 0.2) : Gray(0.5);
         }
         if (kind == kGBufferFoliage) {
             return float3(0.1, 0.6, 0.55);
