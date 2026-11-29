@@ -6,9 +6,12 @@
 
 bool NamedResourceStorage::mIsInitialized = false; // 0x71E864
 
+// Имена всех загруженных модулей (блоки, текстуры, материалы, звуки): с модами пул на 60000 имён исчерпывается
+constexpr int kNamePoolCapacity = 400000;
+
 // Пул объявлен раньше хранилища: при выгрузке оно возвращает в него свои записи
-Pool<NamedResource> gResourcePool(60000);        // 0x71E850
-NamedResourceStorage gNamedResourceStorage(500); // 0x71E840
+Pool<NamedResource> gResourcePool(kNamePoolCapacity); // 0x71E850
+NamedResourceStorage gNamedResourceStorage(500);      // 0x71E840
 
 // 0x5D2470
 int NamedResourceStorage::GetBucket(const char* name) {
