@@ -7,6 +7,7 @@
 #include "game/effects/TyreSmokeSettings.h"
 #include "game/tasks/viewer/CabViewSettings.h"
 #include "game/vehicle/ClodSettings.h"
+#include "game/vehicle/FarLaneSettings.h"
 #include "game/vehicle/carv/AbsSettings.h"
 #include "game/vehicle/carv/OncomingSettings.h"
 #include "game/weather/WeatherSettings.h"
@@ -39,6 +40,7 @@ void RegisterSections() {
     Registry::AddDev("abs", gAbsSettings);
     Registry::AddDev("tyreSmoke", gTyreSmokeSettings);
     Registry::AddDev("ghosts", gGhostSpawnSettings);
+    Registry::AddDev("farlane", gFarLaneSettings);
     Registry::AddDev("oncoming", gOncomingSettings);
 }
 
