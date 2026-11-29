@@ -10,6 +10,8 @@ struct AudioLabels {
     const char* mDopplerTip;
     const char* mSirenPerCar;
     const char* mSirenPerCarTip;
+    const char* mSirenFade;
+    const char* mSirenFadeTip;
     const char* mAmbience;
     const char* mAmbienceTip;
     const char* mOriginalValue;
@@ -25,6 +27,7 @@ struct AudioValues {
     bool softPan     = true;
     bool doppler     = false;
     bool sirenPerCar = true;
+    double sirenFade = 1.0;
     double ambience  = 0.5;
 };
 
