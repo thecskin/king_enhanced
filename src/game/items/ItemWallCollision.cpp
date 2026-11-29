@@ -27,11 +27,15 @@
 #include "net/InetMessage.h"             // gInetMsgIdBase
 #include "ui/menu/MenuControls.h"        // gMenuControls - база реестра для якоря-радара
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 
 namespace {
+
+// Скорость скольжения, ниже которой трение не считается, м/с
+constexpr float kMinSlideSpeed = 1e-5f;
 
 // 0x4E8B81 - удар тела о неподвижную поверхность в базисе контакта (axisT, axisB, armN):
 // нормальная скорость точки гасится упругостью bounce, остальное - линейная система 4x4
@@ -437,6 +441,46 @@ int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, 
     item->SetV(&newV, "perform_mi_wall_smooth_collision#1");
     item->SetIW(&outAngVel, "mi_wall_smooth_col#2");
     return 0;
+}
+
+// Нормальная скорость точки контакта делится между линейной и угловой скоростью тела:
+// J = -(1 + e) vn / (1/m + n.((I^-1 (r x n)) x r)). Вращающееся или клюющее тело не получает
+// от поверхности лишних метров в секунду линейной скорости.
+bool ApplyRigidContactImpulse(const Matrix& pose, float mass, const Vector3& inertia, const Vector3& point, const Vector3& normal, float restitution, float friction, Vector3* linVel, Vector3* angVel) {
+    if (!(mass > 0.0f)) {
+        return false;
+    }
+    const Matrix inv     = pose.GetInverse();
+    const Vector3 arm    = inv.TransformDir(point - pose.pos);
+    const Vector3 n      = inv.TransformDir(normal);
+    const Vector3 v      = inv.TransformDir(*linVel);
+    const float approach = (v + angVel->Cross(arm)).Dot(n);
+    if (!(approach < 0.0f)) {
+        return false;
+    }
+    const Vector3 spin    = arm.Cross(n) / inertia;
+    const float effective = 1.0f / mass + n.Dot(spin.Cross(arm));
+    if (!(effective > 0.0f)) {
+        return false;
+    }
+    const float impulse = -(1.0f + restitution) * approach / effective;
+    Vector3 dLin        = n * (impulse / mass);
+    const Vector3 dAng  = spin * impulse;
+    if (friction > 0.0f) {
+        const Vector3 after   = v + dLin;
+        const Vector3 sliding = after - n * after.Dot(n);
+        const float slideLen  = static_cast<float>(sliding.Length());
+        if (slideLen > kMinSlideSpeed) {
+            dLin -= sliding * (std::min(friction * impulse / mass, slideLen) / slideLen);
+        }
+    }
+    if (!std::isfinite(dLin.x + dLin.y + dLin.z + dAng.x + dAng.y + dAng.z)) {
+        return false;
+    }
+    *linVel += pose.TransformDir(dLin);
+    *angVel += dAng;
+    ClampCollisionVelocity(angVel);
+    return true;
 }
 
 // 0x581850. outDelta = a->pos - b->pos; углы поворота (*a) * (*rot) с обнулённой
