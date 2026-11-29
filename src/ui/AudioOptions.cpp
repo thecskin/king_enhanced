@@ -11,6 +11,8 @@ const AudioLabels kAudioLabelsRussian = {
     "Звук сбоку слышен обоими ушами, дальним - тише (на 10 дБ, когда звук ровно сбоку), и плавно переходит из стороны в сторону. Выключено - как в оригинале: всё, что дальше 45 градусов от направления взгляда, звучит только в одном ухе",
     "Эффект Доплера",
     "Двигатели проезжающих машин звучат выше, пока машина приближается, и ниже, когда она удаляется. Выключено - как в оригинале: высота звука двигателя не меняется",
+    "Сирена у каждой полицейской машины",
+    "Каждая полицейская машина с включённой сиреной слышна со своего места. Выключено - как в оригинале: у машин одной модели одна сирена на всех, и слышна только та машина, что нарисована последней",
     "Гроза, дождь, ветер, море",
     "Доля громкости грома, дождя, ветра и прибоя: 0.5 - вдвое тише (на 6 дБ), двигатели в грозу и у моря слышны. 1 - как в оригинале: гром и прибой заглушают всё",
     "Как в оригинале",
@@ -22,6 +24,8 @@ const AudioLabels kAudioLabelsEnglish = {
     "A sound from the side is heard by both ears, the far one quieter (10 dB when the sound is straight to the side), and moves smoothly from side to side. Off - as in the original: anything more than 45 degrees off the view direction plays in one ear only",
     "Doppler effect",
     "Engines of passing vehicles sound higher while the vehicle approaches and lower as it moves away. Off - as in the original: the engine pitch does not change",
+    "A siren for every police car",
+    "Every police car with its siren on is heard from where it is. Off - as in the original: cars of one model share one siren, and only the car drawn last is heard",
     "Storm, rain, wind, sea",
     "Share of the thunder, rain, wind and surf volume: 0.5 - half as loud (6 dB), engines can be heard in a storm and by the sea. 1 - as in the original: thunder and surf drown everything",
     "As in the original",
@@ -33,16 +37,18 @@ const AudioLabels& GetAudioLabels(const DisplayLabels& display) {
 
 AudioValues ReadAudioValues() {
     AudioValues values;
-    values.softPan  = gAudioSettings.softPan;
-    values.doppler  = gAudioSettings.doppler;
-    values.ambience = gAudioSettings.ambience;
+    values.softPan     = gAudioSettings.softPan;
+    values.doppler     = gAudioSettings.doppler;
+    values.ambience    = gAudioSettings.ambience;
+    values.sirenPerCar = gAudioSettings.sirenPerCar;
     return values;
 }
 
 void ApplyAudioValues(const AudioValues& values) {
-    gAudioSettings.softPan  = values.softPan;
-    gAudioSettings.doppler  = values.doppler;
-    gAudioSettings.ambience = values.ambience;
+    gAudioSettings.softPan     = values.softPan;
+    gAudioSettings.doppler     = values.doppler;
+    gAudioSettings.ambience    = values.ambience;
+    gAudioSettings.sirenPerCar = values.sirenPerCar;
 }
 
 namespace {
@@ -68,6 +74,7 @@ bool DrawAudioOptions(const AudioLabels& labels, AudioValues& values, float widt
     bool changed           = false;
     changed |= CheckboxRow("##softPan", values.softPan, labels.mSoftPan, labels.mSoftPanTip, startX, text);
     changed |= CheckboxRow("##doppler", values.doppler, labels.mDoppler, labels.mDopplerTip, startX, text);
+    changed |= CheckboxRow("##sirenPerCar", values.sirenPerCar, labels.mSirenPerCar, labels.mSirenPerCarTip, startX, text);
     ImGui::Spacing();
     float ambience = static_cast<float>(values.ambience);
     ImGui::SetCursorPosX(startX);
