@@ -3,12 +3,17 @@
 #include "audio/AudioSettings.h"
 #include "third_party/imgui/imgui.h"
 
+#include <algorithm>
+
 const AudioLabels kAudioLabelsRussian = {
     "Звук",
     "Мягкая панорама",
     "Звук сбоку слышен обоими ушами, дальним - тише (на 10 дБ, когда звук ровно сбоку), и плавно переходит из стороны в сторону. Выключено - как в оригинале: всё, что дальше 45 градусов от направления взгляда, звучит только в одном ухе",
     "Эффект Доплера",
     "Двигатели проезжающих машин звучат выше, пока машина приближается, и ниже, когда она удаляется. Выключено - как в оригинале: высота звука двигателя не меняется",
+    "Гроза, дождь, ветер, море",
+    "Доля громкости грома, дождя, ветра и прибоя: 0.5 - вдвое тише (на 6 дБ), двигатели в грозу и у моря слышны. 1 - как в оригинале: гром и прибой заглушают всё",
+    "Как в оригинале",
 };
 
 const AudioLabels kAudioLabelsEnglish = {
@@ -17,6 +22,9 @@ const AudioLabels kAudioLabelsEnglish = {
     "A sound from the side is heard by both ears, the far one quieter (10 dB when the sound is straight to the side), and moves smoothly from side to side. Off - as in the original: anything more than 45 degrees off the view direction plays in one ear only",
     "Doppler effect",
     "Engines of passing vehicles sound higher while the vehicle approaches and lower as it moves away. Off - as in the original: the engine pitch does not change",
+    "Storm, rain, wind, sea",
+    "Share of the thunder, rain, wind and surf volume: 0.5 - half as loud (6 dB), engines can be heard in a storm and by the sea. 1 - as in the original: thunder and surf drown everything",
+    "As in the original",
 };
 
 const AudioLabels& GetAudioLabels(const DisplayLabels& display) {
@@ -25,14 +33,16 @@ const AudioLabels& GetAudioLabels(const DisplayLabels& display) {
 
 AudioValues ReadAudioValues() {
     AudioValues values;
-    values.softPan = gAudioSettings.softPan;
-    values.doppler = gAudioSettings.doppler;
+    values.softPan  = gAudioSettings.softPan;
+    values.doppler  = gAudioSettings.doppler;
+    values.ambience = gAudioSettings.ambience;
     return values;
 }
 
 void ApplyAudioValues(const AudioValues& values) {
-    gAudioSettings.softPan = values.softPan;
-    gAudioSettings.doppler = values.doppler;
+    gAudioSettings.softPan  = values.softPan;
+    gAudioSettings.doppler  = values.doppler;
+    gAudioSettings.ambience = values.ambience;
 }
 
 namespace {
@@ -52,10 +62,29 @@ bool CheckboxRow(const char* id, bool& value, const char* label, const char* tip
 } // namespace
 
 bool DrawAudioOptions(const AudioLabels& labels, AudioValues& values, float width, void (*text)(const char*)) {
-    (void)width;
-    const float startX = ImGui::GetCursorPosX();
-    bool changed       = false;
+    const float startX     = ImGui::GetCursorPosX();
+    const float fieldX     = startX + ImGui::CalcTextSize(labels.mAmbience).x + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+    const float fieldWidth = std::max(startX + width - fieldX, ImGui::GetFontSize() * 4.0f);
+    bool changed           = false;
     changed |= CheckboxRow("##softPan", values.softPan, labels.mSoftPan, labels.mSoftPanTip, startX, text);
     changed |= CheckboxRow("##doppler", values.doppler, labels.mDoppler, labels.mDopplerTip, startX, text);
+    ImGui::Spacing();
+    float ambience = static_cast<float>(values.ambience);
+    ImGui::SetCursorPosX(startX);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mAmbience);
+    ItemTooltip(labels.mAmbienceTip);
+    ImGui::SameLine(fieldX);
+    ImGui::SetNextItemWidth(fieldWidth);
+    if (ImGui::SliderFloat("##ambience", &ambience, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+        values.ambience = ambience;
+        changed         = true;
+    }
+    ItemTooltip(labels.mAmbienceTip);
+    ImGui::SetCursorPosX(fieldX);
+    if (ImGui::Button(labels.mOriginalValue)) {
+        values.ambience = AudioSettings::kOriginalAmbience;
+        changed         = true;
+    }
     return changed;
 }
