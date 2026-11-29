@@ -52,7 +52,8 @@ bool FrameRenderer::Init(rhi::Device* device) {
     }
 
     rhi::SamplerDesc sampler;
-    sampler.mAddress = rhi::Address::Clamp;
+    sampler.mAddressU = rhi::Address::Clamp;
+    sampler.mAddressV = rhi::Address::Clamp;
     mSamplerLinear   = mDevice->CreateSampler(sampler);
     sampler.mMin     = rhi::Filter::Point;
     sampler.mMag     = rhi::Filter::Point;
