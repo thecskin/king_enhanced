@@ -28,8 +28,34 @@ jobs:
           else ref="${{ github.event.inputs.ref }}"; [ -n "$ref" ] || ref=HEAD~1; fi
           git checkout -q "$ref"
           git log -1 --oneline
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.side == 'head'
+        with:
+          arch: ${{ matrix.arch == 'Win32' && 'x86' || 'x64' }}
+      - uses: msys2/setup-msys2@v2
+        if: matrix.side == 'head'
+        with:
+          msystem: MSYS
+          path-type: inherit
+          install: make diffutils
+      - name: FFmpeg (libavcodec for movies)
+        if: matrix.side == 'head'
+        shell: msys2 {0}
+        run: |
+          # /usr/bin/link.exe из MSYS2 затеняет линковщик MSVC
+          mv /usr/bin/link.exe /usr/bin/link.exe.bak
+          arch=${{ matrix.arch == 'Win32' && 'x86' || 'x64' }}
+          bash tools/ffmpeg/build.sh "$(cygpath -u "$GITHUB_WORKSPACE")/ffmpeg-$arch" $arch
+          ls -l "$GITHUB_WORKSPACE/ffmpeg-$arch/bin" "$GITHUB_WORKSPACE/ffmpeg-$arch/lib"
       - name: Configure
-        run: cmake -S . -B build -A ${{ matrix.arch }}
+        shell: bash
+        run: |
+          ff=""
+          if [ "${{ matrix.side }}" = head ]; then
+            arch=${{ matrix.arch == 'Win32' && 'x86' || 'x64' }}
+            ff="-DKING_FFMPEG_ROOT=$GITHUB_WORKSPACE/ffmpeg-$arch"
+          fi
+          cmake -S . -B build -A ${{ matrix.arch }} $ff
       - name: Build
         shell: bash
         run: |
@@ -49,3 +75,4 @@ jobs:
           path: |
             build.log
             warnings.txt
+            ffmpeg-*/bin/*.dll
