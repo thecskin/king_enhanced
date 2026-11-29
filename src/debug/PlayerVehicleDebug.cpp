@@ -4,6 +4,7 @@
 #include "core/Log.h"
 #include "debug/DebugPanel.h"
 #include "game/ai/EVehicle.h"
+#include "game/ai/GhostOverlapSettings.h"
 #include "game/core/BackgroundModuleLoad.h"
 #include "game/core/TheGame.h"
 #include "game/economy/Merchandise.h"
@@ -624,6 +625,8 @@ void DrawTechList(Vehicle* current) {
 void DrawPlayerVehicleSection() {
     ImGui::SeparatorText("ABS");
     gAbsSettings.DrawUi();
+    ImGui::SeparatorText("Наложенные машины трафика");
+    gGhostOverlapSettings.DrawUi();
     Vehicle* const veh = PlayerVehicle();
     if (!veh) {
         ImGui::TextDisabled("Нет заезда");

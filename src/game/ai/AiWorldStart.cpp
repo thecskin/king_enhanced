@@ -1410,14 +1410,6 @@ static double PrescribeAdvance(PlayerId p) {
 // (ProvideNoncontradictoryPositions)
 constexpr double kLaneSpacing = 20.0;
 
-// Одна полоса одной дороги в одном направлении. Номер полосы и направление отсчитываются
-// от своей дороги: на перекрёстке записи разных дорог с одним номером иначе считались бы
-// соседями по полосе и расталкивали бы друг друга вдоль своих дорог, не давая проехать
-static bool SharesLane(const AI_Player& a, const AI_Player& b) {
-    return a.mLaneSlot == b.mLaneSlot && a.mPosition.mRoadId >= 0 && a.mPosition.mRoadId == b.mPosition.mRoadId &&
-           ((a.mPosition.mDirFlags ^ b.mPosition.mDirFlags) & kPositionReversed) == 0;
-}
-
 // Путь тика записи без полной физики, не заходящий в зону расталкивания с записью впереди
 // на той же полосе. Без ограничения запись за стоящей машиной каждый кадр шагает вперёд, а
 // расталкивание откатывает её на 1 м назад: машина трясётся на месте
