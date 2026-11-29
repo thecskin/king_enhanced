@@ -40,6 +40,7 @@ BeamShape MakeShape(const BeamSettings& beam, float cutoff, float softness, floa
         s.mColor[i] = beam.color[i];
     }
     s.mRange           = beam.range;
+    s.mAttenuation2    = kBeamAttenuation2;
     s.mStart           = beam.start;
     s.mStartFade       = sqrtf(s.mStart * kBeamStartFadeScale);
     s.mWrap            = kBeamWrap;
@@ -75,11 +76,37 @@ BeamShape BeamShape::From(const LowBeamSettings& beam) {
     return s;
 }
 
+BeamShape BeamShape::From(const ConeBeamSettings& beam) {
+    BeamShape s;
+    s.mIntensity = beam.brightness;
+    for (int32 i = 0; i < 3; ++i) {
+        s.mColor[i] = beam.color[i];
+    }
+    s.mRange           = beam.range;
+    s.mAttenuation2    = 1.0f / (beam.falloff * beam.falloff);
+    s.mStart           = beam.start;
+    s.mStartFade       = sqrtf(s.mStart * kBeamStartFadeScale);
+    s.mInnerWidth      = TanDeg(beam.inner);
+    s.mOuterWidth      = TanDeg(beam.outer);
+    s.mBottomInner     = s.mInnerWidth;
+    s.mBottomOuter     = s.mOuterWidth;
+    s.mCutoffSoftness  = s.mOuterWidth;
+    s.mRightRaiseWidth = TanDeg(kRightStepWidth);
+    s.mOutsideHot      = 1.0f;
+    s.mCone            = true;
+    s.mConeInner       = cosf(beam.inner * kDegToRad);
+    s.mConeOuter       = cosf(beam.outer * kDegToRad);
+    return s;
+}
+
 float BeamShape::Top(float h) const {
     return mCutoff + mRightRaise * std::clamp(h / mRightRaiseWidth, 0.0f, 1.0f);
 }
 
 float BeamShape::Profile(float h, float v) const {
+    if (mCone) {
+        return SmoothStep(mConeOuter, mConeInner, 1.0f / sqrtf(1.0f + h * h + v * v));
+    }
     const float side   = 1.0f - SmoothStep(mInnerWidth, mOuterWidth, std::fabs(h));
     const float cutoff = Top(h);
     const float top    = 1.0f - SmoothStep(cutoff - mCutoffSoftness, cutoff + mCutoffSoftness, v);
@@ -101,5 +128,5 @@ float BeamShape::Falloff(float dist) const {
     }
     const float ratio  = dist / mRange;
     const float window = std::clamp(1.0f - ratio * ratio * ratio * ratio, 0.0f, 1.0f);
-    return window * window / (kBeamAttenuation0 + kBeamAttenuation2 * dist * dist);
+    return window * window / (kBeamAttenuation0 + mAttenuation2 * dist * dist);
 }

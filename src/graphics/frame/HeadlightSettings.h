@@ -51,6 +51,41 @@ struct LightPointOffset : config::Section<LightPointOffset> {
     CONFIG_FIELD(float, outward, {}, {.min = -2.0, .max = 2.0, .label = "Наружу, м", .tooltip = "Сдвиг в сторону от середины машины: левый огонь - влево, правый - вправо (зеркально); минус - к середине", .format = "%.2f", .sliderMin = -1.0, .sliderMax = 1.0})
 };
 
+// Вид фар в отложенном освещении (graphics.quality.headlights): soft - широкий
+// конус с мягким краем от фар и пятно света на дороге впереди машины; cut - луч
+// со срезом по профилю BeamSettings
+enum class HeadlightLook : uint8 {
+    Soft,
+    Cut,
+};
+inline constexpr const char* kHeadlightLookNames[] = {"soft", "cut"};
+
+// Мягкий луч фары: круглый конус, сила спадает от внутреннего угла к внешнему
+// без излома. Углы - полууглы от оси, в градусах
+struct ConeBeamSettings : config::Section<ConeBeamSettings> {
+    // Сила на оси: поверхность, обращённая к фаре, на d м получает яркость / (1 + (d / спад)^2)
+    CONFIG_FIELD(float, brightness, {}, {.min = 0.0, .max = 100.0, .label = "Яркость", .tooltip = "Сила одной фары на оси луча; на расстоянии спада - вдвое меньше", .ui = config::Ui::Log, .format = "%.3f", .sliderMin = 0.01, .sliderMax = 20.0})
+    CONFIG_FIELD(LightColor, color, {}, {.min = 0.0, .max = 10.0, .label = "Цвет", .tooltip = "Цвет света в линейном пространстве; яркость задаётся отдельно", .ui = config::Ui::Color})
+    CONFIG_FIELD(float, range, {}, {.min = 5.0, .max = 1000.0, .label = "Дальность, м", .tooltip = "Дальше луч не светит, к этому расстоянию свет плавно гаснет", .format = "%.0f", .sliderMin = 10.0, .sliderMax = 400.0})
+    CONFIG_FIELD(float, falloff, {}, {.min = 1.0, .max = 500.0, .label = "Спад, м", .tooltip = "Расстояние от фары, на котором сила луча вдвое меньше, чем у самой фары", .format = "%.0f", .sliderMax = 200.0})
+    CONFIG_FIELD(float, inner, {}, {.min = 0.5, .max = 80.0, .label = "Ядро, градусы", .tooltip = "Полуугол от оси, в котором луч светит в полную силу", .format = "%.1f"})
+    CONFIG_FIELD(float, outer, {}, {.min = 1.0, .max = 85.0, .label = "Край, градусы", .tooltip = "Полуугол от оси, у которого свет плавно гаснет; не меньше ядра", .format = "%.1f"})
+    // Ось луча падает на ровную дорогу на этом расстоянии впереди
+    CONFIG_FIELD(float, aim, {}, {.min = 2.0, .max = 500.0, .label = "Прицел, м", .tooltip = "Расстояние впереди машины, на котором ось луча падает на ровную дорогу", .format = "%.0f", .sliderMax = 200.0})
+    CONFIG_FIELD(float, start, {}, {.min = 0.0, .max = 500.0, .label = "Начало света, м", .tooltip = "Расстояние от точки фары вдоль оси луча, ближе которого свет не действует (свой капот)", .format = "%.1f", .sliderMax = 30.0})
+};
+
+// Пятно на дороге: прожектор высоко над точкой дороги впереди машины светит вниз
+// (лампы фар модели техники, по точкам их пятен)
+struct RoadPoolSettings : config::Section<RoadPoolSettings> {
+    CONFIG_FIELD(float, brightness, {}, {.min = 0.0, .max = 100.0, .label = "Яркость", .tooltip = "Сила пятна в его середине без учёта расстояния до прожектора", .ui = config::Ui::Log, .format = "%.3f", .sliderMin = 0.01, .sliderMax = 20.0})
+    CONFIG_FIELD(LightColor, color, {}, {.min = 0.0, .max = 10.0, .label = "Цвет", .tooltip = "Цвет света в линейном пространстве; яркость задаётся отдельно", .ui = config::Ui::Color})
+    CONFIG_FIELD(float, height, {}, {.min = 1.0, .max = 200.0, .label = "Высота, м", .tooltip = "Высота прожектора над точкой пятна", .format = "%.0f", .sliderMax = 100.0})
+    CONFIG_FIELD(float, falloff, {}, {.min = 1.0, .max = 500.0, .label = "Спад, м", .tooltip = "Расстояние от прожектора, на котором его сила вдвое меньше", .format = "%.0f", .sliderMax = 200.0})
+    CONFIG_FIELD(float, inner, {}, {.min = 0.5, .max = 80.0, .label = "Ядро, градусы", .tooltip = "Полуугол от вертикали, в котором пятно светит в полную силу", .format = "%.1f"})
+    CONFIG_FIELD(float, outer, {}, {.min = 1.0, .max = 85.0, .label = "Край, градусы", .tooltip = "Полуугол от вертикали, у которого пятно плавно гаснет; не меньше ядра", .format = "%.1f"})
+};
+
 // Доля дальности, на которой середина луча падает на ровную дорогу
 inline constexpr float kBeamAimShare = 0.375f;
 // Высота фары над дорогой, по которой середина луча наводится на дорогу, м
@@ -78,14 +113,34 @@ struct HeadlightSettings : config::Section<HeadlightSettings> {
     CONFIG_FIELD(float, gain, 1.0f, {.min = 0.0, .max = 10.0, .label = "Множитель яркости", .tooltip = "Множитель всех огней машин", .format = "%.2f"})
     // Огни машин дальше этого расстояния от камеры не подаются, м
     CONFIG_FIELD(float, maxDistance, 300.0f, {.min = 10.0, .max = 2000.0, .label = "Дальность отбора машин, м", .tooltip = "Огни машин дальше этого расстояния от камеры не подаются", .format = "%.0f", .sliderMax = 1000.0})
+    // Мягкие фары: ближний - лучи от фар и пятно на дороге; дальний добавляет к
+    // ближнему длинные узкие лучи и второе пятно дальше по дороге
+    CONFIG_FIELD(ConeBeamSettings, softLowBeam, DefaultSoftLowBeam(), {.label = "Мягкие: ближний"})
+    CONFIG_FIELD(ConeBeamSettings, softHighBeam, DefaultSoftHighBeam(), {.label = "Мягкие: дальний"})
+    CONFIG_FIELD(RoadPoolSettings, nearPool, DefaultNearPool(), {.label = "Мягкие: пятно"})
+    CONFIG_FIELD(RoadPoolSettings, farPool, DefaultFarPool(), {.label = "Мягкие: дальнее пятно"})
+    // Мягкие фары под солнцем: доля силы, свет фар не стирает дневные тени
+    CONFIG_FIELD(float, softDayShare, 0.08f, {.min = 0.0, .max = 1.0, .label = "Мягкие: доля силы днём", .tooltip = "Сила мягких фар и пятен под ярким солнцем: свет фар не стирает дневные тени. В сумерки, под тучами и ночью - больше, до полной; 1 - днём как ночью", .format = "%.2f"})
 
     static LowBeamSettings DefaultLowBeam();
     static BeamSettings DefaultHighBeam();
     static TailLightSettings DefaultStop();
     static TailLightSettings DefaultReverse();
+    static ConeBeamSettings DefaultSoftLowBeam();
+    static ConeBeamSettings DefaultSoftHighBeam();
+    static RoadPoolSettings DefaultNearPool();
+    static RoadPoolSettings DefaultFarPool();
 
     void Sanitize();
+    // Вид фар, выбранный игроком
+    static HeadlightLook Look();
+    // Профиль луча фар ближнего (high = false) или дальнего света выбранного вида
     BeamShape Shape(bool high) const;
+    // Цвет луча фар выбранного вида
+    const float* BeamColor(bool high) const;
+    // Множитель силы мягких фар: sun - яркость сильнейшего направленного источника
+    // (DeferredRenderer::GetDirectionalBrightness), hour - время суток
+    float SoftDayFactor(float sun, double hour) const;
 };
 
 extern HeadlightSettings gHeadlightSettings;

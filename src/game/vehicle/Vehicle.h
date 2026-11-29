@@ -652,11 +652,20 @@ public:
     // Лучи фар, стоп-сигналы и задний ход всех машин - источники главного вида
     // отложенного освещения; зовётся в начале G-фазы
     static void SubmitDeferredLights();
-    static constexpr int32 kMaxLights = 6;
+    static constexpr int32 kMaxLights = 8;
     // Огни машины в мире для отложенного освещения: лучи фар режима beamMode
     // (kHeadlightsOff - без лучей), стоп-сигналы и задний ход, если горят; огни
-    // разбитых зон износа пропускаются. out - на kMaxLights, возврат - число огней
+    // разбитых зон износа пропускаются. У мягких фар дальний свет - лучи ближнего
+    // и дальнего. out - на kMaxLights, возврат - число огней
     int32 GatherLights(int32 beamMode, VehicleLight* out);
+    static constexpr int32 kMaxRoadPools = 2;
+    // Пятна мягких фар на дороге режима beamMode по пятнам ламп фар модели,
+    // посчитанным в прошлом кадре. out - на kMaxRoadPools, возврат - число пятен
+    int32 GatherRoadPools(int32 beamMode, VehicleLight* out);
+    // Пятна ламп фар посчитаны в этом или прошлом кадре
+    bool HeadlightSpotsFresh() const;
+    // Множитель силы мягких фар по солнцу прошлого кадра и времени суток
+    static float SoftHeadlightDayFactor();
     // Машина, за которой следит камера (в повторе - просматриваемая)
     bool IsViewerVehicle() const;
     // Огни машины подаются в кадр отложенного освещения: не вертолёт и не дальше

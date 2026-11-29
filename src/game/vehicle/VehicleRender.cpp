@@ -44,6 +44,7 @@
 #include "math/Vector4.h"
 #include "ui/menu/MenuControls.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <stddef.h>
@@ -52,6 +53,9 @@ namespace {
 
 // Точка стоп-сигнала и заднего хода - за стеклом фонаря на этом расстоянии вдоль оси света, м
 constexpr float kTailLightOffset = 0.1f;
+// Высота фары над дорогой для прицела мягкого луча, м: по ближнему пятну, в этих пределах
+constexpr float kSoftAimMinHeight = 0.3f;
+constexpr float kSoftAimMaxHeight = 3.0f;
 
 // Экранная проекция точки дев-оверлея: c - точка в системе полной матрицы
 // рендерера, глубина по y.
@@ -742,13 +746,20 @@ void Vehicle::AddDeferredLights() {
         return;
     }
     const bool player = IsViewerVehicle();
-    VehicleLight lights[kMaxLights];
-    const int32 count  = GatherLights(HasDeferredBeams() ? mHeadlightMode : kHeadlightsOff, lights);
+    const bool soft   = HeadlightSettings::Look() == HeadlightLook::Soft;
+    VehicleLight lights[kMaxLights + kMaxRoadPools];
+    const int32 beamMode = HasDeferredBeams() ? mHeadlightMode : kHeadlightsOff;
+    int32 count          = GatherLights(beamMode, lights);
+    if (soft) {
+        count += GatherRoadPools(beamMode, lights + count);
+    }
     const bool capture = gLightCapture.IsCapturing();
     for (int32 i = 0; i < count; ++i) {
         const VehicleLight& light = lights[i];
         const int32 index         = gDeferredRenderer.AddVehicleLight(light);
-        if (index >= 0 && (light.mKind == VehicleLight::Kind::LowBeam || light.mKind == VehicleLight::Kind::HighBeam)) {
+        // У мягких фар тень получают лучи ближнего: дальние лучи идут из тех же фар
+        const bool shadowed = light.mKind == VehicleLight::Kind::LowBeam || (!soft && light.mKind == VehicleLight::Kind::HighBeam);
+        if (index >= 0 && shadowed) {
             gShadowViews.OfferBeam(this, light, index, player);
         }
         if (!capture) {
@@ -816,13 +827,40 @@ int32 Vehicle::GatherLights(int32 beamMode, VehicleLight* out) {
     const Vector3 rearLeftDir {-tech.mFaraDir1.x, tech.mFaraDir1.y, tech.mFaraDir1.z};
     const bool rearLeft  = wear[kWearZoneBackLeft].mValue == 0;
     const bool rearRight = wear[kWearZoneBackRight].mValue == 0;
-    if (beamMode != kHeadlightsOff && wear[kWearZoneFrontCenter].mValue == 0) {
-        const VehicleLight::Kind beam = beamMode == kHeadlightsHigh ? VehicleLight::Kind::HighBeam : VehicleLight::Kind::LowBeam;
+    const auto addPair   = [&](VehicleLight::Kind beam, const char* left, const char* rightName) {
         if (wear[kWearZoneFrontLeft].mValue == 0) {
-            add(beam, 0, tech.mFaraDir0, "фара левая");
+            add(beam, 0, tech.mFaraDir0, left);
         }
         if (wear[kWearZoneFrontRight].mValue == 0) {
-            add(beam, 1, frontRightDir, "фара правая");
+            add(beam, 1, frontRightDir, rightName);
+        }
+    };
+    if (beamMode != kHeadlightsOff && wear[kWearZoneFrontCenter].mValue == 0) {
+        if (HeadlightSettings::Look() == HeadlightLook::Soft) {
+            // Мягкие фары: дальний свет добавляет к лучам ближнего длинные узкие лучи;
+            // ось луча смотрит вдоль дороги и падает на неё на расстоянии прицела
+            const int32 first = count;
+            addPair(VehicleLight::Kind::LowBeam, "фара левая", "фара правая");
+            if (beamMode == kHeadlightsHigh) {
+                addPair(VehicleLight::Kind::HighBeam, "дальний левый", "дальний правый");
+            }
+            const Vector3 forward = pose.TransformDir(gWorldFront);
+            const Vector3 level   = (forward - up * forward.Dot(up)).Normalized();
+            const bool spot       = HeadlightSpotsFresh();
+            const float day       = SoftHeadlightDayFactor();
+            for (int32 i = first; i < count; ++i) {
+                VehicleLight& light = out[i];
+                float height        = kBeamAimHeight;
+                if (spot) {
+                    height = std::clamp(static_cast<float>((light.mPosition - mHeadlightSpots[0].mHitPoint).Dot(up)), kSoftAimMinHeight, kSoftAimMaxHeight);
+                }
+                const ConeBeamSettings& cone = light.mKind == VehicleLight::Kind::HighBeam ? gHeadlightSettings.softHighBeam : gHeadlightSettings.softLowBeam;
+                light.mDirection             = (level * cone.aim - up * height).Normalized();
+                light.mStrength              = day;
+            }
+        } else {
+            const VehicleLight::Kind beam = beamMode == kHeadlightsHigh ? VehicleLight::Kind::HighBeam : VehicleLight::Kind::LowBeam;
+            addPair(beam, "фара левая", "фара правая");
         }
     }
     if (mIsBraking != 0) {
@@ -840,6 +878,44 @@ int32 Vehicle::GatherLights(int32 beamMode, VehicleLight* out) {
         if (rearRight) {
             add(VehicleLight::Kind::Reverse, 5, tech.mFaraDir1, "задний ход правый");
         }
+    }
+    return count;
+}
+
+float Vehicle::SoftHeadlightDayFactor() {
+    const double hour = gWeatherTask ? gWeatherTask->mDayTime : 0.0;
+    return gHeadlightSettings.SoftDayFactor(gDeferredRenderer.GetDirectionalBrightness(), hour);
+}
+
+bool Vehicle::HeadlightSpotsFresh() const {
+    return mHeadlightSpotCount > 0 && gTheGamePtr->mPreparedFrame - mHeadlightSpotFrame <= 1u;
+}
+
+int32 Vehicle::GatherRoadPools(int32 beamMode, VehicleLight* out) {
+    if (beamMode == kHeadlightsOff || mCarClass == kTechClassHelicopters || !HeadlightSpotsFresh()) {
+        return 0;
+    }
+    const Matrix& pose  = GetTask()->mPosMatrixA;
+    const Vector3 up    = pose.TransformDir(gWorldUp);
+    const Vector3 right = pose.TransformDir(gWorldRight);
+    const int32 wanted  = beamMode == kHeadlightsHigh ? kMaxRoadPools : 1;
+    const float day     = SoftHeadlightDayFactor();
+    int32 count         = 0;
+    for (int32 i = 0; i < std::min(wanted, mHeadlightSpotCount); ++i) {
+        const HeadlightSpot& spot = mHeadlightSpots[i];
+        if (!(spot.mLight > 0.0f)) {
+            continue;
+        }
+        const RoadPoolSettings& pool = i == 0 ? gHeadlightSettings.nearPool : gHeadlightSettings.farPool;
+        VehicleLight& light          = out[count++];
+        light.mKind                  = VehicleLight::Kind::RoadPool;
+        light.mPosition              = spot.mHitPoint + spot.mHitNormal * pool.height;
+        light.mDirection             = -spot.mHitNormal;
+        light.mUp                    = up;
+        light.mRight                 = right;
+        light.mName                  = i == 0 ? "пятно фар" : "дальнее пятно фар";
+        light.mSlot                  = static_cast<uint8>(i);
+        light.mStrength              = spot.mLight * day;
     }
     return count;
 }

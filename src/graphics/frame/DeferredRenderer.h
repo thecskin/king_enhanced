@@ -76,6 +76,9 @@ public:
     void BeginView();
     // Растёт с каждым BeginView: номер списка источников вида
     uint32 GetViewSerial() const { return mViewSerial; }
+    // Яркость сильнейшего направленного источника без поддерева (солнце или луна)
+    // прошлого вида: 0.3r + 0.59g + 0.11b цвета D3D7, 0 - без такого источника
+    float GetDirectionalBrightness() const { return mLastDirectionalBrightness; }
     int32 AddLight(const RenderLight& light, float range, bool subtree, bool limited, bool keepScoped);
     // Светит всем; номер в списке вида или -1, если список полон
     int32 AddVehicleLight(const VehicleLight& light);
@@ -243,6 +246,8 @@ private:
     std::vector<rhi::DeferredLightConstants> mLights;
     std::vector<rhi::DeferredLightConstants> mViewLights;
     uint32 mViewSerial {};
+    float mDirectionalBrightness {};
+    float mLastDirectionalBrightness {};
     std::vector<std::array<uint32, rhi::kDeferredLightWords>> mLightSets;
     // Кандидаты SelectObjectLights: вклад и номер источника
     std::vector<std::pair<float, uint32>> mCandidates;
