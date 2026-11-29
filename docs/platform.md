@@ -88,7 +88,7 @@
 
 ## Ролики
 
-`MoviePlayer` (`ui/menu/movie`, поле экрана `ScreenElementMovie`) читает AVI 1.0 (`io/AviFile`, без OpenDML), распаковывает кадры `platform::VideoDecoder` в BGR 24 и выводит их в кадр игры (`FrameAccess::Write`); звук ролика - очередь PCM `platform::AudioStream`, её пополняет свой поток подкачки. Распаковщик на Windows - установленный в системе кодек Video for Windows (ICM, ролики игры сжаты Indeo); на остальных ОС распаковщика нет (`NullVideoDecoder`), и ролики пропускаются.
+`MoviePlayer` (`ui/menu/movie`, поле экрана `ScreenElementMovie`) читает AVI 1.0 (`io/AviFile`, без OpenDML), распаковывает кадры `platform::VideoDecoder` в BGR 24 и выводит их в кадр игры (`FrameAccess::Write`); звук ролика - очередь PCM `platform::AudioStream`, её пополняет свой поток подкачки. Распаковщик на Windows - установленный в системе кодек Video for Windows (ICM, ролики игры сжаты Indeo); на остальных ОС распаковщика нет (`NullVideoDecoder`), и ролики пропускаются. Ролик посреди игры на кадре шире 800 (`ScreenElementMovie::ProcessRender`) вписывается в кадр по форме ролика, по центру, с чёрными полями (`display.fitMovies`); при `fitMovies=false` - как в оригинале, окно 800x600 по центру кадра.
 
 ## Время
 
