@@ -1,4 +1,5 @@
 #pragma once
+#include "game/core/PoseInterpolation.h"
 #include "game/effects/particles/ScaledParticle.h"
 
 #include <stddef.h>
@@ -24,9 +25,9 @@ public:
     int Render(int renderFlags, Renderer* renderer) override;
 
 private:
-    // Квад по граням объёма фары и счёт попадания; false - объёма нет или
-    // квад вне его
-    bool ClipToVolume();
+    // Квад по граням объёма фары; false - объёма нет или квад вне его. countHit - квад
+    // засчитывается в число пылинок объёма (проход расчёта)
+    bool ClipToVolume(bool countHit);
     // Точки квада, обрезанного гранями объёма, при взгляде вдоль front;
     // false - квад вне объёма
     bool ClipQuad(const VehLightVolume& volume, const Vector3& front, float* pointsX, float* pointsY) const;
@@ -47,4 +48,4 @@ extern NodePool* gLightNoisePool;
 // 0x4CBA30 - перестраивает объём фары и досыпает в него пылинки до числа от шума позиции
 // (5..9, у фары 30..50) за вычетом попавших в объём в прошлом кадре.
 // У машины игрока - только при виде снаружи
-void EmitLightNoise(Vehicle* owner, const Vector3* pos, const Vector3* dir, int32 lightId, int32 kind);
+void EmitLightNoise(Vehicle* owner, const Vector3* pos, const Vector3* dir, int32 lightId, int32 kind, const PoseInterpolation::Anchor& anchor);

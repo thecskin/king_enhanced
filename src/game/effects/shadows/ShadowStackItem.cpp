@@ -186,9 +186,17 @@ void ShadowStackItem::Draw(Renderer* renderer) {
     if (alpha < 1.0f) {
         scene3d::ScaleAlpha(material, alpha);
     }
+    EffectVertex moved[kMaxVerts];
+    const EffectVertex* verts = mVerts;
+    if (gPoseInterpolation.IsFollowing(mAnchor)) {
+        for (uint32 i = 0; i < mVertexCount; ++i) {
+            moved[i].Set(gPoseInterpolation.FollowPoint(mAnchor, mVerts[i].pos), gPoseInterpolation.FollowDir(mAnchor, mVerts[i].normal), mVerts[i].u, mVerts[i].v);
+        }
+        verts = moved;
+    }
     scene3d::DynamicDraw draw;
     draw.mFormat      = scene3d::VertexFormat::Lit1;
-    draw.mVertices    = mVerts;
+    draw.mVertices    = verts;
     draw.mVertexCount = mVertexCount;
     draw.mIndexBuffer = gScene3D.GetIndexPattern(scene3d::IndexPattern::ShadowGrid);
     draw.mIndexCount  = mIndexCount;
