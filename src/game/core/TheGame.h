@@ -143,6 +143,8 @@ void ApplyOrderCargoToVehicle();
 // 0x597260 - FOV-множители текущей комнаты: X = 2.0 при Viewer::mCameraMode != 0, иначе ini EFFECTS/xpyramid;
 // Y = X * высота / ширина
 void UpdateRoomViewScale(TheGame* game);
+// Смена camera.cabFov: угол обзора из кабины берётся заново со следующего кадра
+void ApplyCabFovSetting();
 
 // 0x67E180 - EFFECTS/xpyramid; -1.0 в образе означает "ещё не читали".
 inline double gXpyramid = -1.0;

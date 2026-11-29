@@ -189,6 +189,8 @@ struct DisplayChoice {
     int32 reflectionLevel = 3;
     bool ssr              = true;
     bool paintReflections = true;
+    // Нижние строки вкладки "Графика"
+    int32 cabFov = 0;
     // Вкладка "Геймплей": камеры
     double chaseSmoothing   = 0.0;
     double chaseRotateSpeed = 0.0;

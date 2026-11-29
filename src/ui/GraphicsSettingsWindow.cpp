@@ -13,6 +13,7 @@
 #include "platform/Window.h"
 #include "third_party/imgui/imgui.h"
 #include "ui/DisplayOptions.h"
+#include "ui/GraphicsOptions.h"
 #include "ui/menu/Menu.h"
 #include "ui/menu/MenuGraphics.h"
 #include "ui/menu/ingame/MenuInGamePause.h"
@@ -72,9 +73,12 @@ struct WindowState {
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
+    GraphicsOptionValues mOptions;
     GameplayValues mGameplay;
     // Ползунок двигают: значение уже действует, файл пишется по отпусканию
     bool mGameplayUnsaved = false;
+    // То же для параметров графики
+    bool mOptionsUnsaved = false;
 };
 
 // Выбор игрока ждёт ApplyGraphicsSettingsChanges: окно рисуется посреди вывода кадра
@@ -83,11 +87,13 @@ struct PendingChanges {
     bool mSaveDisplay  = false;
     bool mShadows      = false;
     bool mReflections  = false;
+    bool mOptions      = false;
+    bool mSaveOptions  = false;
     bool mGameplay     = false;
     bool mSaveGameplay = false;
     bool mBack         = false;
 
-    bool Any() const { return mDisplay || mSaveDisplay || mShadows || mReflections || mGameplay || mSaveGameplay || mBack; }
+    bool Any() const { return mDisplay || mSaveDisplay || mShadows || mReflections || mOptions || mSaveOptions || mGameplay || mSaveGameplay || mBack; }
 };
 
 WindowState sState;
@@ -163,6 +169,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mReflectionLevel = GetReflectionLevel();
     state.mSsr             = gReflectionUserSettings.ssr;
     state.mPaint           = gReflectionUserSettings.paint;
+    state.mOptions         = {gCameraSettings.cabFov};
     state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail};
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
@@ -218,6 +225,8 @@ float LevelComboWidth(const DisplayLabels& labels) {
     }
     return text + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f;
 }
+
+void DrawShadowText(const char* text);
 
 void DrawGraphicsTab(float width) {
     WindowState& state          = sState;
@@ -311,6 +320,16 @@ void DrawGraphicsTab(float width) {
         if (ImGui::SliderInt("##quality", &state.mQuality, 0, kPercentMax, "%d%%", ImGuiSliderFlags_AlwaysClamp) && gMenuGraphics) {
             gMenuGraphics->SetGraphicsQuality(PercentToOriginal(state.mQuality));
         }
+    }
+
+    ImGui::Spacing();
+    if (DrawGraphicsOptions(GraphicsOptionLabelsFor(labels), state.mOptions, width, DrawShadowText)) {
+        sPending.mOptions     = true;
+        state.mOptionsUnsaved = true;
+    }
+    if (state.mOptionsUnsaved && !ImGui::IsAnyItemActive()) {
+        sPending.mSaveOptions = true;
+        state.mOptionsUnsaved = false;
     }
 }
 
@@ -463,6 +482,12 @@ void ApplyGraphicsSettingsChanges() {
             gReflectionUserSettings.paint = state.mPaint;
         }
     }
+    if (pending.mOptions) {
+        if (gCameraSettings.cabFov != state.mOptions.cabFov) {
+            gCameraSettings.cabFov = state.mOptions.cabFov;
+            ApplyCabFovSetting();
+        }
+    }
     if (pending.mGameplay) {
         gCameraSettings.chaseSmoothing   = state.mGameplay.chaseSmoothing;
         gCameraSettings.chaseRotateSpeed = state.mGameplay.chaseRotateSpeed;
@@ -470,7 +495,7 @@ void ApplyGraphicsSettingsChanges() {
         gCameraSettings.cabZoom          = state.mGameplay.cabZoom;
         gTrafficSettings.earlyDetail     = state.mGameplay.earlyTraffic;
     }
-    if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveGameplay) {
+    if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveOptions || pending.mSaveGameplay) {
         SaveSettings();
     }
     // Выход тем же путём, что и переход к другому пункту главного меню: он же пишет grf и dtl в ini

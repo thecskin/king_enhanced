@@ -167,6 +167,7 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.reflectionLevel  = GetReflectionLevel();
     choice.ssr              = gReflectionUserSettings.ssr;
     choice.paintReflections = gReflectionUserSettings.paint;
+    choice.cabFov           = gCameraSettings.cabFov;
     choice.chaseSmoothing   = gCameraSettings.chaseSmoothing;
     choice.chaseRotateSpeed = gCameraSettings.chaseRotateSpeed;
     choice.highCabinEye     = gCameraSettings.highCabinEye;
@@ -198,6 +199,7 @@ bool RunDisplayDialog(const char* commandLine) {
                     }
                 }
             }
+            gCameraSettings.cabFov           = choice.cabFov;
             gCameraSettings.chaseSmoothing   = choice.chaseSmoothing;
             gCameraSettings.chaseRotateSpeed = choice.chaseRotateSpeed;
             gCameraSettings.highCabinEye     = choice.highCabinEye;

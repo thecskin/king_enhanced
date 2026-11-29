@@ -1,0 +1,29 @@
+#pragma once
+
+#include "core/IntTypes.h"
+#include "ui/DisplayOptions.h"
+
+// Строки вкладки "Графика" под выводом и качеством: общие у окна выбора при старте и окна
+// настроек графики
+
+struct GraphicsOptionLabels {
+    const char* mCabFov;
+    const char* mCabFovTip;
+    const char* mOriginal;
+};
+
+extern const GraphicsOptionLabels kGraphicsOptionLabelsRussian;
+extern const GraphicsOptionLabels kGraphicsOptionLabelsEnglish;
+// Подписи на языке подписей окна
+const GraphicsOptionLabels& GraphicsOptionLabelsFor(const DisplayLabels& labels);
+
+struct GraphicsOptionValues {
+    // CameraSettings::cabFov
+    int32 cabFov = 0;
+};
+
+// Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
+// тенью); true - значение изменено
+bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValues& values, float width, void (*text)(const char*));
+// Ширина, которой хватает строкам при ширине ползунков sliderWidth
+float GraphicsOptionsWidth(const GraphicsOptionLabels& labels, float sliderWidth);

@@ -127,9 +127,28 @@ static void ClampReplaySpeed() {
 static constexpr double kOriginalXpyramidMin = 1.2;
 static constexpr double kOriginalXpyramidMax = 2.0;
 
+// Свой угол обзора из кабины: те же клавиши меняют его до конца запуска, в пределах настройки и
+// без записи в ini
+static void ProcessCabFovKeys() {
+    if (gViewerInstance->mCameraMode != Viewer::kCameraCab) {
+        return;
+    }
+    const double step = gTheGame->mGlobalRate * gCabViewSettings.zoomSpeed;
+    if (GetActionKeyState(kActionCamNear)) {
+        gXpyramid = std::max(gXpyramid - step, CameraSettings::CabViewScale(CameraSettings::kMinCabFov));
+    }
+    if (GetActionKeyState(kActionCamFar)) {
+        gXpyramid = std::min(gXpyramid + step, CameraSettings::CabViewScale(CameraSettings::kMaxCabFov));
+    }
+}
+
 // kActionCamNear/kActionCamFar в кабине: обзор xpyramid с записью в ini. Клампы
 // несимметричны: нижний ловит и NaN, верхний - нет.
 static void ProcessXpyramidKeys() {
+    if (gCameraSettings.CustomCabFov()) {
+        ProcessCabFovKeys();
+        return;
+    }
     const CabViewSettings& s = gCabViewSettings;
     const bool cabZoom       = gCameraSettings.cabZoom;
     const double zoomMin     = cabZoom ? s.zoomMin : kOriginalXpyramidMin;
