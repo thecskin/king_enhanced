@@ -5,9 +5,9 @@
 
 #define KING_VERSION_MAJOR 0
 #define KING_VERSION_MINOR 1
-#define KING_VERSION_PATCH 0
+#define KING_VERSION_PATCH 1
 // Те же числа строкой: компилятор ресурсов не склеивает строки из макросов
-#define KING_VERSION_STRING "0.1.0"
+#define KING_VERSION_STRING "0.1.1"
 
 #define KING_PRODUCT_NAME "King of the Road: Enhanced"
 
