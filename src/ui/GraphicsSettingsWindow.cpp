@@ -12,6 +12,7 @@
 #include "graphics/frame/FrameRenderer.h"
 #include "platform/Window.h"
 #include "third_party/imgui/imgui.h"
+#include "ui/AudioOptions.h"
 #include "ui/DisplayOptions.h"
 #include "ui/menu/Menu.h"
 #include "ui/menu/MenuGraphics.h"
@@ -75,6 +76,8 @@ struct WindowState {
     GameplayValues mGameplay;
     // Ползунок двигают: значение уже действует, файл пишется по отпусканию
     bool mGameplayUnsaved = false;
+    AudioValues mAudio;
+    bool mAudioUnsaved = false;
 };
 
 // Выбор игрока ждёт ApplyGraphicsSettingsChanges: окно рисуется посреди вывода кадра
@@ -85,9 +88,11 @@ struct PendingChanges {
     bool mReflections  = false;
     bool mGameplay     = false;
     bool mSaveGameplay = false;
+    bool mAudio        = false;
+    bool mSaveAudio    = false;
     bool mBack         = false;
 
-    bool Any() const { return mDisplay || mSaveDisplay || mShadows || mReflections || mGameplay || mSaveGameplay || mBack; }
+    bool Any() const { return mDisplay || mSaveDisplay || mShadows || mReflections || mGameplay || mSaveGameplay || mAudio || mSaveAudio || mBack; }
 };
 
 WindowState sState;
@@ -164,6 +169,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mSsr             = gReflectionUserSettings.ssr;
     state.mPaint           = gReflectionUserSettings.paint;
     state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail};
+    state.mAudio           = ReadAudioValues();
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -338,6 +344,17 @@ void DrawContents(float width) {
             }
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem(GetAudioLabels(labels).mTab)) {
+            if (DrawAudioOptions(GetAudioLabels(labels), state.mAudio, width, DrawShadowText)) {
+                sPending.mAudio     = true;
+                state.mAudioUnsaved = true;
+            }
+            if (state.mAudioUnsaved && !ImGui::IsAnyItemActive()) {
+                sPending.mSaveAudio = true;
+                state.mAudioUnsaved = false;
+            }
+            ImGui::EndTabItem();
+        }
         ImGui::EndTabBar();
     }
     if (state.mPlace == Place::MainMenu) {
@@ -470,7 +487,10 @@ void ApplyGraphicsSettingsChanges() {
         gCameraSettings.cabZoom          = state.mGameplay.cabZoom;
         gTrafficSettings.earlyDetail     = state.mGameplay.earlyTraffic;
     }
-    if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveGameplay) {
+    if (pending.mAudio) {
+        ApplyAudioValues(state.mAudio);
+    }
+    if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveGameplay || pending.mSaveAudio) {
         SaveSettings();
     }
     // Выход тем же путём, что и переход к другому пункту главного меню: он же пишет grf и dtl в ini
