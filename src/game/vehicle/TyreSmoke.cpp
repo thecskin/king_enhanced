@@ -57,8 +57,8 @@ bool TyreSmoke::IsOn() {
     return gEffectsUserSettings.tyreSmoke;
 }
 
-void TyreSmoke::Emit(const CarVBase& car, bool drawn) {
-    if (!drawn) {
+void TyreSmoke::Emit(const CarVBase& car, bool allowed) {
+    if (!allowed) {
         for (WheelState& st : mWheels) {
             st = WheelState {};
         }
