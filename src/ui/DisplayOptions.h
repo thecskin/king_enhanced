@@ -65,6 +65,8 @@ struct DisplayLabels {
     const char* mLightingTab;
     const char* mCabLight;
     const char* mCabLightTip;
+    const char* mDashBacklight;
+    const char* mDashBacklightTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
