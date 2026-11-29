@@ -39,19 +39,30 @@ float Trace(BlockContainer* room, const Vector3& a, const Vector3& b) {
         return 1.0f;
     }
     float best = 1.0f;
-    Vector3 hit {};
-    Vector3 normal {};
-    const auto take = [&]() {
-        const float t = ((hit.x - a.x) * d.x + (hit.y - a.y) * d.y + (hit.z - a.z) * d.z) / len2;
+    // Пробы игры (ProbeSceneSegmentHit, ProbeObjSegmentHit) берут первое попадание, а не
+    // ближайшее: расстояние до стены выходило неверным. Здесь спрашиваем ближайшее
+    const auto take = [&](const ColPoint& q) {
+        const Vector3& hit = q.mHitPoint;
+        const float t      = ((hit.x - a.x) * d.x + (hit.y - a.y) * d.y + (hit.z - a.z) * d.z) / len2;
         if (t >= 0.0f && t < best) {
             best = t;
         }
     };
-    if (ProbeSceneSegmentHit(room, &a, &b, &hit, &normal) & kColHit) {
-        take();
+    ColPoint q;
+    q.mMatrix   = kIdentityMatrix;
+    q.mSegStart = a;
+    q.mSegEnd   = b;
+    q.mRadius   = 0.0f;
+    if (TraceRoadCollision(room, kColQueryGeometry | kColQueryNearest, q) & kColHit) {
+        take(q);
     }
-    if (ProbeObjSegmentHit(room, &a, &b, &hit, &normal) & kColHit) {
-        take();
+    ColPoint o;
+    o.mMatrix   = kIdentityMatrix;
+    o.mSegStart = a;
+    o.mSegEnd   = b;
+    o.mRadius   = 0.0f;
+    if (TraceObjCollision(room, kColQueryGeometry | kColQueryNearest, o) & kColHit) {
+        take(o);
     }
     return best;
 }
