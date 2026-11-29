@@ -418,7 +418,8 @@ int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, 
 
     // Накренённая машина (ось up ниже порога) катится боком или по крыше: ей - импульс твёрдого тела.
     // Ящики, деревья и прочие предметы бьются со своим коэффициентом mSlideCollisionCoeff
-    if (bodyM.up.z < gPhysicsSettings.tippedUpZ && VehicleFromContactItem(item) != nullptr) {
+    const bool isVehicle = VehicleFromContactItem(item) != nullptr;
+    if (bodyM.up.z < gPhysicsSettings.tippedUpZ && isVehicle) {
         Vector3 newLin = linVel;
         Vector3 newAng = angVel;
         if (ApplyRigidContactImpulse(bodyM, mass, inertia, *colPoint, *colNormal, gPhysicsSettings.tippedRestitution, gPhysicsSettings.tippedFriction, &newLin, &newAng)) {
@@ -431,13 +432,25 @@ int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, 
     Vector3 outLinVel {};
     Vector3 outAngVel {};
 
-    PerformSmoothCollision(colPoint, colNormal, &bodyM, &invBodyM, mass, bounce, 1.0f, &linVel, &angVel, &inertia, &outLinVel, &outAngVel);
+    bool separating = false;
+    PerformSmoothCollision(colPoint, colNormal, &bodyM, &invBodyM, mass, bounce, 1.0f, &linVel, &angVel, &inertia, &outLinVel, &outAngVel, &separating);
 
     const Vector3& n = *colNormal;
 
+    // Точка контакта машины расходится (решатель скоростей не тронул), а центр идёт в поверхность:
+    // тело каждый под-шаг заново упирается в неё и висит. Нормальная скорость центра гасится.
+    const float inward = outLinVel.Dot(n);
+    const bool settled = isVehicle && separating && inward < 0.0f;
+    if (settled) {
+        outLinVel -= n * inward;
+    }
+
     // |(n . (outLinVel - linVel))| * m * 2 / m
-    const double a      = std::fabs((dVector3(outLinVel) - dVector3(linVel)).Dot(dVector3(n)));
-    const float impulse = static_cast<float>((a * mass + a * mass) / mass);
+    const double a = std::fabs((dVector3(outLinVel) - dVector3(linVel)).Dot(dVector3(n)));
+    float impulse  = static_cast<float>((a * mass + a * mass) / mass);
+    if (settled && n.z > gPhysicsSettings.groundNormalZ) {
+        impulse = static_cast<float>(a * gPhysicsSettings.settleFriction);
+    }
 
     const float normalDot = outLinVel.Dot(n);
     const Vector3 tangent = n.Cross(outLinVel).Cross(n);
