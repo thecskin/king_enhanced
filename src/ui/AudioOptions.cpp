@@ -13,6 +13,8 @@ const AudioLabels kAudioLabelsRussian = {
     "Двигатели проезжающих машин звучат выше, пока машина приближается, и ниже, когда она удаляется. Выключено - как в оригинале: высота звука двигателя не меняется",
     "Сирена у каждой полицейской машины",
     "Каждая полицейская машина с включённой сиреной слышна со своего места. Выключено - как в оригинале: у машин одной модели одна сирена на всех, и слышна только та машина, что нарисована последней",
+    "Эхо в тоннелях и на улицах",
+    "В тоннеле двигатель, гудок и удары звучат с долгим эхом, на улице между домами, в выемке и под мостом - с коротким. Голоса по рации, звуки кабины и погоды эха не дают. Выключено - как в оригинале: звук везде одинаковый",
     "Затихание сирены, с",
     "За сколько секунд затихает сирена, когда полицейская машина её выключает или пропадает из виду. 0 - как в оригинале: сирена обрывается сразу",
     "Гроза, дождь, ветер, море",
@@ -28,6 +30,8 @@ const AudioLabels kAudioLabelsEnglish = {
     "Engines of passing vehicles sound higher while the vehicle approaches and lower as it moves away. Off - as in the original: the engine pitch does not change",
     "A siren for every police car",
     "Every police car with its siren on is heard from where it is. Off - as in the original: cars of one model share one siren, and only the car drawn last is heard",
+    "Echo in tunnels and streets",
+    "In a tunnel the engine, horn and crashes ring with a long echo; between houses, in a cutting and under a bridge with a short one. Radio voices, cab and weather sounds have no echo. Off - as in the original: everything sounds the same everywhere",
     "Siren fade, s",
     "How many seconds a siren takes to die away when the police car switches it off or drops out of view. 0 - as in the original: the siren stops at once",
     "Storm, rain, wind, sea",
@@ -46,6 +50,7 @@ AudioValues ReadAudioValues() {
     values.ambience    = gAudioSettings.ambience;
     values.sirenPerCar = gAudioSettings.sirenPerCar;
     values.sirenFade   = gAudioSettings.sirenFade;
+    values.reverb      = gAudioSettings.reverb;
     return values;
 }
 
@@ -55,6 +60,7 @@ void ApplyAudioValues(const AudioValues& values) {
     gAudioSettings.ambience    = values.ambience;
     gAudioSettings.sirenPerCar = values.sirenPerCar;
     gAudioSettings.sirenFade   = values.sirenFade;
+    gAudioSettings.reverb      = values.reverb;
 }
 
 namespace {
@@ -82,6 +88,7 @@ bool DrawAudioOptions(const AudioLabels& labels, AudioValues& values, float widt
     changed |= CheckboxRow("##softPan", values.softPan, labels.mSoftPan, labels.mSoftPanTip, startX, text);
     changed |= CheckboxRow("##doppler", values.doppler, labels.mDoppler, labels.mDopplerTip, startX, text);
     changed |= CheckboxRow("##sirenPerCar", values.sirenPerCar, labels.mSirenPerCar, labels.mSirenPerCarTip, startX, text);
+    changed |= CheckboxRow("##reverb", values.reverb, labels.mReverb, labels.mReverbTip, startX, text);
     ImGui::Spacing();
     float sirenFade = static_cast<float>(values.sirenFade);
     ImGui::SetCursorPosX(startX);
