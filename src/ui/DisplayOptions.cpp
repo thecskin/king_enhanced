@@ -47,6 +47,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "По умолчанию",
     "Трафик переходит на полную физику с 150 м",
     "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м, как в оригинале: переход не виден, машины меньше дёргаются и реже едут задом",
+    "Расчёт мира с постоянным шагом",
+    "Машины, физика и события считаются с постоянной частотой при любой частоте кадров, картинка между шагами сглаживается. Выключено - как в оригинале: шаг расчёта равен кадру, и на 30 и на 144 кадрах в секунду грузовик едет по-разному",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -90,6 +92,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Defaults",
     "Traffic switches to full physics at 150 m",
     "Traffic vehicles switch to full physics 150 m from the player instead of 80 m as in the original: the switch is out of sight, less jerking and reversing",
+    "Fixed simulation step",
+    "Vehicles, physics and events are computed at a constant rate at any frame rate, the picture is smoothed between steps. Off - as in the original: the simulation step equals the frame, and the truck drives differently at 30 and at 144 frames per second",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
@@ -193,7 +197,7 @@ float CheckboxWidth(const char* label) {
 } // namespace
 
 float GameplayOptionsWidth(const DisplayLabels& labels, float sliderWidth) {
-    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic)});
+    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic), CheckboxWidth(labels.mFixedStep)});
 }
 
 bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, float width, void (*text)(const char*)) {
@@ -265,5 +269,14 @@ bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, fl
     ImGui::AlignTextToFramePadding();
     text(labels.mEarlyTraffic);
     ItemTooltip(labels.mEarlyTrafficTip);
+    ImGui::SetCursorPosX(startX);
+    if (ImGui::Checkbox("##fixedStep", &values.fixedStep)) {
+        changed = true;
+    }
+    ItemTooltip(labels.mFixedStepTip);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mFixedStep);
+    ItemTooltip(labels.mFixedStepTip);
     return changed;
 }
