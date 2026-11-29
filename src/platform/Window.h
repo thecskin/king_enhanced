@@ -221,6 +221,7 @@ struct DisplayChoice {
     bool wallLight     = true;
     bool looseWheels        = true;
     bool bmwTuning          = true;
+    bool policeFairAim      = true;
 };
 
 enum class DisplayDialogResult : uint8 {

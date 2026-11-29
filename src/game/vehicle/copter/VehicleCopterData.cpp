@@ -1218,6 +1218,9 @@ void VehicleCopterData::Fire() {
     // Одно KingRand на выстрел и только по x: пули всегда уходят вбок на
     // 0.2..0.3 x.
     local.x              = static_cast<float>((KingRand() * 1.5259254737998596e-05 + 1.0) * local.x * 0.2);
+    if (PoliceAim::IsFair()) {
+        local = mPoseInv.TransformPoint(mPoliceAim.AimPoint(PoliceAim::Shooter::Helicopter, mPose.pos, mTarget->GetTaskPosMatrix(), mTarget->mWorldVelocity.Length()));
+    }
     const Vector3 offset = local.Normalized() * (2.0f * std::fabs(local.y));
     const Vector3 from   = mPose.pos;
     const Vector3 to     = mPose.TransformPoint(offset);

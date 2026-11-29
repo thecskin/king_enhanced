@@ -191,6 +191,7 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.wallLight        = gGraphicsQuality.wallLight;
     choice.looseWheels      = gCarUserSettings.looseWheels;
     choice.bmwTuning        = gCarUserSettings.bmwTuning;
+    choice.policeFairAim    = gTrafficSettings.policeFairAim;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -241,6 +242,7 @@ bool RunDisplayDialog(const char* commandLine) {
             gGraphicsQuality.wallLight       = choice.wallLight;
             gCarUserSettings.looseWheels     = choice.looseWheels;
             gCarUserSettings.bmwTuning       = choice.bmwTuning;
+            gTrafficSettings.policeFairAim   = choice.policeFairAim;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

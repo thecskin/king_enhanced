@@ -180,7 +180,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mSsr             = gReflectionUserSettings.ssr;
     state.mPaint           = gReflectionUserSettings.paint;
     state.mOptions         = {gCameraSettings.cabFov, gDisplaySettings.fpsLimit, gDisplaySettings.runInBackground, gDisplaySettings.fitMovies, gGraphicsQuality.cleanTextureEdges, static_cast<int32>(gGraphicsQuality.antialiasing), gGraphicsQuality.taaSharpen, gGraphicsQuality.msaaSamples, static_cast<int32>(gFrameRenderer.GetMaxSamples())};
-    state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke, gSimulationSettings.fixedStep, gCarUserSettings.looseWheels, gCarUserSettings.bmwTuning};
+    state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke, gSimulationSettings.fixedStep, gCarUserSettings.looseWheels, gCarUserSettings.bmwTuning, gTrafficSettings.policeFairAim};
     state.mTunnelLamps     = gGraphicsQuality.tunnelLamps;
     state.mCabLight        = gGraphicsQuality.cabLight;
     state.mDashBacklight   = gGraphicsQuality.dashBacklight;
@@ -558,6 +558,7 @@ void ApplyGraphicsSettingsChanges() {
         gSimulationSettings.fixedStep    = state.mGameplay.fixedStep;
         gCarUserSettings.looseWheels     = state.mGameplay.looseWheels;
         gCarUserSettings.bmwTuning       = state.mGameplay.bmwTuning;
+        gTrafficSettings.policeFairAim   = state.mGameplay.policeFairAim;
     }
     if (pending.mAudio) {
         ApplyAudioValues(state.mAudio);

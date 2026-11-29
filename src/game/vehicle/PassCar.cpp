@@ -54,8 +54,8 @@ PassCar::~PassCar() {
 
 namespace {
 
-// Выстрел по машине игрока со случайным разбросом по рысканию
-void FireAtPlayer(PassCar* car, Car_V* pcv, const Matrix& pvPose, double spreadStep) {
+// Выстрел по машине игрока со случайным разбросом по рысканию; aim - меткость полиции вместо разброса
+void FireAtPlayer(PassCar* car, Car_V* pcv, const Matrix& pvPose, double spreadStep, PoliceAim* aim = nullptr) {
     MovingBox* const task = car->GetTask();
 
     const Vector3 myPos = task->GetPosMatrix().pos;
@@ -64,6 +64,9 @@ void FireAtPlayer(PassCar* car, Car_V* pcv, const Matrix& pvPose, double spreadS
     const Vector3 origin = task->GetPosMatrix().pos;
     const int32 spread   = KingRand() % 100 - 50;
     dir.MultiplyOnMatrix(Matrix::RotationZ((float)(spread * spreadStep)));
+    if (aim && PoliceAim::IsFair()) {
+        dir = (aim->AimPoint(PoliceAim::Shooter::Car, origin, pvPose, pcv->mCurrentPlanarSpeed) - origin).Normalized();
+    }
     pcv->mPursuitEventTime = GameTimeMs();
 
     const Vector3 target = origin + dir * 300.0f;
@@ -197,7 +200,7 @@ void PassCar::Process() {
             if (*stage % 10 == 4 && pcv->mCurrentPlanarSpeed > 1.0f) {
                 const double deadline = pcv->mPursuitEventTime + 150.0;
                 if (GameTimeMs() > deadline) {
-                    FireAtPlayer(this, pcv, pvPose, 0.001);
+                    FireAtPlayer(this, pcv, pvPose, 0.001, &mPoliceAim);
                 }
             }
             if (!(dist >= 40.0) && !(cv->mCurrentPlanarSpeed >= 1.0f) && !(pcv->mCurrentPlanarSpeed >= 1.0f)) {

@@ -107,7 +107,7 @@ void InitState(DialogState& state) {
     state.mWallLight       = state.mInitial.wallLight;
     state.mHide            = !state.mInitial.showDialog;
     state.mOptions         = {state.mInitial.cabFov, state.mInitial.fpsLimit, state.mInitial.runInBackground, state.mInitial.fitMovies, state.mInitial.cleanTextureEdges, state.mInitial.antialiasing, state.mInitial.taaSharpen, state.mInitial.msaaSamples};
-    state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce, state.mInitial.tyreSmoke, state.mInitial.fixedStep, state.mInitial.looseWheels, state.mInitial.bmwTuning};
+    state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce, state.mInitial.tyreSmoke, state.mInitial.fixedStep, state.mInitial.looseWheels, state.mInitial.bmwTuning, state.mInitial.policeFairAim};
     state.mAudio           = ReadAudioValues();
 }
 
@@ -146,6 +146,26 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.looseWheels      = state.mGameplay.looseWheels;
     choice.bmwTuning        = state.mGameplay.bmwTuning;
     choice.showDialog        = !state.mHide;
+}
+
+void ReadState(const DialogState& state, DisplayChoice& choice) {
+    choice.monitor          = state.mMonitor;
+    choice.windowed         = state.mWindowed;
+    choice.vsync            = state.mVsync;
+    choice.deferredLighting = state.mInitial.lightingChoice && state.mDeferred;
+    choice.shadowLevel      = state.mShadowLevel;
+    choice.reflectionLevel  = state.mReflectionLevel;
+    choice.ssr              = state.mSsr;
+    choice.paintReflections = state.mPaint;
+    choice.noLod            = state.mNoLod;
+    choice.chaseSmoothing   = state.mGameplay.chaseSmoothing;
+    choice.chaseRotateSpeed = state.mGameplay.chaseRotateSpeed;
+    choice.highCabinEye     = state.mGameplay.highCabinEye;
+    choice.cabZoom          = state.mGameplay.cabZoom;
+    choice.earlyTraffic     = state.mGameplay.earlyTraffic;
+    choice.trailerFraming   = state.mGameplay.trailerFraming;
+    choice.policeFairAim    = state.mGameplay.policeFairAim;
+    choice.showDialog       = !state.mHide;
     ReadDisplayMode(state.mModes, state.mMode, choice.frameSize, choice.width, choice.height);
 }
 
