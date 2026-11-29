@@ -172,6 +172,7 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.highCabinEye     = gCameraSettings.highCabinEye;
     choice.cabZoom          = gCameraSettings.cabZoom;
     choice.earlyTraffic     = gTrafficSettings.earlyDetail;
+    choice.fixedStep        = gSimulationSettings.fixedStep;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -203,6 +204,7 @@ bool RunDisplayDialog(const char* commandLine) {
             gCameraSettings.highCabinEye     = choice.highCabinEye;
             gCameraSettings.cabZoom          = choice.cabZoom;
             gTrafficSettings.earlyDetail     = choice.earlyTraffic;
+            gSimulationSettings.fixedStep    = choice.fixedStep;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

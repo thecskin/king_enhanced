@@ -50,6 +50,8 @@ struct DisplayLabels {
     const char* mDefaultValues;
     const char* mEarlyTraffic;
     const char* mEarlyTrafficTip;
+    const char* mFixedStep;
+    const char* mFixedStepTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
@@ -87,6 +89,7 @@ struct GameplayValues {
     bool highCabinEye       = true;
     bool cabZoom            = true;
     bool earlyTraffic       = true;
+    bool fixedStep          = true;
 };
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
 // тенью); true - значение изменено
