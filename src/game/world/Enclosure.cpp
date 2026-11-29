@@ -27,6 +27,9 @@ const float kStrongSide = 0.3f;  // и сильной: одна стена у д
 // Смещения вертикальных лучей: поперёк и вдоль курса, м
 const float kRoofOffsets[kRoofRays][2] = {{0.0f, 0.0f}, {3.0f, 0.0f}, {-3.0f, 0.0f}, {0.0f, 5.0f}, {0.0f, -5.0f}};
 const float kWallAngles[kWallRays]     = {0.0f, kDiagonal, -kDiagonal};
+// Крыша ещё и так далеко впереди и позади - длинный крытый проезд: тоннель и без стен в
+// досягаемости (широкий подземный проезд); мост для этого слишком узок
+const float kLongRoof = 15.0f;
 
 // Ближайшее попадание отрезка a -> b в любую из коллизий, доля длины; 1 - мимо
 float Trace(BlockContainer* room, const Vector3& a, const Vector3& b) {
@@ -102,17 +105,21 @@ bool ProbeEnclosure(BlockBase* room, const Vector3& pos, const Vector3& front, E
     const float ry      = -fx;
     const Vector3 probe = {pos.x, pos.y, pos.z + kLift};
 
+    const auto roofAt = [&](float across, float along) {
+        const float x = probe.x + rx * across + fx * along;
+        const float y = probe.y + ry * across + fy * along;
+        return TraceBothWays(tree, {x, y, probe.z + kRoofStart}, {x, y, probe.z + kRoofReach});
+    };
     int32 roofs     = 0;
     float heightSum = 0.0f;
     for (const auto& offset : kRoofOffsets) {
-        const float x = probe.x + rx * offset[0] + fx * offset[1];
-        const float y = probe.y + ry * offset[0] + fy * offset[1];
-        const float t = TraceBothWays(tree, {x, y, probe.z + kRoofStart}, {x, y, probe.z + kRoofReach});
+        const float t = roofAt(offset[0], offset[1]);
         if (t < 1.0f) {
             ++roofs;
             heightSum += kRoofStart + t * (kRoofReach - kRoofStart);
         }
     }
+    const bool longRoof = roofs == kRoofRays && roofAt(0.0f, kLongRoof) < 1.0f && roofAt(0.0f, -kLongRoof) < 1.0f;
 
     // Наружу: стена, обращённая к дороге, видна с дороги
     const float rayLength = kWallReach * std::sqrt(1.0f + kWallRise * kWallRise);
@@ -139,14 +146,16 @@ bool ProbeEnclosure(BlockBase* room, const Vector3& pos, const Vector3& front, E
     const int32 walls = hits[0] + hits[1];
     out->wallDistance = walls ? (sideDist[0] + sideDist[1]) / walls : 0.0f;
 
-    const float cover     = Full(out->cover);
-    const float left      = Full(out->left);
-    const float right     = Full(out->right);
-    const float both      = (std::min)(left, right);
-    out->tunnel           = cover * both;
+    const float cover = Full(out->cover);
+    const float left  = Full(out->left);
+    const float right = Full(out->right);
+    const float both  = (std::min)(left, right);
+    // Длинная крыша - тоннель и без стен в досягаемости
+    const float walled    = longRoof ? 1.0f : both;
+    out->tunnel           = cover * walled;
     const float nearL     = hits[0] ? left * NearWeight(sideDist[0] / hits[0]) : 0.0f;
     const float nearR     = hits[1] ? right * NearWeight(sideDist[1] / hits[1]) : 0.0f;
-    const float roofOnly  = cover * (1.0f - both);
+    const float roofOnly  = cover * (1.0f - walled);
     const float wallsOnly = (1.0f - cover) * (kWeakSide * (std::min)(nearL, nearR) + kStrongSide * (std::max)(nearL, nearR));
     out->open             = (std::max)(roofOnly, wallsOnly);
     return true;
