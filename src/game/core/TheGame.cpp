@@ -16,6 +16,7 @@
 #include "game/blocks/BlockContainer.h"
 #include "game/blocks/BlockRef.h"
 #include "game/blocks/BlockRoom.h"
+#include "game/blocks/BlockSound.h"
 #include "game/blocks/BlockSpace.h"
 #include "game/core/CabChan.h" // gCabChan - слот 17 при завершении уровня
 #include "game/core/SceneElement.h"
@@ -1344,6 +1345,7 @@ void TheGame::OnSessionEnd() {
 
     gFixedStepTime                = 0.0f;
     gViewerSounds.mStopFadeFrames = 1;
+    BlockSound::ClearOwnedVoices();
     gHelicopterCount              = 0;
     // Сброс девяти глобалов кэша "последнего найденного дерева/блока"
     ResetCollisionTreeCaches();
