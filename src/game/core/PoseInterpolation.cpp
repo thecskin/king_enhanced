@@ -115,7 +115,8 @@ void PoseInterpolation::Apply(GameBase* game, double alpha) {
     const bool cameraRigid = IsRigidPair(mCameraPrev.mMatrix, mCameraCur.mMatrix);
     const bool cameraMoves = mHasCamera && mCameraPrev.mRoom == mCameraCur.mRoom && !IsCut(mCameraPrev.mMatrix, mCameraCur.mMatrix, cameraRigid);
     for (Moved& moved : mPairs) {
-        moved.mDrawn = cameraMoves || moved.mSpace != game->mRoomRootBlock ? Blend(moved.mPrev, moved.mCur, t, moved.mRigid) : moved.mCur;
+        moved.mDrawn           = cameraMoves || moved.mSpace != game->mRoomRootBlock ? Blend(moved.mPrev, moved.mCur, t, moved.mRigid) : moved.mCur;
+        moved.mHasDrawnInverse = false;
         moved.mSpace->MultiplyMatrix(&moved.mDrawn, BlockSpace::kMatrixSet);
     }
     if (cameraMoves) {
@@ -159,6 +160,52 @@ void PoseInterpolation::Restore() {
     }
     mAppliedGame = nullptr;
     mRecording   = true;
+}
+
+const PoseInterpolation::Moved* PoseInterpolation::FindDrawn(const BlockSpace* space) const {
+    if (!mApplied || !space) {
+        return nullptr;
+    }
+    for (const Moved& moved : mPairs) {
+        if (moved.mSpace == space) {
+            return &moved;
+        }
+    }
+    return nullptr;
+}
+
+const Matrix& PoseInterpolation::DrawnInverse(const Moved& moved) {
+    // Кэш в записи пары: обратную матрицу кадра просят для каждой пылинки луча
+    if (!moved.mHasDrawnInverse) {
+        moved.mDrawnInverse    = moved.mDrawn.GetInverse();
+        moved.mHasDrawnInverse = true;
+    }
+    return moved.mDrawnInverse;
+}
+
+bool PoseInterpolation::GetDrawnMatrix(const BlockSpace* space, Matrix* drawn) const {
+    const Moved* const moved = FindDrawn(space);
+    if (!moved) {
+        return false;
+    }
+    *drawn = moved->mDrawn;
+    return true;
+}
+
+Vector3 PoseInterpolation::FollowPoint(const Anchor& anchor, const Vector3& point) const {
+    const Moved* const moved = FindDrawn(anchor.mSpace);
+    if (!moved) {
+        return point;
+    }
+    return moved->mDrawn.TransformPoint(anchor.mInverse.TransformPoint(point));
+}
+
+Vector3 PoseInterpolation::FollowDir(const Anchor& anchor, const Vector3& dir) const {
+    const Moved* const moved = FindDrawn(anchor.mSpace);
+    if (!moved) {
+        return dir;
+    }
+    return moved->mDrawn.TransformDir(anchor.mInverse.TransformDir(dir));
 }
 
 void PoseInterpolation::OnSpaceChange(BlockSpace* space, const Matrix& old, uint32& stamp) {
