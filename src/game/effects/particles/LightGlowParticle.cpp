@@ -81,7 +81,10 @@ LightGlowParticle::LightGlowParticle(const Vector3* pos, float size, int32 varia
 }
 
 bool LightGlowParticle::IsStale() const {
-    return static_cast<int32>(static_cast<uint32>(gTheGamePtr->mTaskManager.mTickCount) - mTick) > gSimulationTuning.glowGraceTicks;
+    // Проходы кадра идут подряд, без отрисовки между ними: возраст считается от начала кадра,
+    // иначе на долгих кадрах (много проходов) все ореолы гасли бы до отрисовки
+    const int32 age = static_cast<int32>(static_cast<uint32>(gTheGamePtr->mTaskManager.mTickCount) - mTick) - gTheGamePtr->mFramePasses;
+    return age > gSimulationTuning.glowGraceTicks;
 }
 
 void LightGlowParticle::RetireBefore(const PoseInterpolation::Anchor& anchor, int32 lamp, uint32 tick) {
