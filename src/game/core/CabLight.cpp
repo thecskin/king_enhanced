@@ -134,7 +134,13 @@ void CabLight::Begin(const TheGame& game, const Viewer& viewer) {
     // светят вперёд из-под капота, в кабину от них - слабый отсвет дороги
     if (gGraphicsQuality.cabWorldLight && deferred) {
         rhi::LightConstants lights[rhi::kSceneMaxLights];
-        const uint32 count = gDeferredRenderer.SelectCabLights(mSunVisible * night, s.ownBeamShare * night, lights, rhi::kSceneMaxLights);
+        // Лампы мира ночью - доля lampNightShare: кабина светлее мира за стеклом не бывает
+        CabLightShares shares;
+        shares.directional = mSunVisible * night;
+        shares.ownBeam     = s.ownBeamShare * night;
+        shares.lamp        = gGraphicsQuality.cabLight ? 1.0f - (1.0f - s.lampNightShare) * (1.0f - day) : 1.0f;
+        shares.otherBeam   = s.otherBeamShare;
+        const uint32 count = gDeferredRenderer.SelectCabLights(shares, lights, rhi::kSceneMaxLights);
         gScene3D.SetCarriedLights(lights, count);
     }
     if (!gGraphicsQuality.cabLight) {

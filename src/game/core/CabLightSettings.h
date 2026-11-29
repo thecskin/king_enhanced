@@ -28,6 +28,9 @@ struct CabLightSettings : config::Section<CabLightSettings> {
     // Свет мира в кабине (graphics.quality.cabWorldLight): доля своих фар - их лучи светят вперёд
     // из-под капота, в кабину приходит только отсвет дороги
     CONFIG_FIELD(float, ownBeamShare, 0.1f, {.min = 0.0, .max = 1.0, .label = "Свои фары в кабине", .tooltip = "Доля света своих фар на капоте и в кабине", .format = "%.2f"})
+    // Лампы мира в кабине ночью - доля света (днём полный); фары чужих машин - доля всегда
+    CONFIG_FIELD(float, lampNightShare, 0.4f, {.min = 0.0, .max = 1.0, .label = "Лампы мира ночью", .tooltip = "Доля света ламп и фонарей мира на капоте и в кабине ночью; днём полный", .format = "%.2f"})
+    CONFIG_FIELD(float, otherBeamShare, 0.1f, {.min = 0.0, .max = 1.0, .label = "Чужие фары в кабине", .tooltip = "Доля света фар других машин на капоте и в кабине", .format = "%.2f"})
     // Подсветка приборов при включённых фарах
     CONFIG_FIELD(float, backlight, 1.0f, {.min = 0.0, .max = 4.0, .label = "Подсветка приборов", .tooltip = "Сила подсветки циферблатов ночью; 1 - шкала и цифры в цвете своей текстуры, умноженном на оттенок", .format = "%.2f"})
     CONFIG_FIELD(float, backlightDayShare, 0.12f, {.min = 0.0, .max = 1.0, .label = "Подсветка на солнце", .tooltip = "Доля подсветки под ярким солнцем; в сумерки, в грозу и без солнца - полная", .format = "%.2f"})

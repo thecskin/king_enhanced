@@ -224,6 +224,35 @@ bool IsOwnBeam(const rhi::DeferredLightConstants& view) {
     return (type == rhi::kDeferredLightBeam || type == rhi::kDeferredLightCone) && dist < kCabReach;
 }
 
+// То, что отложенное освещение даёт источнику в глазу сверх затухания D3D7: окно спада у
+// дальности, профиль и набор силы луча, конус мягкого луча. Вершинный свет кабины их не знает:
+// без этого встречная фара ниже отсечки светила бы капот и панель так, будто глаз в её ядре
+float EyeFactor(const rhi::DeferredLightConstants& view) {
+    const uint32 type = static_cast<uint32>(view.color[3]);
+    if (type == rhi::kDeferredLightDirectional) {
+        return 1.0f;
+    }
+    const float dist   = sqrtf(view.position[0] * view.position[0] + view.position[1] * view.position[1] + view.position[2] * view.position[2]);
+    const float ratio  = dist / view.position[3];
+    const float window = std::clamp(1.0f - ratio * ratio * ratio * ratio, 0.0f, 1.0f);
+    float factor       = window * window;
+    if (type != rhi::kDeferredLightBeam && type != rhi::kDeferredLightCone) {
+        return factor;
+    }
+    const float offset[3] = {-view.position[0], -view.position[1], -view.position[2]};
+    const float start     = view.attenuation[3];
+    const float along     = offset[0] * view.direction[0] + offset[1] * view.direction[1] + offset[2] * view.direction[2];
+    if (along <= start) {
+        return 0.0f;
+    }
+    const float fade = sqrtf(start * kBeamStartFadeScale);
+    factor *= fade > 0.0f ? SmoothStep(start, start + fade, along) : 1.0f;
+    if (type == rhi::kDeferredLightBeam) {
+        return factor * BeamProfileAt(view, offset);
+    }
+    return factor * SmoothStep(view.spot[1], view.spot[0], along / std::max(dist, 0.000001f));
+}
+
 // Источник списка вида в осях вида - источник D3D7 вершинного света: цвет в гамме, блик
 // равен цвету, как у ламп оригинала; у луча и мягкого конуса - конус D3D7 по их краю
 void ToForwardLight(const rhi::DeferredLightConstants& view, float share, rhi::LightConstants& out) {
@@ -729,7 +758,7 @@ bool DeferredRenderer::SelectObjectLights(const float* sphere, uint32 set, const
     return fits;
 }
 
-uint32 DeferredRenderer::SelectCabLights(float directionalShare, float ownBeamShare, rhi::LightConstants* out, uint32 capacity) {
+uint32 DeferredRenderer::SelectCabLights(const CabLightShares& shares, rhi::LightConstants* out, uint32 capacity) {
     const scene3d::ViewBase& base = gScene3D.GetViewBase();
     if (!base.mValid) {
         return 0;
@@ -745,7 +774,7 @@ uint32 DeferredRenderer::SelectCabLights(float directionalShare, float ownBeamSh
         ToView(base.mView, handedness, light, view);
         if (type == rhi::kDeferredLightDirectional) {
             if (count < capacity) {
-                ToForwardLight(view, directionalShare, out[count++]);
+                ToForwardLight(view, shares.directional, out[count++]);
             }
             continue;
         }
@@ -770,7 +799,7 @@ uint32 DeferredRenderer::SelectCabLights(float directionalShare, float ownBeamSh
         }
         // Свои фары светят в кабину долей и не вытесняют лампы мира
         if (IsOwnBeam(view)) {
-            weight *= ownBeamShare;
+            weight *= shares.ownBeam;
         }
         mCandidates.emplace_back(weight, k);
     }
@@ -782,7 +811,13 @@ uint32 DeferredRenderer::SelectCabLights(float directionalShare, float ownBeamSh
     for (const auto& [weight, index] : mCandidates) {
         rhi::DeferredLightConstants view;
         ToView(base.mView, handedness, mLights[index], view);
-        ToForwardLight(view, IsOwnBeam(view) ? ownBeamShare : 1.0f, out[count++]);
+        const uint32 type = static_cast<uint32>(view.color[3]);
+        float share       = shares.ownBeam;
+        if (!IsOwnBeam(view)) {
+            const bool headlight = type == rhi::kDeferredLightBeam || type == rhi::kDeferredLightCone;
+            share                = EyeFactor(view) * (headlight ? shares.otherBeam : shares.lamp);
+        }
+        ToForwardLight(view, share, out[count++]);
     }
     return count;
 }
