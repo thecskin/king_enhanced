@@ -2,6 +2,7 @@
 
 #include "core/UserSettings.h"
 #include "core/config/Registry.h"
+#include "game/core/CabLightSettings.h"
 #include "game/effects/DustSettings.h"
 #include "game/tasks/viewer/CabViewSettings.h"
 #include "game/weather/WeatherSettings.h"
@@ -32,6 +33,7 @@ void RegisterSections() {
     Registry::AddDev("weather", gWeatherDeferred);
     Registry::AddDev("dust", gDustSettings);
     Registry::AddDev("cabview", gCabViewSettings);
+    Registry::AddDev("cab", gCabLightSettings);
 }
 
 } // namespace

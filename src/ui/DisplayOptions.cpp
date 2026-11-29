@@ -49,6 +49,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м, как в оригинале: переход не виден, машины меньше дёргаются и реже едут задом",
     "Лампы тоннелей",
     "Лампы, нарисованные на стенах и потолке тоннелей, освещают дорогу и машины. Выключено - лампы как в оригинале: только рисунок на стене",
+    "Свет кабины",
+    "Кабина освещена слабее мира за стеклом. Выключено - кабина светится, как в оригинале",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -94,6 +96,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Traffic vehicles switch to full physics 150 m from the player instead of 80 m as in the original: the switch is out of sight, less jerking and reversing",
     "Tunnel lamps",
     "The lamps painted on tunnel walls and ceilings light the road and vehicles. Off - the lamps as in the original: a picture on the wall",
+    "Cab light",
+    "The cab is lit less than the world outside. Off - the cab is lit as in the original",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {

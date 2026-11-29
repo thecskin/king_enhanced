@@ -18,6 +18,7 @@
 #include "game/blocks/BlockRoom.h"
 #include "game/blocks/BlockSpace.h"
 #include "game/core/CabChan.h" // gCabChan - слот 17 при завершении уровня
+#include "game/core/CabLight.h"
 #include "game/core/SceneElement.h"
 #include "game/core/TheGame.h"
 #include "game/economy/Merchandise.h" // GetMerchandiseProperties
@@ -1345,6 +1346,7 @@ void TheGame::OnSessionStart() {
 void TheGame::OnSessionEnd() {
     gViewerInstance = nullptr;
     gPaintedLamps.Reset();
+    gCabLight.Reset();
     // Сброс списка машин и рантайм-состояния CabChan
     ShutdownGameSessionVehicles();
 
