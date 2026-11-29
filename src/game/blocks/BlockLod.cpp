@@ -31,23 +31,33 @@ int BlockLod::ReadFromFile(FILE* f, void* data1, void* data2) {
     return result;
 }
 
-// Сферы в поставке вложены кольцами: внутри - детальный вариант. Плоскости делят
-// мир на области, и детальный вариант - где граней больше
+// Сферы и цилиндры в поставке вложены кольцами: ближний вариант - детальный. Плоскости делят
+// мир на области без ближней стороны, и детальный вариант - где граней больше. Единственный
+// список ближней стороны - деталь, которую модель убирает вдали; единственный дальний или
+// плоскостной - отсечение по области, а не уровень детализации
 int8 BlockLod::FindDetailedList() {
     BlockBase* const inside  = GetSubBlockAt(0);
     BlockBase* const outside = GetSubBlockAt(1);
-    if (!inside || !outside) {
+    if (!inside && !outside) {
         return kNoDetailedList;
     }
-    if (mShape.mType != ShapeData::kShapePlane) {
-        return 0;
+    if (mShape.mType == ShapeData::kShapePlane) {
+        if (!inside || !outside) {
+            return kNoDetailedList;
+        }
+        const uint32 insideFaces  = CountListFaces(inside);
+        const uint32 outsideFaces = CountListFaces(outside);
+        if (insideFaces == outsideFaces) {
+            return kNoDetailedList;
+        }
+        return insideFaces > outsideFaces ? 0 : 1;
     }
-    const uint32 insideFaces  = CountListFaces(inside);
-    const uint32 outsideFaces = CountListFaces(outside);
-    if (insideFaces == outsideFaces) {
+    // ContainsPoint "наружных" объемов инвертирован: список 0 - вдали от центра
+    const int8 nearList = mShape.mType == ShapeData::kShapeSphereOutside || mShape.mType == ShapeData::kShapeCylinderOutside ? 1 : 0;
+    if (!GetSubBlockAt(nearList)) {
         return kNoDetailedList;
     }
-    return insideFaces > outsideFaces ? 0 : 1;
+    return nearList;
 }
 
 uint32 BlockLod::CountListFaces(BlockBase* head) {
@@ -80,7 +90,11 @@ uint32 BlockLod::CountFaces(BlockBase* block) {
 
 int32 BlockLod::SelectList(Vector3 eye) {
     const int32 list = mShape.ContainsPoint(eye) ? 0 : 1;
-    if (!gDisplaySettings.noLod || mDetailedList == kNoDetailedList || list == mDetailedList || !DrawsSomething(list, eye)) {
+    if (!gDisplaySettings.noLod || mDetailedList == kNoDetailedList || list == mDetailedList) {
+        return list;
+    }
+    // Вложенный узел, который ничего не рисует, - намеренно пустой список; отсутствующий - расстояние без детали
+    if (GetSubBlockAt(list) && !DrawsSomething(list, eye)) {
         return list;
     }
     return mDetailedList;
