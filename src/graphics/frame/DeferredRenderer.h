@@ -100,6 +100,12 @@ public:
     // берутся источники с наибольшим вкладом в ближайшей к источнику точке сферы.
     // Пишет число и источники out; false - кандидатов больше предела
     bool SelectObjectLights(const float* sphere, uint32 set, const RenderMatrix& view, rhi::SceneLightsConstants& out);
+    // Источники мира для вида из кабины в осях вида главной камеры (spot[2] = 1), цвет в
+    // гамме, как у источников D3D7: направленные с долей directionalShare (солнце в тени),
+    // затем глобальные, чья дальность задевает кабину у глаза, по убыванию вклада у глаза.
+    // Лучи и мягкие конусы фар - конусы D3D7; фары внутри кабины - свои, с долей ownBeamShare.
+    // Пишет не больше capacity, возвращает число
+    uint32 SelectCabLights(float directionalShare, float ownBeamShare, rhi::LightConstants* out, uint32 capacity);
 
     // Проходы; цель открыта вызывающим, вьюпорт - вся цель
     void DrawImport(rhi::Texture sceneColor);

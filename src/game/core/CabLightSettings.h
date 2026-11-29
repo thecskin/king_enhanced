@@ -25,6 +25,9 @@ struct CabLightSettings : config::Section<CabLightSettings> {
     CONFIG_FIELD(float, shadeDimming, 0.35f, {.min = 0.0, .max = 1.0, .label = "Затемнение в тени", .tooltip = "На какую долю темнее кабина днём, когда солнце закрыто; 0 - тень не ищется", .format = "%.2f"})
     CONFIG_FIELD(float, shadeReach, 120.0f, {.min = 1.0, .max = 1000.0, .label = "Дальность тени, м", .tooltip = "Длина отрезков к солнцу: что дальше, кабину не затеняет", .format = "%.0f"})
     CONFIG_FIELD(float, shadeTime, 0.3f, {.min = 0.0, .max = 10.0, .label = "Сглаживание тени, с", .tooltip = "Постоянная времени входа в тень и выхода из неё", .format = "%.2f"})
+    // Свет мира в кабине (graphics.quality.cabWorldLight): доля своих фар - их лучи светят вперёд
+    // из-под капота, в кабину приходит только отсвет дороги
+    CONFIG_FIELD(float, ownBeamShare, 0.1f, {.min = 0.0, .max = 1.0, .label = "Свои фары в кабине", .tooltip = "Доля света своих фар на капоте и в кабине", .format = "%.2f"})
     // Подсветка приборов при включённых фарах
     CONFIG_FIELD(float, backlight, 1.0f, {.min = 0.0, .max = 4.0, .label = "Подсветка приборов", .tooltip = "Сила подсветки циферблатов ночью; 1 - шкала и цифры в цвете своей текстуры, умноженном на оттенок", .format = "%.2f"})
     CONFIG_FIELD(float, backlightDayShare, 0.12f, {.min = 0.0, .max = 1.0, .label = "Подсветка на солнце", .tooltip = "Доля подсветки под ярким солнцем; в сумерки, в грозу и без солнца - полная", .format = "%.2f"})

@@ -188,9 +188,9 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
     float3 _S8 = matEmissive_0.xyz;
     float3 _S9 = matAmbient_0.xyz;
     float3 _S10 = matDiffuse_0.xyz;
-    float3 _S11 = viewPos_0.xyz;
-    float3 _S12 = matSpecular_0.xyz;
-    float _S13 = float(fade_0);
+    float3 _S11 = matSpecular_0.xyz;
+    float _S12 = float(fade_0);
+    float3 _S13 = viewPos_0.xyz;
     float3 _S14 = float3(0.0, 0.0, -1.0);
     for(;;)
     {
@@ -207,16 +207,34 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
         }
         Light_0 light_0 = SceneEnvironment_0.gLights_0[k_0];
         int type_0 = int(SceneEnvironment_0.gLights_0[k_0].attenuation_0.w);
+        bool inView_0 = SceneEnvironment_0.gLights_0[k_0].spot_0.z != 0.0;
+        float3 lightDir_0;
+        if(inView_0)
+        {
+            lightDir_0 = light_0.direction_0.xyz;
+        }
+        else
+        {
+            lightDir_0 = MulRow_0(float4(light_0.direction_0.xyz, 0.0), unpackStorage_0(SceneView_0.gView_0)).xyz;
+        }
         float3 toLight_0;
         float strength_1;
         if(type_0 == int(3))
         {
-            toLight_0 = - normalize(MulRow_0(float4(light_0.direction_0.xyz, 0.0), unpackStorage_0(SceneView_0.gView_0)).xyz);
+            toLight_0 = - normalize(lightDir_0);
             strength_1 = 1.0;
         }
         else
         {
-            float3 delta_0 = MulRow_0(float4(light_0.position_0.xyz, 1.0), unpackStorage_0(SceneView_0.gView_0)).xyz - _S11;
+            if(inView_0)
+            {
+                toLight_0 = light_0.position_0.xyz;
+            }
+            else
+            {
+                toLight_0 = MulRow_0(float4(light_0.position_0.xyz, 1.0), unpackStorage_0(SceneView_0.gView_0)).xyz;
+            }
+            float3 delta_0 = toLight_0 - _S13;
             float dist_0 = max(length(delta_0), 9.99999997475242708e-07);
             float3 toLight_1 = delta_0 / dist_0;
             if(dist_0 > light_0.position_0.w)
@@ -229,7 +247,7 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
             }
             if(type_0 == int(2))
             {
-                float rho_0 = dot(- toLight_1, normalize(MulRow_0(float4(light_0.direction_0.xyz, 0.0), unpackStorage_0(SceneView_0.gView_0)).xyz));
+                float rho_0 = dot(- toLight_1, normalize(lightDir_0));
                 float _S15 = light_0.spot_0.y;
                 if(rho_0 <= _S15)
                 {
@@ -300,7 +318,7 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
     }
     if(_S4)
     {
-        float alpha_0 = SceneMaterial_0.gMatParams_0.z * _S13 * 0.00392156885936856;
+        float alpha_0 = SceneMaterial_0.gMatParams_0.z * _S12 * 0.00392156885936856;
         if(alpha_0 > 0.99000000953674316)
         {
             strength_0 = 1.0;
@@ -311,7 +329,7 @@ VSOut_0 WorldVertex_0(float3 pos_1, float3 normalIn_0, float4 diffuseIn_0, float
         }
         o_0.diffuse_1[int(3)] = strength_0;
     }
-    o_0.specular_1 = float4(saturate(_S12 * specular_2), 0.0);
+    o_0.specular_1 = float4(saturate(_S11 * specular_2), 0.0);
     return o_0;
 }
 

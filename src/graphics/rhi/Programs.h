@@ -118,7 +118,7 @@ struct LightConstants {
     float position[4];    // w - дальность
     float direction[4];   // w - показатель спада конуса
     float attenuation[4]; // w - тип источника
-    float spot[4];        // косинусы половин внутреннего и внешнего углов конуса
+    float spot[4];        // косинусы половин внутреннего и внешнего углов конуса; z - 1, если позиция и направление в осях вида
 };
 
 // Блоки констант Scene3D - номера слотов обеих стадий, по частоте смены
@@ -141,12 +141,12 @@ struct SceneViewConstants {
 struct SceneEnvironmentConstants {
     float ambient[4];
     float fogColor[4];
-    float fogRange[4];   // начало, конец
-    int32 lightCount[4]; // [0]
+    float fogRange[4];         // начало, конец
+    int32 lightCount[4];       // [0]
     LightConstants lights[kSceneMaxLights];
-    float cabDimming[4]; // вид из кабины: доли затемнения собственного света и потолка освещённого
-    float dials[6][4];   // подсветка приборов: на циферблат центр и радиус, нормаль и полутолщина слоя
-    float dialTint[4];   // оттенок подсветки, w - сила
+    float cabDimming[4];       // вид из кабины: доли затемнения собственного света и потолка освещённого
+    float dials[6][4];         // подсветка приборов: на циферблат центр и радиус, нормаль и полутолщина слоя
+    float dialTint[4];         // оттенок подсветки, w - сила
     float dialClipToWorld[16]; // пиксель вида из кабины (NDC и глубина) -> мировые оси вида
     float dialViewport[4];     // вьюпорт вида из кабины в пикселях цели
 };

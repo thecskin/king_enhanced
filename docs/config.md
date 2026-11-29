@@ -18,7 +18,7 @@
 | Группа | Структура | Поля | Ключи |
 |---|---|---|---|
 | `graphics.display` | `DisplaySettings` (`core/DisplaySettings.h`) | монитор, размер кадра, окно, vsync, окно выбора при старте, бэкенд, без LOD | [graphics.md](graphics.md#вывод) |
-| `graphics.quality` | `GraphicsQualitySettings` (`core/UserSettings.h`) | `lighting` - улучшенная графика (deferred), `headlights` - вид фар, `tunnelLamps` - лампы тоннелей, `cabLight` - свет кабины, `dashBacklight` - подсветка приборов | [graphics.md](graphics.md#вывод) |
+| `graphics.quality` | `GraphicsQualitySettings` (`core/UserSettings.h`) | `lighting` - улучшенная графика (deferred), `headlights` - вид фар, `tunnelLamps` - лампы тоннелей, `cabLight` - свет кабины, `dashBacklight` - подсветка приборов, `cabWorldLight` - свет мира в кабине | [graphics.md](graphics.md#вывод) |
 | `graphics.shadows` | `ShadowUserSettings` (`graphics/frame/ShadowUserSettings.h`) | `enabled`, `quality` | [shadows.md](shadows.md#ключи) |
 | `graphics.reflections` | `ReflectionUserSettings` (`graphics/frame/ReflectionUserSettings.h`) | `enabled`, `quality`, `ssr` | [reflections.md](reflections.md#ключи) |
 | `camera` | `CameraSettings` (`game/tasks/viewer/CameraSettings.h`) | внешняя камера и глаз в высокой кабине | [game-core.md](game-core.md#камера-и-ввод-игрока) |
