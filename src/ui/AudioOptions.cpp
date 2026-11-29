@@ -17,6 +17,8 @@ const AudioLabels kAudioLabelsRussian = {
     "В тоннеле двигатель, гудок и удары звучат с долгим эхом, на улице между домами, в выемке и под мостом - с коротким. Голоса по рации, звуки кабины и погоды эха не дают. Выключено - как в оригинале: звук везде одинаковый",
     "Затихание сирены, с",
     "За сколько секунд затихает сирена, когда полицейская машина её выключает или пропадает из виду. 0 - как в оригинале: сирена обрывается сразу",
+    "Гудок после затора, с",
+    "Сколько секунд чужая машина продолжает сигналить после того, как путь перед ней освободился; последние 0.2 с гудок затихает. 0 - как в оригинале: гудок обрывается в тот же миг",
     "Гроза, дождь, ветер, море",
     "Доля громкости грома, дождя, ветра и прибоя: 0.5 - вдвое тише (на 6 дБ), двигатели в грозу и у моря слышны. 1 - как в оригинале: гром и прибой заглушают всё",
     "Как в оригинале",
@@ -34,6 +36,8 @@ const AudioLabels kAudioLabelsEnglish = {
     "In a tunnel the engine, horn and crashes ring with a long echo; between houses, in a cutting and under a bridge with a short one. Radio voices, cab and weather sounds have no echo. Off - as in the original: everything sounds the same everywhere",
     "Siren fade, s",
     "How many seconds a siren takes to die away when the police car switches it off or drops out of view. 0 - as in the original: the siren stops at once",
+    "Horn after a jam, s",
+    "How many seconds another vehicle keeps honking after the way ahead of it has cleared; the last 0.2 s the horn dies away. 0 - as in the original: the horn stops at once",
     "Storm, rain, wind, sea",
     "Share of the thunder, rain, wind and surf volume: 0.5 - half as loud (6 dB), engines can be heard in a storm and by the sea. 1 - as in the original: thunder and surf drown everything",
     "As in the original",
@@ -50,6 +54,7 @@ AudioValues ReadAudioValues() {
     values.ambience    = gAudioSettings.ambience;
     values.sirenPerCar = gAudioSettings.sirenPerCar;
     values.sirenFade   = gAudioSettings.sirenFade;
+    values.hornTail    = gAudioSettings.hornTail;
     values.reverb      = gAudioSettings.reverb;
     return values;
 }
@@ -60,6 +65,7 @@ void ApplyAudioValues(const AudioValues& values) {
     gAudioSettings.ambience    = values.ambience;
     gAudioSettings.sirenPerCar = values.sirenPerCar;
     gAudioSettings.sirenFade   = values.sirenFade;
+    gAudioSettings.hornTail    = values.hornTail;
     gAudioSettings.reverb      = values.reverb;
 }
 
@@ -81,7 +87,7 @@ bool CheckboxRow(const char* id, bool& value, const char* label, const char* tip
 
 bool DrawAudioOptions(const AudioLabels& labels, AudioValues& values, float width, void (*text)(const char*)) {
     const float startX     = ImGui::GetCursorPosX();
-    const float labelWidth = std::max(ImGui::CalcTextSize(labels.mAmbience).x, ImGui::CalcTextSize(labels.mSirenFade).x);
+    const float labelWidth = std::max({ImGui::CalcTextSize(labels.mAmbience).x, ImGui::CalcTextSize(labels.mSirenFade).x, ImGui::CalcTextSize(labels.mHornTail).x});
     const float fieldX     = startX + labelWidth + ImGui::GetStyle().ItemSpacing.x * 2.0f;
     const float fieldWidth = std::max(startX + width - fieldX, ImGui::GetFontSize() * 4.0f);
     bool changed           = false;
@@ -102,6 +108,18 @@ bool DrawAudioOptions(const AudioLabels& labels, AudioValues& values, float widt
         changed          = true;
     }
     ItemTooltip(labels.mSirenFadeTip);
+    float hornTail = static_cast<float>(values.hornTail);
+    ImGui::SetCursorPosX(startX);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mHornTail);
+    ItemTooltip(labels.mHornTailTip);
+    ImGui::SameLine(fieldX);
+    ImGui::SetNextItemWidth(fieldWidth);
+    if (ImGui::SliderFloat("##hornTail", &hornTail, 0.0f, static_cast<float>(AudioSettings::kMaxHornTail), "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
+        values.hornTail = hornTail;
+        changed         = true;
+    }
+    ItemTooltip(labels.mHornTailTip);
     float ambience = static_cast<float>(values.ambience);
     ImGui::SetCursorPosX(startX);
     ImGui::AlignTextToFramePadding();

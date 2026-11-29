@@ -14,6 +14,8 @@ struct AudioLabels {
     const char* mReverbTip;
     const char* mSirenFade;
     const char* mSirenFadeTip;
+    const char* mHornTail;
+    const char* mHornTailTip;
     const char* mAmbience;
     const char* mAmbienceTip;
     const char* mOriginalValue;
@@ -31,6 +33,7 @@ struct AudioValues {
     bool sirenPerCar = true;
     bool reverb      = true;
     double sirenFade = 1.0;
+    double hornTail  = 1.2;
     double ambience  = 0.5;
 };
 
