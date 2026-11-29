@@ -17,6 +17,8 @@ struct GraphicsQualitySettings : config::Section<GraphicsQualitySettings, config
     CONFIG_FIELD(HeadlightLook, headlights, HeadlightLook::Soft, {.label = "Фары", .tooltip = "soft - широкий мягкий свет и светлое пятно на дороге впереди; cut - узкий луч с резкой верхней границей", .names = kHeadlightLookNames})
     // Лампы, нарисованные на стенах и потолке тоннелей, светят при улучшенной графике
     CONFIG_FIELD(bool, tunnelLamps, true, {.label = "Лампы тоннелей", .tooltip = "Нарисованные лампы тоннелей освещают дорогу и машины"})
+    // Кабина темнее мира за стеклом; false - свет кабины оригинала
+    CONFIG_FIELD(bool, cabLight, true, {.label = "Свет кабины", .tooltip = "Кабина освещена слабее мира за стеклом. Выключено - кабина светится, как в оригинале"})
 };
 
 // Графика: группа graphics

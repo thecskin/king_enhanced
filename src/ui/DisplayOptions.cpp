@@ -51,6 +51,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Широкий свет фар с мягким краем и светлое пятно на дороге впереди. Выключено - узкий луч с резкой верхней границей",
     "Лампы тоннелей",
     "Лампы, нарисованные на стенах и потолке тоннелей, освещают дорогу и машины. Выключено - лампы как в оригинале: только рисунок на стене",
+    "Свет кабины",
+    "Кабина освещена слабее мира за стеклом. Выключено - кабина светится, как в оригинале",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -98,6 +100,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Wide headlight beams with soft edges and a bright pool on the road ahead. Off - a narrow beam with a sharp top edge",
     "Tunnel lamps",
     "The lamps painted on tunnel walls and ceilings light the road and vehicles. Off - the lamps as in the original: a picture on the wall",
+    "Cab light",
+    "The cab is lit less than the world outside. Off - the cab is lit as in the original",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
