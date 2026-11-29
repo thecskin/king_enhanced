@@ -216,6 +216,28 @@ public:
     // 0x5B60B0 - pop портального окна (снимает проекцию, вьюпорт, world-трансформ)
     int PopPortalWindow();
 
+    // Окно портала сужает проверку видимости до проёма. Машина, кузов которой торчит из своей комнаты
+    // в комнату камеры, этим окном обрезается, хотя на экране видна целиком: пока объект
+    // ставит эту область, его сферы проверяются по плоскостям вида без окон. Окна зеркал остаются:
+    // за ними отражённое не должно выходить из рамки зеркала
+    class PortalWindowsIgnoredScope {
+    public:
+        explicit PortalWindowsIgnoredScope(Renderer* renderer)
+            : mRenderer(renderer) {
+            ++mRenderer->mPortalWindowsIgnored;
+        }
+        ~PortalWindowsIgnoredScope() { --mRenderer->mPortalWindowsIgnored; }
+        PortalWindowsIgnoredScope(const PortalWindowsIgnoredScope&)            = delete;
+        PortalWindowsIgnoredScope& operator=(const PortalWindowsIgnoredScope&) = delete;
+
+    private:
+        Renderer* mRenderer;
+    };
+
+    // Рисуется ли сейчас содержимое окна зеркала (счётчик вложенности)
+    void EnterMirrorWindow() { ++mMirrorWindowDepth; }
+    void LeaveMirrorWindow() { --mMirrorWindowDepth; }
+
     // 0x5B4970 - 3D-отрезок: обе точки через mFullMatrixStack[top], клип frustum, проекция на
     // mSurface и DrawLine
     void DrawLine3D(Vector3 from, Vector3 to, int32 color);
@@ -243,6 +265,8 @@ private:
     double mFrustumFar {};
     double mFrustumNear {};
     bool mFrustumValid {};
+    int32 mPortalWindowsIgnored {};
+    int32 mMirrorWindowDepth {};
 
     // Последний ответ GetInverseOrigin и его матрица
     Matrix mInverseOriginMatrix;

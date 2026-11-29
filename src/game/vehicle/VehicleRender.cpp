@@ -348,6 +348,8 @@ int Vehicle::Render(int renderFlags, Renderer* renderer) {
         }
         renderer->ResetWorldTransform();
     }
+    // Кузов машины, стоящей на границе комнат, торчит из окна портала: рисуется по плоскостям всего вида
+    const Renderer::PortalWindowsIgnoredScope portalScope(renderer);
     // Из кабины своя машина не видна, но тень отбрасывает
     if (mCargo.mIsCabView != 0 && renderer->GetPassKind() != Renderer::PassKind::Shadow) {
         return 0;

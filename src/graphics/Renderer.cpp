@@ -597,10 +597,12 @@ int Renderer::IsPointVisible(BoundSphere* sphere) {
     return kClipInside;
 }
 
-// Плоскости зависят только от полной матрицы и границ: подряд идущие сферы
-// одного объекта проверяются без пересчёта. Сравнение побитовое
+// Плоскости зависят только от матрицы вида (полной или без окон порталов) и границ: подряд
+// идущие сферы одного объекта проверяются без пересчёта. Сравнение побитовое
 void Renderer::UpdateFrustumPlanes() {
-    const Matrix& full = mFullMatrixStack[mFullMatrixTop];
+    // Базовая проекция - уровень 1 стека, выше лежат окна порталов
+    const bool unclipped = mPortalWindowsIgnored > 0 && mMirrorWindowDepth == 0 && mProjMatrixTop > 1;
+    const Matrix full    = unclipped ? mWorldMatrixStack[mWorldMatrixTop] * mViewMatrix * mProjMatrixStack[1] : mFullMatrixStack[mFullMatrixTop];
     if (!mFrustumValid || memcmp(&full, &mFrustumMatrix, sizeof(Matrix)) != 0 || memcmp(&mFarPlane, &mFrustumFar, sizeof(double)) != 0 ||
         memcmp(&mNearPlane, &mFrustumNear, sizeof(double)) != 0) {
         BuildFrustumPlanes(full, mFarPlane, mNearPlane);
