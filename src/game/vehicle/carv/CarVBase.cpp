@@ -15,6 +15,7 @@
 #include "game/core/TheGame.h"
 #include "game/road/Road.h"
 #include "game/tasks/viewer/Viewer.h"
+#include "game/vehicle/CarTuningSettings.h"
 #include "game/vehicle/CarUserSettings.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleFrame.h"
@@ -42,6 +43,14 @@ ShapeParams gDefaultObjShapeParams[1] = {{1, 12, 0, nullptr}};
 
 // 0x4EB670 - сэмпл кривой отклика; определение ниже по файлу.
 static double InterpCurve(const ResponseCurve& c);
+
+// Режим покрытия BMW M5 в mSurfaceMode
+constexpr int kSurfaceModeBmw = 2;
+
+// Машина игрока - BMW M5 с включённой доработкой (gCarUserSettings.bmwTuning)
+static bool IsTunedBmw(const CarVCabState& cab) {
+    return cab.mIsPlayerDriven && cab.mSurfaceMode == kSurfaceModeBmw && gCarUserSettings.bmwTuning;
+}
 
 // 0x4EBD90 - базовый конструктор CarVBase. Матрица позы приходит по значению;
 // порядок аргументов у базового и полного (0x4D2810) конструкторов разный.
@@ -1472,8 +1481,12 @@ int CarVBase::WheelSurfaceResponse(ColPoint* hit, int wheelIdx) {
     mWheelGrip[w] = (float)grip;
     int mode      = mCabState.mSurfaceMode;
     int rp        = sp->mParam;
-    if (mode == 2 && (rp == 1 || rp == 5)) {
-        mWheelGrip[w] = (float)(grip * 1.5 + 0.3);
+    if (mode == kSurfaceModeBmw && (rp == 1 || rp == 5)) {
+        if (IsTunedBmw(mCabState)) {
+            mWheelGrip[w] = (float)(grip * gCarTuningSettings.gripScale + gCarTuningSettings.gripOffset);
+        } else {
+            mWheelGrip[w] = (float)(grip * 1.5 + 0.3);
+        }
     } else if (mode != 0) {
         mWheelGrip[w] = (float)(grip * 1.1 + 0.1);
     }
@@ -4946,6 +4959,9 @@ void CarVBase::SetupSolverState(int multiSubstep) {
     float pressClamped = (float)press;
     if (press > 1.0) {
         pressClamped = 1.0f;
+    }
+    if (IsTunedBmw(mCabState)) {
+        pressClamped = (float)(pressClamped * gCarTuningSettings.aeroShare);
     }
 
     // Относительная скорость воздуха = ветер - скорость машины; её направление и выравнивание с mForwardVector.

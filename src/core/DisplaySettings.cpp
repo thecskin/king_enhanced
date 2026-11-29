@@ -173,6 +173,7 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.cabZoom          = gCameraSettings.cabZoom;
     choice.earlyTraffic     = gTrafficSettings.earlyDetail;
     choice.looseWheels      = gCarUserSettings.looseWheels;
+    choice.bmwTuning        = gCarUserSettings.bmwTuning;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -205,6 +206,7 @@ bool RunDisplayDialog(const char* commandLine) {
             gCameraSettings.cabZoom          = choice.cabZoom;
             gTrafficSettings.earlyDetail     = choice.earlyTraffic;
             gCarUserSettings.looseWheels     = choice.looseWheels;
+            gCarUserSettings.bmwTuning       = choice.bmwTuning;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

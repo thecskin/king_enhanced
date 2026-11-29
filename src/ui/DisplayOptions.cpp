@@ -49,6 +49,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м, как в оригинале: переход не виден, машины меньше дёргаются и реже едут задом",
     "Колёса не прилипают к земле",
     "Колёса вашей машины не притягиваются к земле: машина может взлететь на трамплине и опрокинуться в быстром повороте. Выключено - как в оригинале: колёса лёгких машин и машин на дорожной резине тянутся к земле в пределах двух ходов подвески",
+    "Сцепление и прижим BMW как у других легковых",
+    "Шины вашего BMW на асфальте держат так же, как у остальных лёгких машин, а прижим скоростью вдвое слабее. Выключено - как в оригинале: сцепление BMW выше, на скорости он сильнее прижат к дороге",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -94,6 +96,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Traffic vehicles switch to full physics 150 m from the player instead of 80 m as in the original: the switch is out of sight, less jerking and reversing",
     "Wheels do not stick to the ground",
     "The wheels of your vehicle are not pulled to the ground: it can take off from a ramp and roll over in a fast corner. Off - as in the original: wheels of light vehicles and vehicles on road tyres are pulled to the ground within two suspension travels",
+    "BMW grip and downforce like other cars",
+    "The tyres of your BMW hold the asphalt as those of other light vehicles do, and the speed downforce is half. Off - as in the original: the BMW has more grip and is pressed to the road harder at speed",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
@@ -197,7 +201,7 @@ float CheckboxWidth(const char* label) {
 } // namespace
 
 float GameplayOptionsWidth(const DisplayLabels& labels, float sliderWidth) {
-    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic), CheckboxWidth(labels.mLooseWheels)});
+    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic), CheckboxWidth(labels.mLooseWheels), CheckboxWidth(labels.mBmwTuning)});
 }
 
 bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, float width, void (*text)(const char*)) {
@@ -278,5 +282,14 @@ bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, fl
     ImGui::AlignTextToFramePadding();
     text(labels.mLooseWheels);
     ItemTooltip(labels.mLooseWheelsTip);
+    ImGui::SetCursorPosX(startX);
+    if (ImGui::Checkbox("##bmwTuning", &values.bmwTuning)) {
+        changed = true;
+    }
+    ItemTooltip(labels.mBmwTuningTip);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mBmwTuning);
+    ItemTooltip(labels.mBmwTuningTip);
     return changed;
 }

@@ -52,6 +52,8 @@ struct DisplayLabels {
     const char* mEarlyTrafficTip;
     const char* mLooseWheels;
     const char* mLooseWheelsTip;
+    const char* mBmwTuning;
+    const char* mBmwTuningTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
@@ -90,6 +92,7 @@ struct GameplayValues {
     bool cabZoom            = true;
     bool earlyTraffic       = true;
     bool looseWheels        = true;
+    bool bmwTuning          = true;
 };
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
 // тенью); true - значение изменено
