@@ -379,7 +379,12 @@ RoomRoad* RoadList::FindNearestRoad(const Matrix& query, double& outDist, int32&
             if (best->mEndLinkCount <= 0) {
                 return best;
             }
-            candidate = best->mEndLinks[best->mEndLinkCount - 1];
+            for (int32 i = 0; i < best->mEndLinkCount; ++i) {
+                candidate = best->mEndLinks[i];
+                if (candidate->mFlags == 0 || (candidate->mFlags & mask) != 0) {
+                    break;
+                }
+            }
         }
 
         if (!candidate) {
