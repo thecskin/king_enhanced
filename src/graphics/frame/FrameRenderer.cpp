@@ -1,6 +1,7 @@
 #include "graphics/frame/FrameRenderer.h"
 
 #include "core/Log.h"
+#include "core/UserSettings.h"
 #include "graphics/DisplayState.h"
 #include "graphics/frame/DeferredRenderer.h"
 #include "graphics/frame/EnvProbe.h"
@@ -678,6 +679,7 @@ void FrameRenderer::BeginLitScene() {
     gScene3D.SetWaterReflections(gReflectionSettings.WaterActive() && gEnvProbe.IsReady());
     gPuddles.Update();
     gScene3D.SetPuddles(gReflectionSettings.PuddlesActive() && gEnvProbe.IsReady());
+    gScene3D.SetBakedLight(gGraphicsQuality.wallLight);
     gDeferredRenderer.BeginWaterReflections();
 }
 

@@ -27,6 +27,7 @@ struct RenderSettings : config::Section<RenderSettings> {
     CONFIG_FIELD(bool, offscreenLamps, true, {.label = "Лампы вне обхода", .tooltip = "Подавать лампы, до блоков которых обход вида не дошёл; только при globalLamps"})
     CONFIG_FIELD(float, exposure, 1.0f, {.min = 0.05, .max = 20.0, .label = "Экспозиция", .tooltip = "Множитель яркости перед tone mapping"})
     CONFIG_FIELD(float, glowGain, 2.0f, {.min = 0.0, .max = 20.0, .label = "Усиление свечений", .tooltip = "Множитель яркости светящегося отложенного прозрачного"})
+    CONFIG_FIELD(float, bakedLight, 0.3f, {.min = 0.0, .max = 1.0, .label = "Свет на запечённом", .tooltip = "Доля света ламп и фар на запечённом (стены и потолки тоннелей): лампы тоннелей висят у самой стены, полный свет выбеливает её"})
     CONFIG_FIELD(bool, headlightCones, true, {.label = "Лучи фар", .tooltip = "Выключено - прожекторы фар модели, как в forward, без света стоп-сигналов и заднего хода"})
 
     void Apply() const;

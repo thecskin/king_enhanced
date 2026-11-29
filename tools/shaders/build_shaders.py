@@ -77,7 +77,9 @@ ENTRIES = [
     Entry('gbuf_variant_ps', 'SceneDeferred.slang', 'PSGBufferVariant', 'fragment', ('gl',), profile='5_0', es=False),
     # Варианты поверхности (rhi::SceneSurface): лужи на мокром и вода с кубом окружения
     Entry('gbuf_puddles_ps', 'SceneDeferred.slang', 'PSGBuffer', 'fragment', ('hlsl',), defines={'SCENE_SURFACE': 1}, profile='5_0', es=False),
+    Entry('gbuf_baked_ps', 'SceneDeferred.slang', 'PSGBuffer', 'fragment', ('hlsl',), defines={'SCENE_SURFACE': 3}, profile='5_0', es=False),
     Entry('gbuf_puddles_variant_ps', 'SceneDeferred.slang', 'PSGBufferVariant', 'fragment', ('gl',), defines={'SCENE_SURFACE': 1}, profile='5_0', es=False),
+    Entry('gbuf_baked_variant_ps', 'SceneDeferred.slang', 'PSGBufferVariant', 'fragment', ('gl',), defines={'SCENE_SURFACE': 3}, profile='5_0', es=False),
     Entry('gbuf_water_ps', 'SceneDeferred.slang', 'PSGBuffer', 'fragment', ('hlsl',), defines={'SCENE_SURFACE': 2}, profile='5_0', es=False),
     Entry('gbuf_water_variant_ps', 'SceneDeferred.slang', 'PSGBufferVariant', 'fragment', ('gl',), defines={'SCENE_SURFACE': 2}, profile='5_0', es=False),
     Entry('deferred_vs', 'DeferredLight.slang', 'VSFullscreen', 'vertex', ('hlsl', 'gl'), profile='5_0', es=False),
@@ -146,7 +148,7 @@ GL_PROGRAMS = [
     ('Scene3DHMeshColorAnimated', 'gbuf_mesh_color_anim_vs', 'hdr_variant_ps'),
 ] + [(program, vs, ps) for program, vs in (('Scene3DGColor', 'gbuf_color_vs'), ('Scene3DGMesh', 'gbuf_mesh_vs'), ('Scene3DGMeshColor', 'gbuf_mesh_color_vs'),
                                            ('Scene3DGMeshAnimated', 'gbuf_mesh_anim_vs'), ('Scene3DGMeshColorAnimated', 'gbuf_mesh_color_anim_vs'))
-     for ps in ('gbuf_puddles_variant_ps', 'gbuf_water_variant_ps', 'hdr_water_variant_ps')]
+     for ps in ('gbuf_puddles_variant_ps', 'gbuf_baked_variant_ps', 'gbuf_water_variant_ps', 'hdr_water_variant_ps')]
 
 GL_VERSIONS = [('gl330', ['--version', '330', '--no-es']), ('es300', ['--version', '300', '--es'])]
 

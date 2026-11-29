@@ -25,15 +25,18 @@ enum SceneShaderFlags : uint32 {
     // Вариант пиксельной стадии G-прохода и отложенного прозрачного (SceneSurface)
     kScenePuddles = 0x800,
     kSceneWater   = 0x1000,
+    kSceneBaked   = 0x8000,
 };
 
 // Вариант пиксельной стадии G-прохода и отложенного прозрачного: тяжёлый код
 // поверхности получают только её отрисовки. Puddles - мокрое при лужах (только
-// G-проход), Water - вода с кубом окружения
+// G-проход), Water - вода с кубом окружения, Baked - запечённое, которое освещают
+// лампы (только G-проход)
 enum class SceneSurface : uint8 {
     Plain,
     Puddles,
     Water,
+    Baked,
     Count,
 };
 

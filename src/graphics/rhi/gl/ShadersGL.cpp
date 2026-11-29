@@ -59,6 +59,9 @@ const char* SurfacePixelFile(rhi::ProgramId id, rhi::SceneSurface surface) {
     if (surface == rhi::SceneSurface::Puddles && gbuffer) {
         return "gbuf_puddles_variant_ps";
     }
+    if (surface == rhi::SceneSurface::Baked && gbuffer) {
+        return "gbuf_baked_variant_ps";
+    }
     return nullptr;
 }
 
