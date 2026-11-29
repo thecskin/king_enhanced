@@ -102,7 +102,13 @@ int BlockRoomDesc::Render(int renderFlags, Renderer* renderer) {
                 renderer->SetupFromGameModule(linkedModule);
             }
 
+            if (mIsMirror) {
+                renderer->EnterMirrorWindow();
+            }
             mLinkedBlock->Render(renderFlags, renderer);
+            if (mIsMirror) {
+                renderer->LeaveMirrorWindow();
+            }
 
             if (mLinkedBlock->mModule != mModule) {
                 renderer->SetupFromGameModule(mModule);
