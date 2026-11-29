@@ -122,6 +122,8 @@ void SetMainWindowFrame(WindowFrame frame, bool visible);
 Rect GetMainWindowRect();
 Size GetMainWindowClientSize();
 bool IsMainWindowMinimized();
+// Частота обновления монитора окна, Гц; 0 - неизвестна
+float MainWindowRefreshRate();
 // Добавка рамки Framed к клиентской области по ширине и высоте
 bool GetFrameExtraSize(Size& extra);
 // Показать окно на экране. waitForPresent - дождаться, пока композитор выведет
@@ -190,7 +192,8 @@ struct DisplayChoice {
     bool ssr              = true;
     bool paintReflections = true;
     // Нижние строки вкладки "Графика"
-    int32 cabFov = 0;
+    int32 cabFov   = 0;
+    int32 fpsLimit = -1;
     // Вкладка "Геймплей": камеры
     double chaseSmoothing   = 0.0;
     double chaseRotateSpeed = 0.0;
