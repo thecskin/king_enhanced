@@ -481,8 +481,24 @@ void Scene3D::SetFogRange(float start, float end) {
 
 void Scene3D::SetLights(const rhi::LightConstants* lights, uint32 count) {
     assert(count <= rhi::kSceneMaxLights);
+    std::copy_n(lights, count, mOwnLights);
+    mOwnLightCount = count;
+    PublishLights();
+}
+
+void Scene3D::SetCarriedLights(const rhi::LightConstants* lights, uint32 count) {
+    assert(count <= rhi::kSceneMaxLights);
+    std::copy_n(lights, count, mCarriedLights);
+    mCarriedLightCount = count;
+    PublishLights();
+}
+
+void Scene3D::PublishLights() {
     rhi::LightConstants all[rhi::kSceneMaxLights] {};
-    memcpy(all, lights, count * sizeof(rhi::LightConstants));
+    memcpy(all, mOwnLights, mOwnLightCount * sizeof(rhi::LightConstants));
+    const uint32 carried = std::min(mCarriedLightCount, rhi::kSceneMaxLights - mOwnLightCount);
+    memcpy(all + mOwnLightCount, mCarriedLights, carried * sizeof(rhi::LightConstants));
+    const uint32 count                            = mOwnLightCount + carried;
     const rhi::SceneEnvironmentConstants& current = mEnvironment.mCurrent;
     if (current.lightCount[0] != static_cast<int32>(count) || memcmp(current.lights, all, sizeof(all)) != 0) {
         rhi::SceneEnvironmentConstants& edit = Edit(mEnvironment, rhi::kSceneBlockEnvironment);

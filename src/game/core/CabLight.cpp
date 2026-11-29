@@ -11,6 +11,7 @@
 #include "game/weather/TaskThunders.h"
 #include "game/weather/TaskWeatherAndTime.h"
 #include "game/weather/WeatherGlobals.h"
+#include "graphics/frame/DeferredRenderer.h"
 #include "graphics/frame/FrameRenderer.h"
 #include "graphics/frame/ShadowSettings.h"
 #include "graphics/frame/ShadowUserSettings.h"
@@ -25,8 +26,6 @@ namespace {
 
 // Самый длинный шаг сглаживания, с: после паузы или загрузки свет не прыгает дальше
 constexpr float kMaxStep = 0.25f;
-// Сила лампы солнца, при которой солнце полное (полдень ясного дня - около 0.99)
-constexpr float kFullSun = 0.6f;
 // Отрезок, укороченный больше чем на столько, м, упёрся в мир
 constexpr float kShadeHitTolerance = 0.01f;
 // Высота точки у глаза над точкой машины, м: отрезки к солнцу идут от неё
@@ -66,7 +65,7 @@ float CabLight::GetWorldLight(float held) {
     const BlockLamp* const sun = weather->mSunLampKey;
     if (sun && sun->mEmitsLight) {
         const LightData& l = sun->mLight;
-        light += 0.5f * l.mIntensity * Luma(l.mColorR, l.mColorG, l.mColorB);
+        light += gCabLightSettings.sunWorldShare * l.mIntensity * Luma(l.mColorR, l.mColorG, l.mColorB);
     }
     return light;
 }
@@ -122,19 +121,35 @@ void CabLight::Begin(const TheGame& game, const Viewer& viewer) {
     const float bad = gTaskWeather ? static_cast<float>(gTaskWeather->mBadWeather) : 0.0f;
     mBadWeather     = Approach(mBadWeather, std::clamp(bad, 0.0f, 1.0f), dt, gCabLightSettings.weatherTime);
     // Тень ищется там, где мир показывает тени солнца: в forward их нет
-    const bool shadows = gGraphicsQuality.cabLight && gCabLightSettings.shadeDimming > 0.0f && gFrameRenderer.IsDeferredLighting() && gShadowUserSettings.enabled && gShadowSettings.Active().cascadeCount > 0;
-    const float open   = shadows ? TraceSun(viewer) : 1.0f;
-    mSunVisible        = Approach(mSunVisible, open, dt, gCabLightSettings.shadeTime);
-    const float sun    = GetSunLamp();
-    mSun               = Approach(mSun, std::clamp(sun / kFullSun, 0.0f, 1.0f), dt, gCabLightSettings.shadeTime);
-    mSunLight          = Approach(mSunLight, sun * (1.0f - gCabLightSettings.sunCloudDimming * mBadWeather), dt, gCabLightSettings.weatherTime);
-    if (!gGraphicsQuality.cabLight) {
-        return;
-    }
+    const bool deferred       = gFrameRenderer.IsDeferredLighting();
+    const bool shade          = (gGraphicsQuality.cabLight && gCabLightSettings.shadeDimming > 0.0f) || gGraphicsQuality.cabWorldLight;
+    const bool shadows        = shade && deferred && gShadowUserSettings.enabled && gShadowSettings.Active().cascadeCount > 0;
+    const float open          = shadows ? TraceSun(viewer) : 1.0f;
+    mSunVisible               = Approach(mSunVisible, open, dt, gCabLightSettings.shadeTime);
+    const float sun           = GetSunLamp();
+    mSun                      = Approach(mSun, std::clamp(sun / gCabLightSettings.fullSun, 0.0f, 1.0f), dt, gCabLightSettings.shadeTime);
+    mSunLight                 = Approach(mSunLight, sun * (1.0f - gCabLightSettings.sunCloudDimming * mBadWeather), dt, gCabLightSettings.weatherTime);
     const CabLightSettings& s = gCabLightSettings;
     const float span          = std::max(s.dayWorldLight - s.nightWorldLight, 0.001f);
     const float day           = std::clamp((mWorldLight - s.nightWorldLight) / span, 0.0f, 1.0f);
-    const float night         = s.nightShare + (1.0f - s.nightShare) * day;
+    const float night         = gGraphicsQuality.cabLight ? s.nightShare + (1.0f - s.nightShare) * day : 1.0f;
+    // Свет мира в кабине - список источников главного вида отложенного освещения. Солнце и
+    // луна в тени не светят, ночью луна - доля кабины, как её собственный свет; свои фары
+    // светят вперёд из-под капота, в кабину от них - слабый отсвет дороги
+    if (gGraphicsQuality.cabWorldLight && deferred) {
+        rhi::LightConstants lights[rhi::kSceneMaxLights];
+        // Лампы мира ночью - доля lampNightShare: кабина светлее мира за стеклом не бывает
+        CabLightShares shares;
+        shares.directional = mSunVisible * night;
+        shares.ownBeam     = s.ownBeamShare * night;
+        shares.lamp        = gGraphicsQuality.cabLight ? 1.0f - (1.0f - s.lampNightShare) * (1.0f - day) : 1.0f;
+        shares.otherBeam   = s.otherBeamShare;
+        const uint32 count = gDeferredRenderer.SelectCabLights(shares, lights, rhi::kSceneMaxLights);
+        gScene3D.SetCarriedLights(lights, count);
+    }
+    if (!gGraphicsQuality.cabLight) {
+        return;
+    }
     // В непогоду мир за стеклом плоский и светлый (фоновый свет погоды выше), а кабина
     // оригинала светится как в ясный день. В тени солнце не светит на кабину - темнее на
     // долю силы солнца. Потолок - дневная доля: лампа мира может осветить кабину и ночью
@@ -144,4 +159,5 @@ void CabLight::Begin(const TheGame& game, const Viewer& viewer) {
 
 void CabLight::End() {
     gScene3D.SetCabDimming(0.0f, 0.0f);
+    gScene3D.SetCarriedLights(nullptr, 0);
 }
