@@ -16,7 +16,9 @@
 #include "game/items/MovingBox.h"
 #include "game/items/MovingItem.h"
 #include "game/items/TreeBox.h"          // ApplyTreeBend
+#include "game/vehicle/PhysicsSettings.h"
 #include "game/vehicle/VehicleGlobals.h" // gViewProvider
+#include "game/vehicle/VehicleList.h"    // VehicleFromContactItem
 #include "game/vehicle/VehicleNodes.h"   // GetBlockSpaceMatrix
 #include "game/vehicle/carv/Car_V.h"     // Check_V_len, PerformSmoothCollision
 #include "game/vrstate/ModuleRegistry.h" // GetById для якоря типа 5
@@ -401,7 +403,8 @@ int32 PerformItemWallRoughCollision(MovingItem* item, const Vector3* colPoint, c
 
 // 0x580980. impulse = (|d|*m + |d|*m) / m считается в double без сокращения m/m:
 // при m == 0 получается NaN. Длина скольжения сравнивается с нулём неокруглённой,
-// NaN обнуляет скольжение. Коэффициент - mSlideCollisionCoeff, трение - 1.0f.
+// NaN обнуляет скольжение. Накренённая машина получает импульс твёрдого тела; остальным предметам
+// коэффициент - mSlideCollisionCoeff, трение - 1.0f.
 int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, const Vector3* colNormal) {
     Matrix bodyM    = item->mCollisionPose;
     Matrix invBodyM = bodyM.GetInverse();
@@ -411,12 +414,24 @@ int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, 
 
     const Vector3 linVel     = item->mVelocity;
     const Vector3 angVel     = item->mAngularVelocity;
-    const Vector3 invInertia = item->mBoxInertia;
+    const Vector3 inertia    = item->mBoxInertia;
+
+    // Накренённая машина (ось up ниже порога) катится боком или по крыше: ей - импульс твёрдого тела.
+    // Ящики, деревья и прочие предметы бьются со своим коэффициентом mSlideCollisionCoeff
+    if (bodyM.up.z < gPhysicsSettings.tippedUpZ && VehicleFromContactItem(item) != nullptr) {
+        Vector3 newLin = linVel;
+        Vector3 newAng = angVel;
+        if (ApplyRigidContactImpulse(bodyM, mass, inertia, *colPoint, *colNormal, gPhysicsSettings.tippedRestitution, gPhysicsSettings.tippedFriction, &newLin, &newAng)) {
+            item->SetV(&newLin, "perform_mi_wall_smooth_collision#1");
+            item->SetIW(&newAng, "mi_wall_smooth_col#2");
+            return 0;
+        }
+    }
 
     Vector3 outLinVel {};
     Vector3 outAngVel {};
 
-    PerformSmoothCollision(colPoint, colNormal, &bodyM, &invBodyM, mass, bounce, 1.0f, &linVel, &angVel, &invInertia, &outLinVel, &outAngVel);
+    PerformSmoothCollision(colPoint, colNormal, &bodyM, &invBodyM, mass, bounce, 1.0f, &linVel, &angVel, &inertia, &outLinVel, &outAngVel);
 
     const Vector3& n = *colNormal;
 
