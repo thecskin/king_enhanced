@@ -113,6 +113,18 @@ void Sound::Play(float volL, float volR) {
     }
 }
 
+void Sound::StopVoice() {
+    if (!gAudioInitialized || mVoiceSlot == -1) {
+        return;
+    }
+    SoundVoice_Stop(mVoiceSlot);
+    if (gResSounds[mVoiceSlot] == this) {
+        gResSounds[mVoiceSlot] = nullptr;
+    }
+    mVoiceSlot = -1;
+    mIsPlaying = 0;
+}
+
 // 0x5FD3F0
 int Sound::UpdateSoundVoice(float volL, float volR, int mix) {
     int result = gAudioInitialized;
