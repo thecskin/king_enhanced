@@ -50,6 +50,8 @@ struct DisplayLabels {
     const char* mDefaultValues;
     const char* mEarlyTraffic;
     const char* mEarlyTrafficTip;
+    const char* mLooseWheels;
+    const char* mLooseWheelsTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
@@ -79,14 +81,15 @@ void ItemTooltip(const char* text);
 // true - выбрана другая строка
 bool DisplayCombo(const char* id, const std::vector<std::string>& items, int32& selected);
 
-// Вкладка "Геймплей" окна при запуске и окна настроек: камеры (CameraSettings) и трафик
-// (TrafficSettings)
+// Вкладка "Геймплей" окна при запуске и окна настроек: камеры (CameraSettings), трафик
+// (TrafficSettings) и машина игрока (CarUserSettings)
 struct GameplayValues {
     double chaseSmoothing   = 0.0;
     double chaseRotateSpeed = 0.0;
     bool highCabinEye       = true;
     bool cabZoom            = true;
     bool earlyTraffic       = true;
+    bool looseWheels        = true;
 };
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
 // тенью); true - значение изменено

@@ -7,6 +7,7 @@ ShadowUserSettings& gShadowUserSettings         = gUserSettings.graphics.shadows
 ReflectionUserSettings& gReflectionUserSettings = gUserSettings.graphics.reflections;
 CameraSettings& gCameraSettings                 = gUserSettings.camera;
 TrafficSettings& gTrafficSettings               = gUserSettings.traffic;
+CarUserSettings& gCarUserSettings               = gUserSettings.car;
 ControlsSettings& gControlsSettings             = gUserSettings.controls;
 NetSettings& gNetSettings                       = gUserSettings.net;
 

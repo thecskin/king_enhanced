@@ -15,6 +15,7 @@
 #include "game/core/TheGame.h"
 #include "game/road/Road.h"
 #include "game/tasks/viewer/Viewer.h"
+#include "game/vehicle/CarUserSettings.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleFrame.h"
 #include "game/vehicle/VehicleGlobals.h"
@@ -6468,7 +6469,8 @@ int CarVBase::SolverIterationStep(int /*placementMode - телом не испо
         }
         // --- Колесо на упоре (travel > max либо нет пары контактов) ---
         mWheelAirborne[i] = 1;
-        if ((mCabState.mSurfaceMode || mMaterialCurve.mIndex == 1) && !((double)travel >= (double)mSuspTravelMax[i] + mSuspTravelMax[i]) // NaN -> внутрь
+        // Притяжение колеса к земле; у машины игрока его выключает gCarUserSettings.looseWheels
+        if ((mCabState.mSurfaceMode || mMaterialCurve.mIndex == 1) && !(mCabState.mIsPlayerDriven && gCarUserSettings.looseWheels) && !((double)travel >= (double)mSuspTravelMax[i] + mSuspTravelMax[i]) // NaN -> внутрь
             && mWheels[i].mHasContact && mWheelsSnapshot[i].mHasContact) {
             s.mSuspTravel[i]   = travel;
             double overNorm    = ((double)travel - mSuspTravelMax[i]) / ((double)mSuspTravelMax[i] * 0.1);
