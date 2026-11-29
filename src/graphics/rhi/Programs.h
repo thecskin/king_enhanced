@@ -18,15 +18,18 @@ enum class ProgramId : uint8 {
     // Scene3DMesh и Scene3DMeshColor с анимацией координат текстур
     Scene3DMeshAnimated,
     Scene3DMeshColorAnimated,
+    // Прямые Scene3D* пишут ещё вектор движения в цель 1 (kSceneMotionTarget)
     // G-проход отложенного освещения с теми же вершинными стадиями: четыре цели
-    // G-буфера, константы и текстуры - как у Scene3D*
+    // G-буфера и вектор движения в цель 4 (kGBufferMotionTarget), константы и
+    // текстуры - как у Scene3D*
     Scene3DGColor,
     Scene3DGMesh,
     Scene3DGMeshColor,
     Scene3DGMeshAnimated,
     Scene3DGMeshColorAnimated,
     // Отложенное прозрачное в цель света: вершинные стадии G-прохода, свет по
-    // пикселю (блок SceneLights), смешивание в линейном пространстве
+    // пикселю (блок SceneLights), смешивание в линейном пространстве; вектор
+    // движения - в цель 1
     Scene3DHColor,
     Scene3DHMesh,
     Scene3DHMeshColor,
@@ -38,6 +41,12 @@ enum class ProgramId : uint8 {
     FrameSharp,
     // То же со сглаживанием FXAA; источник - цель размера вывода, линейный сэмплер
     FrameFxaa,
+    // Сглаживание по кадрам: сцена этого кадра (текстура 0, со сдвигом проекции),
+    // история (1, линейный сэмплер), векторы движения (2) - в новую историю;
+    // константы TaaConstants в слоте 0 пиксельной стадии
+    FrameTaa,
+    // Новая история (текстура 0) в кадр с повышением резкости; константы TaaConstants
+    FrameTaaSharpen,
     // 2D: текстура 0 на цвет вершины, резкие тексели при масштабе
     Sprite2D,
     // 2D: цвет вершины
@@ -107,7 +116,7 @@ enum class ProgramId : uint8 {
     EnvProbeFarFill,
 };
 
-constexpr uint32 kProgramCount = 37;
+constexpr uint32 kProgramCount = 39;
 // Программы Scene3D* (прямые, G-прохода, отложенного прозрачного) идут в ProgramId первыми
 constexpr uint32 kSceneProgramCount = 15;
 constexpr uint32 kSceneStages       = 4;
@@ -135,9 +144,20 @@ enum SceneBlock : uint32 {
     kSceneBlockLights = kSceneBlockCount,
 };
 
+// Цель вектора движения у прямых Scene3D* и отложенного прозрачного и у G-прохода
+constexpr uint32 kSceneMotionTarget   = 1;
+constexpr uint32 kGBufferMotionTarget = 4;
+
+// Вектор движения точки (цели kSceneMotionTarget, kGBufferMotionTarget): xy - сдвиг
+// в долях цели с прошлого кадра, z - точка нарисована (1) или нарисована без
+// прошлого кадра (2: история в ней не годится), w - вес записи; очистка - 0
 struct SceneViewConstants {
     float view[16];
-    float proj[16];
+    float proj[16]; // со сдвигом сглаживания по кадрам
+    // Вид x проекция без сдвига в прошлом кадре
+    float prevViewProj[16];
+    // Сдвиг проекции в клипе (xy, на w), z - вид без прошлого кадра (1)
+    float motion[4];
 };
 
 struct SceneEnvironmentConstants {
@@ -180,6 +200,10 @@ struct SceneObjectConstants {
     // front, up, pos) и камера в пространстве объекта
     float envMatrix[4][4];
     float envCamera[4];
+    // Мировая матрица прошлого кадра
+    float prevWorld[16];
+    // x - вес записи вектора движения: 0 - не пишется (прибавляемое)
+    float motion[4];
 };
 
 struct SceneFrameConstants {
@@ -438,6 +462,12 @@ struct RhiTestSlotConstants {
 struct CaptureConstants {
     float params[4]; // x - номер такта, y - экспозиция (DeferredCapture)
     float wobble[256];
+};
+
+// Сглаживание по кадрам (FrameTaa, FrameTaaSharpen)
+struct TaaConstants {
+    float size[4];   // ширина и высота цели, 1 / ширина, 1 / высота
+    float params[4]; // история годна (1), вес этого кадра без движения и при kTaaFastMotion пикселях за кадр, сила резкости
 };
 
 } // namespace rhi

@@ -491,9 +491,10 @@ Program DeviceD3D11::CreateProgramFromSource(const ShaderSourceD3D11& source) {
 Program DeviceD3D11::CreateSceneProgram(const SceneShaderKey& key) {
     const ProgramId id         = SceneProgramId(key);
     const SceneSurface surface = SceneSurfaceOf(key);
-    Program& program           = mScenePrograms[static_cast<uint32>(surface) * kSceneProgramCount + static_cast<uint32>(id)];
+    const bool motion          = (key.mFlags & kSceneMotion) != 0;
+    Program& program           = mScenePrograms[((motion ? kSceneSurfaceCount : 0u) + static_cast<uint32>(surface)) * kSceneProgramCount + static_cast<uint32>(id)];
     if (!program.IsValid() && mDevice) {
-        program = CreateProgramFromSource(GetSceneShaderSourceD3D11(id, surface));
+        program = CreateProgramFromSource(GetSceneShaderSourceD3D11(id, surface, motion));
     }
     return program;
 }

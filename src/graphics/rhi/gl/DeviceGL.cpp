@@ -63,6 +63,7 @@ const UniformBlock kUniformBlocks[] = {
     {"SceneObject", kSceneBlockObject, static_cast<GLint>(sizeof(SceneObjectConstants))},
     {"SceneFrame", kSceneBlockFrame, static_cast<GLint>(sizeof(SceneFrameConstants))},
     {"Capture", 0, static_cast<GLint>(sizeof(CaptureConstants))},
+    {"TemporalAa", 0, static_cast<GLint>(sizeof(TaaConstants))},
     {"DeferredLighting", 0, static_cast<GLint>(sizeof(DeferredConstants))},
     {"DeferredDebug", 0, static_cast<GLint>(sizeof(DeferredDebugConstants))},
     {"DeferredReflect", 0, static_cast<GLint>(sizeof(DeferredReflectConstants))},
@@ -831,9 +832,10 @@ Program DeviceGL::CreateSceneProgram(const SceneShaderKey& key) {
     if (found != mScenePrograms.end()) {
         return found->second;
     }
-    const uint32 vertexKind     = static_cast<uint32>(SceneProgramId(key));
+    const bool motion           = (key.mFlags & kSceneMotion) != 0;
+    const uint32 vertexKind     = static_cast<uint32>(SceneProgramId(key)) + (motion ? kSceneProgramCount : 0u);
     const SceneSurface surface  = SceneSurfaceOf(key);
-    const ShaderSourceGL source = GetSceneShaderSourceGL(SceneProgramId(key), surface, mEs);
+    const ShaderSourceGL source = GetSceneShaderSourceGL(SceneProgramId(key), surface, mEs, motion);
     GLuint& vertexShader        = mSceneVertexShaders[vertexKind];
     if (!vertexShader) {
         vertexShader = CompileShader(GL_VERTEX_SHADER, source.mVertex, nullptr);
@@ -853,7 +855,7 @@ Program DeviceGL::CreateSceneProgram(const SceneShaderKey& key) {
     const std::string text                                    = SceneShaderKeyText(key);
     static const char* const kVertexKinds[kSceneProgramCount] = {" (vertex color)", " (mesh)", " (mesh color)", " (mesh, uv animation)", " (mesh color, uv animation)", " (G, vertex color)", " (G, mesh)", " (G, mesh color)", " (G, mesh, uv animation)", " (G, mesh color, uv animation)", " (late, vertex color)", " (late, mesh)", " (late, mesh color)", " (late, mesh, uv animation)", " (late, mesh color, uv animation)"};
     static const char* const kSurfaces[kSceneSurfaceCount]    = {"", " puddles", " water"};
-    DebugLog("OpenGL: scene shader variant %u%s%s%s: %s", static_cast<uint32>(mScenePrograms.size()), kVertexKinds[vertexKind], kSurfaces[static_cast<uint32>(surface)], program.IsValid() ? "" : " FAILED", text.c_str());
+    DebugLog("OpenGL: scene shader variant %u%s%s%s%s: %s", static_cast<uint32>(mScenePrograms.size()), kVertexKinds[static_cast<uint32>(SceneProgramId(key))], kSurfaces[static_cast<uint32>(surface)], motion ? " motion" : "", program.IsValid() ? "" : " FAILED", text.c_str());
     if (gDumpShaderVariants) {
         if (FILE* const file = fopen(kShaderVariantsFile, "a")) {
             fputs(text.c_str(), file);

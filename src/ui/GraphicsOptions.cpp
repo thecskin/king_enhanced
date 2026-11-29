@@ -25,8 +25,10 @@ const GraphicsOptionLabels kGraphicsOptionLabelsRussian = {
     "Чистые края полупрозрачных текстур",
     "Под прозрачными точками полупрозрачных текстур (кабина, листва, дым, трещины на стекле) лежит цвет соседних видимых точек, а не чёрный: вдали и при сглаживании текстур у краёв нет тёмной каймы. Выключено - как в оригинале: у таких текстур кайма остаётся. Действует со следующей загрузки уровня",
     "Сглаживание",
-    "Сглаживание лесенки на краях трёхмерной картинки. FXAA ищет резкие перепады яркости и смягчает их; полоса приборов сверху, карта, надписи и меню поверх картинки не размываются. Выключено - как в оригинале",
-    {"выключено", "FXAA"},
+    "Сглаживание лесенки на краях трёхмерной картинки. FXAA ищет резкие перепады яркости и смягчает их. TAA каждый кадр чуть сдвигает картинку и копит кадры: края и листва ровнее и не мерцают, текстуры в движении немного мягче. Полоса приборов сверху, карта, надписи и меню поверх картинки не размываются. Выключено - как в оригинале",
+    {"выключено", "FXAA", "TAA"},
+    "Резкость TAA",
+    "Насколько TAA подчёркивает мелкие детали после сглаживания: 0 - без этого, картинка мягче всего; больше - резче, но края снова чуть заметнее",
 };
 
 const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
@@ -44,8 +46,10 @@ const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
     "Clean edges of semi-transparent textures",
     "Transparent points of semi-transparent textures (cab, leaves, smoke, glass cracks) carry the colour of their visible neighbours instead of black: no dark rim along edges in the distance and with texture smoothing. Off - as in the original: such textures keep the rim. Applies from the next session load",
     "Anti-aliasing",
-    "Smooths the jagged edges of the 3D picture. FXAA finds sharp brightness steps and softens them; the gauge strip at the top, the map, text and menus over the picture stay sharp. Off - as in the original",
-    {"off", "FXAA"},
+    "Smooths the jagged edges of the 3D picture. FXAA finds sharp brightness steps and softens them. TAA shifts the picture slightly every frame and accumulates frames: edges and leaves are smoother and do not flicker, textures are a little softer in motion. The gauge strip at the top, the map, text and menus over the picture stay sharp. Off - as in the original",
+    {"off", "FXAA", "TAA"},
+    "TAA sharpening",
+    "How much TAA brings out fine detail after smoothing: 0 - none, the softest picture; more - sharper, but edges show a little again",
 };
 
 const GraphicsOptionLabels& GraphicsOptionLabelsFor(const DisplayLabels& labels) {
@@ -174,6 +178,19 @@ bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValue
         changed = true;
     }
     ItemTooltip(labels.mAntialiasingTip);
+
+    if (values.antialiasing == static_cast<int32>(DisplaySettings::Antialiasing::Taa)) {
+        ImGui::SetCursorPosX(startX);
+        ImGui::AlignTextToFramePadding();
+        text(labels.mTaaSharpen);
+        ItemTooltip(labels.mTaaSharpenTip);
+        ImGui::SameLine(sliderX);
+        ImGui::SetNextItemWidth(std::max(startX + width - sliderX, ImGui::GetFontSize() * 4.0f));
+        if (ImGui::SliderFloat("##taaSharpen", &values.taaSharpen, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+            changed = true;
+        }
+        ItemTooltip(labels.mTaaSharpenTip);
+    }
 
     ImGui::SetCursorPosX(startX);
     if (LabelledCheckbox("##runInBackground", &values.runInBackground, labels.mRunInBackground, labels.mRunInBackgroundTip, text)) {

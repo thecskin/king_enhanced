@@ -13,7 +13,7 @@ namespace {
 
 // Раскладка блоков std140 совпадает со структурами C++: все поля - vec4/ivec4,
 // массивы и структуры из них, без добавочного выравнивания
-static_assert(sizeof(rhi::SceneViewConstants) == 128);
+static_assert(sizeof(rhi::SceneViewConstants) == 208);
 static_assert(offsetof(rhi::SceneEnvironmentConstants, lights) == 64);
 static_assert(sizeof(rhi::LightConstants) == 112);
 static_assert(sizeof(rhi::SceneEnvironmentConstants) == 960);
@@ -21,7 +21,8 @@ static_assert(offsetof(rhi::SceneMaterialConstants, stageOp) == 32);
 static_assert(offsetof(rhi::SceneMaterialConstants, diffuse) == 224);
 static_assert(sizeof(rhi::SceneMaterialConstants) == 480);
 static_assert(offsetof(rhi::SceneObjectConstants, flags) == 64);
-static_assert(sizeof(rhi::SceneObjectConstants) == 160);
+static_assert(offsetof(rhi::SceneObjectConstants, prevWorld) == 160);
+static_assert(sizeof(rhi::SceneObjectConstants) == 240);
 static_assert(sizeof(rhi::SceneFrameConstants) == 16);
 static_assert(sizeof(rhi::DeferredLightConstants) == 144);
 static_assert(sizeof(rhi::DeferredConstants) == 160);
@@ -38,12 +39,14 @@ static_assert(offsetof(rhi::ShadowConstants, cascadeMatrix) == 1296);
 static_assert(offsetof(rhi::ShadowConstants, rect) == 1024);
 static_assert(offsetof(rhi::CaptureConstants, wobble) == 16);
 static_assert(sizeof(rhi::CaptureConstants) == 1040);
+static_assert(sizeof(rhi::TaaConstants) == 32);
 static_assert(sizeof(rhi::DeferredDebugConstants) == 1248);
 
-// "quad2d_vs" -> текст quad2d_vs.es300.glsl или quad2d_vs.gl330.glsl
-const char* File(const char* name, bool es) {
+// "quad2d_vs" -> текст quad2d_vs.es300.glsl или quad2d_vs.gl330.glsl; suffix - вариант
+// стадии
+const char* File(const char* name, bool es, const char* suffix = "") {
     char path[64];
-    snprintf(path, sizeof(path), "%s.%s.glsl", name, es ? "es300" : "gl330");
+    snprintf(path, sizeof(path), "%s%s.%s.glsl", name, suffix, es ? "es300" : "gl330");
     const EmbeddedFile* const file = FindEmbeddedFile(kGlShaderFiles, kGlShaderFilesCount, path);
     return file ? reinterpret_cast<const char*>(file->mData) : nullptr;
 }
@@ -62,12 +65,54 @@ const char* SurfacePixelFile(rhi::ProgramId id, rhi::SceneSurface surface) {
     return nullptr;
 }
 
+// Стадии варианта с вектором движения (build_shaders.py MOTION_SUFFIX)
+constexpr const char* kMotionSuffix = "_motion";
+
+// Стадии программы Scene3D*; suffix - вариант стадий (kMotionSuffix)
+ShaderSourceGL SceneSourceGL(rhi::ProgramId id, bool es, const char* suffix) {
+    switch (id) {
+        case rhi::ProgramId::Scene3DColor:
+            return {File("scene_color_vs", es, suffix), File("scene_variant_ps", es, suffix), File("scene_variant_discard_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DMesh:
+            return {File("scene_mesh_vs", es, suffix), File("scene_variant_ps", es, suffix), File("scene_variant_discard_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DMeshColor:
+            return {File("scene_mesh_color_vs", es, suffix), File("scene_variant_ps", es, suffix), File("scene_variant_discard_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DMeshAnimated:
+            return {File("scene_mesh_anim_vs", es, suffix), File("scene_variant_ps", es, suffix), File("scene_variant_discard_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DMeshColorAnimated:
+            return {File("scene_mesh_color_anim_vs", es, suffix), File("scene_variant_ps", es, suffix), File("scene_variant_discard_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DGColor:
+            return {File("gbuf_color_vs", es, suffix), File("gbuf_variant_ps", es, suffix), File("gbuf_variant_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DGMesh:
+            return {File("gbuf_mesh_vs", es, suffix), File("gbuf_variant_ps", es, suffix), File("gbuf_variant_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DGMeshColor:
+            return {File("gbuf_mesh_color_vs", es, suffix), File("gbuf_variant_ps", es, suffix), File("gbuf_variant_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DGMeshAnimated:
+            return {File("gbuf_mesh_anim_vs", es, suffix), File("gbuf_variant_ps", es, suffix), File("gbuf_variant_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DGMeshColorAnimated:
+            return {File("gbuf_mesh_color_anim_vs", es, suffix), File("gbuf_variant_ps", es, suffix), File("gbuf_variant_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DHColor:
+            return {File("gbuf_color_vs", es, suffix), File("hdr_variant_ps", es, suffix), File("hdr_variant_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DHMesh:
+            return {File("gbuf_mesh_vs", es, suffix), File("hdr_variant_ps", es, suffix), File("hdr_variant_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DHMeshColor:
+            return {File("gbuf_mesh_color_vs", es, suffix), File("hdr_variant_ps", es, suffix), File("hdr_variant_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DHMeshAnimated:
+            return {File("gbuf_mesh_anim_vs", es, suffix), File("hdr_variant_ps", es, suffix), File("hdr_variant_ps", es, suffix)};
+        case rhi::ProgramId::Scene3DHMeshColorAnimated:
+            return {File("gbuf_mesh_color_anim_vs", es, suffix), File("hdr_variant_ps", es, suffix), File("hdr_variant_ps", es, suffix)};
+        default:
+            return {};
+    }
+}
+
 } // namespace
 
-ShaderSourceGL GetSceneShaderSourceGL(rhi::ProgramId id, rhi::SceneSurface surface, bool es) {
-    ShaderSourceGL source = GetShaderSourceGL(id, es);
+ShaderSourceGL GetSceneShaderSourceGL(rhi::ProgramId id, rhi::SceneSurface surface, bool es, bool motion) {
+    const char* const suffix = motion ? kMotionSuffix : "";
+    ShaderSourceGL source    = SceneSourceGL(id, es, suffix);
     if (const char* const pixel = SurfacePixelFile(id, surface)) {
-        source.mFragment        = File(pixel, es);
+        source.mFragment        = File(pixel, es, suffix);
         source.mFragmentDiscard = source.mFragment;
     }
     return source;
@@ -76,41 +121,31 @@ ShaderSourceGL GetSceneShaderSourceGL(rhi::ProgramId id, rhi::SceneSurface surfa
 ShaderSourceGL GetShaderSourceGL(rhi::ProgramId id, bool es) {
     switch (id) {
         case rhi::ProgramId::Scene3DColor:
-            return {File("scene_color_vs", es), File("scene_variant_ps", es), File("scene_variant_discard_ps", es)};
         case rhi::ProgramId::Scene3DMesh:
-            return {File("scene_mesh_vs", es), File("scene_variant_ps", es), File("scene_variant_discard_ps", es)};
         case rhi::ProgramId::Scene3DMeshColor:
-            return {File("scene_mesh_color_vs", es), File("scene_variant_ps", es), File("scene_variant_discard_ps", es)};
         case rhi::ProgramId::Scene3DMeshAnimated:
-            return {File("scene_mesh_anim_vs", es), File("scene_variant_ps", es), File("scene_variant_discard_ps", es)};
         case rhi::ProgramId::Scene3DMeshColorAnimated:
-            return {File("scene_mesh_color_anim_vs", es), File("scene_variant_ps", es), File("scene_variant_discard_ps", es)};
         case rhi::ProgramId::Scene3DGColor:
-            return {File("gbuf_color_vs", es), File("gbuf_variant_ps", es), File("gbuf_variant_ps", es)};
         case rhi::ProgramId::Scene3DGMesh:
-            return {File("gbuf_mesh_vs", es), File("gbuf_variant_ps", es), File("gbuf_variant_ps", es)};
         case rhi::ProgramId::Scene3DGMeshColor:
-            return {File("gbuf_mesh_color_vs", es), File("gbuf_variant_ps", es), File("gbuf_variant_ps", es)};
         case rhi::ProgramId::Scene3DGMeshAnimated:
-            return {File("gbuf_mesh_anim_vs", es), File("gbuf_variant_ps", es), File("gbuf_variant_ps", es)};
         case rhi::ProgramId::Scene3DGMeshColorAnimated:
-            return {File("gbuf_mesh_color_anim_vs", es), File("gbuf_variant_ps", es), File("gbuf_variant_ps", es)};
         case rhi::ProgramId::Scene3DHColor:
-            return {File("gbuf_color_vs", es), File("hdr_variant_ps", es), File("hdr_variant_ps", es)};
         case rhi::ProgramId::Scene3DHMesh:
-            return {File("gbuf_mesh_vs", es), File("hdr_variant_ps", es), File("hdr_variant_ps", es)};
         case rhi::ProgramId::Scene3DHMeshColor:
-            return {File("gbuf_mesh_color_vs", es), File("hdr_variant_ps", es), File("hdr_variant_ps", es)};
         case rhi::ProgramId::Scene3DHMeshAnimated:
-            return {File("gbuf_mesh_anim_vs", es), File("hdr_variant_ps", es), File("hdr_variant_ps", es)};
         case rhi::ProgramId::Scene3DHMeshColorAnimated:
-            return {File("gbuf_mesh_color_anim_vs", es), File("hdr_variant_ps", es), File("hdr_variant_ps", es)};
+            return SceneSourceGL(id, es, "");
         case rhi::ProgramId::Frame:
             return {File("frame_vs", es), File("frame_ps", es)};
         case rhi::ProgramId::FrameSharp:
             return {File("frame_vs", es), File("frame_sharp_ps", es)};
         case rhi::ProgramId::FrameFxaa:
             return {File("frame_vs", es), File("frame_fxaa_ps", es)};
+        case rhi::ProgramId::FrameTaa:
+            return {File("frame_vs", es), File("frame_taa_ps", es)};
+        case rhi::ProgramId::FrameTaaSharpen:
+            return {File("frame_vs", es), File("frame_taa_sharpen_ps", es)};
         case rhi::ProgramId::Sprite2D:
             return {File("quad2d_vs", es), File("sprite2d_ps", es)};
         case rhi::ProgramId::Color2D:

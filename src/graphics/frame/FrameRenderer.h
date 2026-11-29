@@ -1,5 +1,6 @@
 #pragma once
 #include "graphics/canvas/Canvas.h"
+#include "graphics/frame/TemporalAa.h"
 #include "graphics/rhi/Device.h"
 #include "math/Rect.h"
 
@@ -77,6 +78,9 @@ enum class FrameView : uint8 {
 // всё рисуется в цель сцены (при [RENDER] scale < 1 уменьшенную), EndScene один раз
 // сглаживает её проходом в цель сглаживания (graphics.quality.antialiasing) и
 // растягивает в кадр, дальше всё рисуется в кадр. Кадр без BeginGameFrame - только 2D.
+// При сглаживании по кадрам трёхмерное видов сцены рисуется в цели с вектором
+// движения (rhi::kSceneMotionTarget, у G-фазы rhi::kGBufferMotionTarget), 2D и
+// полноэкранные проходы - в те же цели без него
 // Прошлый кадр цел до первой записи в текущий: его читают снимки паузы, сделанные до
 // начала рисования
 class FrameRenderer final : public CanvasHost {
@@ -99,7 +103,8 @@ public:
     uint32 GetMirrorWidth() const { return mMirrorWidth; }
     uint32 GetMirrorHeight() const { return mMirrorHeight; }
 
-    void BeginGameFrame() { mPhase = FramePhase::Scene; }
+    // Начало кадра со сценой; при сглаживании по кадрам - сдвиг проекции этого кадра
+    void BeginGameFrame();
     // Отложенное освещение главного вида (DeferredRenderer); задаётся до Init
     void SetDeferredLighting(bool enabled) { mDeferredLighting = enabled; }
     bool IsDeferredLighting() const { return mDeferredLighting; }
@@ -213,8 +218,16 @@ private:
     bool InMirrorTarget() const { return mView == FrameView::MirrorTop; }
     // Рисование идёт в уменьшенную цель сцены
     bool InScaledScene() const { return mPhase == FramePhase::Scene && IsSceneScaled() && !InMirrorTarget(); }
-    // Цель текущего рисования: зеркало, цель сцены или кадр
-    rhi::RenderTarget CurrentTarget() const;
+    // Цель текущего рисования: зеркало, цель сцены или кадр; motion - трёхмерное
+    // вида сцены, при сглаживании по кадрам с целью движения
+    rhi::RenderTarget CurrentTarget(bool motion = false) const;
+    // Цели сглаживания по кадрам и цель сцены с целью движения; false - не создались
+    bool PrepareTaaTargets();
+    void ReleaseTaaTargets();
+    // Вектор движения и сдвиг проекции текущего вида (Scene3D)
+    void ApplyMotionView();
+    // Цель сцены, в том числе с целью движения
+    bool IsSceneTarget(rhi::RenderTarget target) const { return target == mSceneTarget || (target.IsValid() && target == mSceneMotionTarget); }
     // Открыть цель текущего рисования; вьюпорт игры в координатах кадра, nullptr - вся цель
     bool BindCurrent(const Rect* viewport);
     void PrepareMirrorTarget(uint32 width, uint32 height);
@@ -289,6 +302,15 @@ private:
     // кадр, иначе копируется в mSceneTexture
     rhi::Texture mAaTexture;
     rhi::RenderTarget mAaTarget;
+    TemporalAa mTemporalAa;
+    // mSceneTarget с целью движения mSceneMotionTexture
+    rhi::RenderTarget mSceneMotionTarget;
+    rhi::Texture mSceneMotionTexture;
+    // Кадр сглаживается по кадрам; трёхмерное вида Main рисовалось в цель движения;
+    // история обновлена
+    bool mTaaFrame {};
+    bool mTaaDrawn {};
+    bool mTaaResolved {};
     bool mPassOpen {};
     rhi::RenderTarget mPassTarget;
     // Цель ещё не открывалась в этом кадре: первое открытие очищает её

@@ -20,6 +20,8 @@ struct SLANG_ParameterGroup_SceneObject_natural_0
     int4 gObjectFlags_0;
     float4  gEnvMatrix_0[int(4)];
     float4 gEnvCamera_0;
+    _MatrixStorage_float4x4natural_0 gPrevWorld_0;
+    float4 gObjectMotion_0;
 };
 
 cbuffer SceneObject_0 : register(b3)
@@ -1478,10 +1480,15 @@ float4 HdrResult_0(GVSOut_0 i_4, GStages_0 s_6, float3 normal_6)
     return float4(lerp(SrgbToLinear_0(SceneEnvironment_0.gFogColor_0.xyz), color_2, (float3)fog_1), s_6.c1_0.w);
 }
 
-float4 PSForwardHdr(GVSOut_0 i_5) : SV_TARGET
+float4 HdrOut_0(GVSOut_0 i_5, float4 color_3)
 {
-    float3 normal_7 = FacingNormal_0(i_5.normal_1.xyz, i_5.view_0.xyz);
-    GStages_0 _S85 = ShadeStages_0(i_5, float4(SceneMaterial_0.gMatDiffuse_0.xyz, LitAlpha_0()), (SceneObject_0.gObjectFlags_0.x & int(2)) != int(0));
-    return HdrResult_0(i_5, _S85, normal_7);
+    return color_3;
+}
+
+float4 PSForwardHdr(GVSOut_0 i_6) : SV_TARGET
+{
+    float3 normal_7 = FacingNormal_0(i_6.normal_1.xyz, i_6.view_0.xyz);
+    GStages_0 _S85 = ShadeStages_0(i_6, float4(SceneMaterial_0.gMatDiffuse_0.xyz, LitAlpha_0()), (SceneObject_0.gObjectFlags_0.x & int(2)) != int(0));
+    return HdrOut_0(i_6, HdrResult_0(i_6, _S85, normal_7));
 }
 

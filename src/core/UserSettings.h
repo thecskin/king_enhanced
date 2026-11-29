@@ -17,6 +17,8 @@ struct GraphicsQualitySettings : config::Section<GraphicsQualitySettings, config
     CONFIG_FIELD(bool, cleanTextureEdges, true, {.label = "Чистые края полупрозрачных текстур"})
     // Сглаживание краёв трёхмерной сцены; действует со следующего кадра
     CONFIG_FIELD(DisplaySettings::Antialiasing, antialiasing, DisplaySettings::Antialiasing::Off, {.label = "Сглаживание", .names = DisplaySettings::kAntialiasingNames})
+    // Сила повышения резкости после сглаживания по кадрам (taa): 0 - без него
+    CONFIG_FIELD(float, taaSharpen, 0.25f, {.min = 0.0, .max = 1.0, .label = "Резкость TAA", .format = "%.2f"})
 };
 
 // Графика: группа graphics

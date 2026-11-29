@@ -18,12 +18,14 @@ struct DisplaySettings : config::Section<DisplaySettings, config::Scope::User> {
     enum class Antialiasing : uint8 {
         Off,
         Fxaa,
+        // По кадрам: сдвиг проекции, история по векторам движения, повышение резкости
+        Taa,
     };
-    static constexpr uint32 kAntialiasingModeCount = 2;
+    static constexpr uint32 kAntialiasingModeCount = 3;
 
     static constexpr const char* kFrameSizeNames[]                          = {"monitor", "custom", "menu"};
     static constexpr const char* kLightingNames[]                           = {"forward", "deferred"};
-    static constexpr const char* kAntialiasingNames[kAntialiasingModeCount] = {"off", "fxaa"};
+    static constexpr const char* kAntialiasingNames[kAntialiasingModeCount] = {"off", "fxaa", "taa"};
 
     // Номер монитора в порядке перечисления; -1 и номер вне списка - основной
     CONFIG_FIELD(int32, monitor, -1, {.min = -1, .max = 64})

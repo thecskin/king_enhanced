@@ -414,7 +414,49 @@ bool DeferredRenderer::PrepareTargets(uint32 width, uint32 height) {
     return mGBufferTarget.IsValid() && mLightTarget.IsValid() && mLateTarget.IsValid();
 }
 
+bool DeferredRenderer::PrepareMotionTargets(rhi::Texture motion) {
+    if (!mGBufferTarget.IsValid() || !motion.IsValid()) {
+        return false;
+    }
+    if (mGBufferMotionTarget.IsValid() && mMotion == motion) {
+        return true;
+    }
+    ReleaseMotionTargets();
+    rhi::RenderTargetDesc target;
+    target.mColor[0]                         = mAlbedo;
+    target.mColor[1]                         = mNormal;
+    target.mColor[2]                         = mFog;
+    target.mColor[3]                         = mLight;
+    target.mColor[rhi::kGBufferMotionTarget] = motion;
+    target.mDepth                            = mDepth;
+    mGBufferMotionTarget                     = mDevice->CreateRenderTarget(target);
+    target                                   = {};
+    target.mColor[0]                         = mLight;
+    target.mColor[rhi::kSceneMotionTarget]   = motion;
+    target.mDepth                            = mDepth;
+    mLateMotionTarget                        = mDevice->CreateRenderTarget(target);
+    mMotion                                  = motion;
+    if (!mGBufferMotionTarget.IsValid() || !mLateMotionTarget.IsValid()) {
+        ReleaseMotionTargets();
+        return false;
+    }
+    return true;
+}
+
+void DeferredRenderer::ReleaseMotionTargets() {
+    if (mDevice) {
+        for (rhi::RenderTarget* target : {&mGBufferMotionTarget, &mLateMotionTarget}) {
+            if (target->IsValid()) {
+                mDevice->DestroyRenderTarget(*target);
+            }
+            *target = {};
+        }
+    }
+    mMotion = {};
+}
+
 void DeferredRenderer::ReleaseTargets() {
+    ReleaseMotionTargets();
     ReleaseScreenReflections();
     mSsrFailed      = false;
     mSsrTraceFailed = false;

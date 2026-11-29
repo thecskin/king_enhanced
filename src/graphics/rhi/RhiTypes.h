@@ -134,7 +134,8 @@ struct TextureDesc {
     uint32 mLayers {1};
 };
 
-constexpr uint32 kMaxColorTargets = 4;
+// G-буфер и вектор движения
+constexpr uint32 kMaxColorTargets = 5;
 
 // Вложение цели: слой массива или грань куба и уровень мипа
 struct TargetAttachment {
