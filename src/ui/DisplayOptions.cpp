@@ -75,6 +75,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Толщина дорог и рамки на карте. 100% - автоматически: на экранах выше 1200 точек линии растут вместе с экраном",
     "Иконки и подписи",
     "Размер иконок и подписей на карте. 100% - автоматически: на экранах выше 1200 точек они растут вместе с экраном",
+    "Лампы тоннелей",
+    "Лампы, нарисованные на стенах и потолке тоннелей, освещают дорогу и машины. Выключено - лампы как в оригинале: только рисунок на стене",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -143,6 +145,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Width of the roads and the frame on the map. 100% - automatic: on screens taller than 1200 pixels the lines grow with the screen",
     "Icons and labels",
     "Size of the icons and labels on the map. 100% - automatic: on screens taller than 1200 pixels they grow with the screen",
+    "Tunnel lamps",
+    "The lamps painted on tunnel walls and ceilings light the road and vehicles. Off - the lamps as in the original: a picture on the wall",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {

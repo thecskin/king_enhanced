@@ -6,6 +6,7 @@
 #include "game/world/CascadeShadows.h"
 #include "game/world/EnvProbeViews.h"
 #include "game/world/OffscreenLamps.h"
+#include "game/world/PaintedLamps.h"
 #include "game/world/ShadowViews.h"
 #include "graphics/frame/FrameRenderer.h"
 
