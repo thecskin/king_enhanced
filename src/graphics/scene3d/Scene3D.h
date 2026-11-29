@@ -132,6 +132,9 @@ enum : int32 {
     kGObjectWaterEnv      = 0x80,
     kGObjectLightSetShift = 8,
     kGObjectEnvStageShift = 16,
+    // Запечённое: статический меш модуля без нормалей, цвет вершин уже держит солнце и
+    // луну; в G-буфер - неосвещаемое, которое освещают лампы и фары (с набором ламп)
+    kGObjectBaked = 0x40000,
 };
 
 // Отрисовка статического меша из арены модуля
@@ -230,6 +233,8 @@ public:
     void SetWaterReflections(bool enabled) { mWaterReflections = enabled; }
     // Мокрое G-прохода рисуется вариантом с лужами (маска луж в G-буфере)
     void SetPuddles(bool enabled) { mPuddles = enabled; }
+    // Лампы и фары освещают запечённое в G-фазе
+    void SetBakedLight(bool enabled) { mBakedLight = enabled; }
     // gObjectFlags.x освещаемого: свет, блик и набор ламп
     int32 GLitFlags() const { return scene3d::kGObjectLit | scene3d::kGObjectSpecular | static_cast<int32>(mLightSet << scene3d::kGObjectLightSetShift); }
     // gObjectFlags.x листвы: свет без блика и набор ламп
@@ -471,6 +476,7 @@ private:
     bool mWetReflections {};
     bool mWaterReflections {};
     bool mPuddles {};
+    bool mBakedLight {};
 
     RenderMatrix mWorld {};
     Rect mViewport {};

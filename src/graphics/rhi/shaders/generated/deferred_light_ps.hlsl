@@ -989,45 +989,71 @@ float4 PSLight(VSOut_0 i_1) : SV_TARGET
     float4 g2_0 = tex2_0.Sample(tex2Sampler_0, i_1.uv_6);
     float fog_0 = g2_0.w;
     float3 _S75 = float3(0.0, 0.0, 0.0);
-    float3 lit_5;
+    bool baked_0;
+    if(kind_0 == int(0))
+    {
+        baked_0 = (encoded_0 & int(2048)) != int(0);
+    }
+    else
+    {
+        baked_0 = false;
+    }
+    bool _S76;
     if((kind_0 & int(1)) != int(0))
     {
-        float _S76;
+        _S76 = true;
+    }
+    else
+    {
+        _S76 = baked_0;
+    }
+    float3 lit_5;
+    if(_S76)
+    {
+        float _S77;
         if(kind_0 == int(3))
         {
-            _S76 = 0.5;
+            _S77 = 0.5;
         }
         else
         {
-            _S76 = 0.0;
+            _S77 = 0.0;
         }
         float4 g0_0 = tex0_0.Sample(tex0Sampler_0, i_1.uv_6);
-        float3 _S77 = GBufferNormal_0(g1_1);
-        float _S78 = GBufferPowerCode_0(g1_1.z);
-        float _S79 = (exp2((_S78 * 8.0)));
+        float3 _S78 = GBufferNormal_0(g1_1);
+        float _S79 = GBufferPowerCode_0(g1_1.z);
+        float _S80 = (exp2((_S79 * 8.0)));
         float power_1;
         if((encoded_0 & int(1024)) != int(0))
         {
-            g0_0[int(3)] = g0_0.w * DeferredLighting_0.gWet_0.x * lerp(1.0, DeferredLighting_0.gWet_0.w, saturate(_S78) * DeferredLighting_0.gWet_0.z);
+            g0_0[int(3)] = g0_0.w * DeferredLighting_0.gWet_0.x * lerp(1.0, DeferredLighting_0.gWet_0.w, saturate(_S79) * DeferredLighting_0.gWet_0.z);
             power_1 = DeferredLighting_0.gWet_0.y;
         }
         else
         {
-            power_1 = _S79;
+            power_1 = _S80;
         }
         float3 pos_7 = ViewPosition_0(i_1.uv_6, tex3_0.Sample(tex3Sampler_0, i_1.uv_6));
-        float3 _S80 = normalize(- pos_7);
+        float3 _S81 = normalize(- pos_7);
         float3 diffuse_1 = _S75;
         float3 specular_1 = _S75;
         int2 cluster_0 = ClusterCell_0((i_1.uv_6 * DeferredLighting_0.gTargetSize_0.xy - DeferredLighting_0.gViewport_0.xy) * DeferredLighting_0.gViewport_0.zw, pos_7.z, DeferredLighting_0.gClusters_0);
         uint header_0 = tex5_0.Load(int3(cluster_0.x, cluster_0.y, int(0)));
-        int _S81 = int(header_0 >> 12U);
+        int _S82 = int(header_0 >> 12U);
         int directional_0 = min(DeferredLighting_0.gLightCount_0.x, int(8));
-        int _S82 = directional_0 + int(header_0 & 4095U);
-        int n_2 = int(0);
+        int _S83 = directional_0 + int(header_0 & 4095U);
+        int n_2;
+        if(baked_0)
+        {
+            n_2 = directional_0;
+        }
+        else
+        {
+            n_2 = int(0);
+        }
         for(;;)
         {
-            if(n_2 < _S82)
+            if(n_2 < _S83)
             {
             }
             else
@@ -1041,20 +1067,43 @@ float4 PSLight(VSOut_0 i_1) : SV_TARGET
             }
             else
             {
-                int index_0 = _S81 + n_2 - directional_0;
+                int index_0 = _S82 + n_2 - directional_0;
                 k_2 = int(tex6_0.Load(int3(index_0 & int(511), index_0 >> int(9), int(0))));
             }
             DeferredLight_0 light_6 = FetchLight_0(k_2);
-            bool _S83;
             if(light_6.spot_0.z != 0.0)
             {
-                _S83 = !InLightSet_0(_S74, k_2);
+                _S76 = !InLightSet_0(_S74, k_2);
             }
             else
             {
-                _S83 = false;
+                _S76 = false;
             }
-            if(_S83)
+            if(_S76)
+            {
+                n_2 = n_2 + int(1);
+                continue;
+            }
+            int type_1 = int(light_6.color_0.w);
+            bool _S84;
+            if(baked_0)
+            {
+                _S84 = type_1 != int(4);
+            }
+            else
+            {
+                _S84 = false;
+            }
+            bool _S85;
+            if(_S84)
+            {
+                _S85 = light_6.position_0.w > 80.0;
+            }
+            else
+            {
+                _S85 = false;
+            }
+            if(_S85)
             {
                 n_2 = n_2 + int(1);
                 continue;
@@ -1062,22 +1111,26 @@ float4 PSLight(VSOut_0 i_1) : SV_TARGET
             float visibility_1;
             if(light_6.shadow_0.x > 0.5)
             {
-                float _S84 = ShadowVisibility_0(light_6, pos_7, _S77, i_1.pos_6.xy);
+                float _S86 = ShadowVisibility_0(light_6, pos_7, _S78, i_1.pos_6.xy);
                 if(n_2 < directional_0)
                 {
                     light_6.color_0.xyz = light_6.color_0.xyz * CascadeDebugTint_0(light_6, pos_7);
                 }
-                visibility_1 = _S84;
+                visibility_1 = _S86;
             }
             else
             {
                 visibility_1 = 1.0;
             }
-            AccumulateLight_0(light_6, pos_7, _S77, _S80, power_1, visibility_1, _S76, diffuse_1, specular_1);
+            AccumulateLight_0(light_6, pos_7, _S78, _S81, power_1, visibility_1, _S77, diffuse_1, specular_1);
             n_2 = n_2 + int(1);
         }
-        float3 _S85 = (float3)1.0;
-        lit_5 = g0_0.xyz * min(diffuse_1, _S85) + min(g0_0.w * specular_1, _S85);
+        if(baked_0)
+        {
+            diffuse_1 = diffuse_1 * DeferredLighting_0.gTonemap_0.y;
+        }
+        float3 _S87 = (float3)1.0;
+        lit_5 = g0_0.xyz * min(diffuse_1, _S87) + min(g0_0.w * specular_1, _S87);
     }
     else
     {

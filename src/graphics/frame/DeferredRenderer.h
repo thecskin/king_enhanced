@@ -11,6 +11,8 @@ struct VehicleLight;
 
 // Ключ [RENDER] exposure: множитель света перед тонмаппингом отложенного освещения
 inline float gDeferredExposure = 1.0f;
+// Доля света ламп и фар на запечённом (render.bakedLight)
+inline float gDeferredBakedLight = 0.3f;
 // Ключ [RENDER] lamps=global: лампа поддерева светит всем пикселям в своей
 // дальности. По умолчанию - только своему поддереву, как в forward
 inline bool gDeferredGlobalLamps = true;
