@@ -497,6 +497,18 @@ void Scene3D::SetCabDimming(float own, float ceiling) {
     }
 }
 
+void Scene3D::SetDials(const float (&dials)[6][4], const float (&tint)[4], const float (&clipToWorld)[16], const float (&viewport)[4]) {
+    const rhi::SceneEnvironmentConstants& current = mEnvironment.mCurrent;
+    if (memcmp(current.dials, dials, sizeof(dials)) != 0 || memcmp(current.dialTint, tint, sizeof(tint)) != 0 || memcmp(current.dialClipToWorld, clipToWorld, sizeof(clipToWorld)) != 0 ||
+        memcmp(current.dialViewport, viewport, sizeof(viewport)) != 0) {
+        rhi::SceneEnvironmentConstants& edit = Edit(mEnvironment, rhi::kSceneBlockEnvironment);
+        memcpy(edit.dials, dials, sizeof(dials));
+        memcpy(edit.dialTint, tint, sizeof(tint));
+        memcpy(edit.dialClipToWorld, clipToWorld, sizeof(clipToWorld));
+        memcpy(edit.dialViewport, viewport, sizeof(viewport));
+    }
+}
+
 void Scene3D::SetViewport(const Rect* viewport) {
     mViewportSet = viewport != nullptr;
     if (viewport) {

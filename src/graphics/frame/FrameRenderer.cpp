@@ -360,6 +360,9 @@ bool FrameRenderer::BindTarget(rhi::RenderTarget target, const Rect* viewport) {
         out.mHeight = static_cast<float>(height);
     }
     mDevice->SetViewport(out);
+    if (mView == FrameView::Cab) {
+        mCabViewport = out;
+    }
     return true;
 }
 
