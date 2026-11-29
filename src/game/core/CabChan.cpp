@@ -153,7 +153,7 @@ void CabChan::RenderCabView() {
         mGlassElement->mFaceRuns[0] = mGlassRun;
     }
     gFrameRenderer.BeginView(FrameView::Cab);
-    gCabLight.Begin(*m_pTheGame);
+    gCabLight.Begin(*m_pTheGame, *gViewerInstance);
     SceneElement::ProcessRender();
     gCabLight.End();
     gFrameRenderer.EndView();
