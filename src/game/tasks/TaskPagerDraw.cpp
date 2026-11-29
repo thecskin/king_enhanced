@@ -26,6 +26,7 @@
 #include "ui/menu/ingame/MenuInGameGas.h"
 #include "ui/menu/ingame/MenuInGameService.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -477,14 +478,15 @@ void TaskPager::Draw() {
     const int32 drawCounter = redraw ? mDrawCounter : ++mDrawCounter;
 
     // Средняя длительность кадра и производный "fps"
+    // С фиксированным шагом тики идут проходами расчёта, а не кадрами: длину кадра считает игра
     TheGame* const game   = gTheGame;
     const int32 tickPlus1 = game->mTaskManager.mTickCount + 1;
-    double avgFrame       = game->mTimePassed / static_cast<double>(tickPlus1);
+    double avgFrame       = game->IsFixedStepActive() ? game->GetAverageFrameLength() : game->mTimePassed / static_cast<double>(tickPlus1);
     // NaN уходит в кламп
     if (!(avgFrame >= 0.001)) {
         avgFrame = 0.001;
     }
-    int32 fps = static_cast<int32>(1.0 / avgFrame);
+    int32 fps = std::max(1, static_cast<int32>(1.0 / avgFrame));
     // Мигание (топливо и износ на исходе, тревога) - раз в секунду и поверх меню
     const int32 blinkPeriod = fps;
 
