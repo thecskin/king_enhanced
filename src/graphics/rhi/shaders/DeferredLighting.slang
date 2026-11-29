@@ -7,11 +7,12 @@ struct DeferredLight {
     // rgb - цвет в линейном пространстве, w - тип (rhi::DeferredLightType)
     float4 color;
     // xyz - направление луча в пространстве вида, w - показатель спада конуса;
-    // у луча фары - обёртка Ламберта
+    // у луча фары и мягкого конуса - обёртка Ламберта
     float4 direction;
-    // затухание a0, a1, a2; w - у луча фары начало света вдоль оси
+    // затухание a0, a1, a2; w - у луча фары и мягкого конуса начало света вдоль оси
     float4 attenuation;
-    // косинусы половин внутреннего и внешнего углов конуса, z - 1 у лампы поддерева;
+    // косинусы половин внутреннего и внешнего углов конуса, z - 1 у лампы поддерева,
+    // w - у мягкого конуса доля блика;
     // у луча фары тангенсы: x - горячая полоса, y - её полуширина, w - мягкость края отсечки
     float4 spot;
     // луч фары: xyz - "вверх" поперёк оси, w - знак правой стороны
@@ -30,6 +31,7 @@ struct DeferredLight {
 static const int kLightSpot        = 2;
 static const int kLightDirectional = 3;
 static const int kLightBeam        = 4;
+static const int kLightCone        = 5;
 // Луч фары набирает силу за началом света s на участке sqrt(s * kBeamStartFadeScale)
 static const float kBeamStartFadeScale = 0.5;
 
@@ -132,6 +134,7 @@ void AccumulateLight(DeferredLight light, float3 pos, float3 normal, float3 toEy
     float3 toLight;
     float strength = 1.0;
     float wrap     = surfaceWrap;
+    float glossy   = 1.0;
     if (type == kLightDirectional) {
         toLight = -light.direction.xyz;
     } else {
@@ -163,6 +166,17 @@ void AccumulateLight(DeferredLight light, float3 pos, float3 normal, float3 toEy
             float fade   = sqrt(start * kBeamStartFadeScale);
             float onset  = fade > 0.0 ? smoothstep(start, start + fade, along) : 1.0;
             strength *= BeamProfile(light, dot(-delta, right) / along, dot(-delta, light.up.xyz) / along) * onset;
+        } else if (type == kLightCone) {
+            float start = light.attenuation.w;
+            float along = dot(-delta, light.direction.xyz);
+            if (along <= start) {
+                return;
+            }
+            wrap        = max(wrap, light.direction.w);
+            glossy      = light.spot.w;
+            float fade  = sqrt(start * kBeamStartFadeScale);
+            float onset = fade > 0.0 ? smoothstep(start, start + fade, along) : 1.0;
+            strength *= smoothstep(light.spot.y, light.spot.x, along / dist) * onset;
         }
     }
     strength *= visibility;
@@ -176,7 +190,7 @@ void AccumulateLight(DeferredLight light, float3 pos, float3 normal, float3 toEy
         return;
     }
     float3 halfway = normalize(toLight + toEye);
-    specular += light.color.rgb * pow(max(dot(normal, halfway), 0.0), power) * strength;
+    specular += light.color.rgb * pow(max(dot(normal, halfway), 0.0), power) * strength * glossy;
 }
 
 // Приведение: экспозиция, сжатие ярче 1, перевод в sRGB. До 1 по наибольшему

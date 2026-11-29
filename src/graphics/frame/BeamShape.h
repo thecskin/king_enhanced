@@ -3,6 +3,7 @@
 
 struct BeamSettings;
 struct LowBeamSettings;
+struct ConeBeamSettings;
 
 // Профиль луча, выведенный из BeamSettings: тангенсы углов от оси, как их читает
 // шейдер. Ось наклонена вниз на mTilt; h - отклонение вправо, v - вверх
@@ -29,9 +30,17 @@ struct BeamShape {
     // Доля силы вне горячей полосы
     float mOutsideHot {};
     bool mCutTop {};
+    // Затухание 1 / (kBeamAttenuation0 + mAttenuation2 * d^2)
+    float mAttenuation2 {};
+    // Круглый конус мягкого луча: сила - smoothstep косинуса угла от оси между
+    // mConeOuter и mConeInner; поля профиля со срезом описывают его рамку
+    bool mCone {};
+    float mConeInner {};
+    float mConeOuter {};
 
     static BeamShape From(const BeamSettings& beam);
     static BeamShape From(const LowBeamSettings& beam);
+    static BeamShape From(const ConeBeamSettings& beam);
     // Множитель силы по направлению (h, v), 0..1
     float Profile(float h, float v) const;
     // Середина верхней границы при отклонении h

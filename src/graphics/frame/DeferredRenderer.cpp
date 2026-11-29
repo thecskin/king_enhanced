@@ -34,6 +34,7 @@ constexpr float kBeamWeightFloor = 0.05f;
 constexpr float kTailLightHalfShare  = 0.25f;
 constexpr float kTailLightInnerAngle = 50.0f;
 constexpr float kTailLightOuterAngle = 85.0f;
+constexpr float kRoadPoolGloss       = 0.0f;
 // Вес слоя отражения мокрой дороги при полном дожде, который задаёт погода: вес
 // отражения куба - доля этого веса
 constexpr float kFullWetLayer = 0.2f;
@@ -438,6 +439,8 @@ void DeferredRenderer::ReleaseTargets() {
 
 void DeferredRenderer::BeginView() {
     ++mViewSerial;
+    mLastDirectionalBrightness = mDirectionalBrightness;
+    mDirectionalBrightness     = 0.0f;
     mLights.clear();
     mLightSets.assign(1, {});
     gScene3D.SetLightSet(0);
@@ -451,6 +454,9 @@ int32 DeferredRenderer::AddLight(const RenderLight& light, float range, bool sub
     if (mLights.size() >= rhi::kDeferredMaxLights) {
         ++counters.mDropped;
         return -1;
+    }
+    if (light.mType == rhi::kDeferredLightDirectional && !subtree) {
+        mDirectionalBrightness = std::max(mDirectionalBrightness, 0.3f * light.mDiffuse.mR + 0.59f * light.mDiffuse.mG + 0.11f * light.mDiffuse.mB);
     }
     const bool scoped                = subtree && (!gDeferredGlobalLamps || keepScoped);
     const int32 index                = static_cast<int32>(mLights.size());
@@ -495,7 +501,37 @@ int32 DeferredRenderer::AddVehicleLight(const VehicleLight& light) {
     const HeadlightSettings& setup   = gHeadlightSettings;
     const float* color               = nullptr;
     float intensity                  = 1.0f;
-    if (light.mKind == VehicleLight::Kind::LowBeam || light.mKind == VehicleLight::Kind::HighBeam) {
+    const bool beam                  = light.mKind == VehicleLight::Kind::LowBeam || light.mKind == VehicleLight::Kind::HighBeam;
+    if (light.mKind == VehicleLight::Kind::RoadPool) {
+        const RoadPoolSettings& pool = light.mSlot == 0 ? setup.nearPool : setup.farPool;
+        color                        = pool.color.data();
+        intensity                    = pool.brightness * light.mStrength;
+        SetVector(out.position, light.mPosition);
+        SetVector(out.direction, light.mDirection.Normalized());
+        out.color[3]       = static_cast<float>(rhi::kDeferredLightCone);
+        out.position[3]    = setup.roadPoolRange;
+        out.attenuation[0] = 1.0f;
+        out.attenuation[2] = 1.0f / (pool.falloff * pool.falloff);
+        out.spot[0]        = cosf(pool.inner * kDegToRad);
+        out.spot[1]        = cosf(pool.outer * kDegToRad);
+        out.spot[3]        = kRoadPoolGloss;
+    } else if (beam && HeadlightSettings::Look() == HeadlightLook::Soft) {
+        // Ось мягкого луча уже наведена на дорогу (Vehicle::GatherLights)
+        const BeamShape s = setup.Shape(light.mKind == VehicleLight::Kind::HighBeam);
+        color             = s.mColor;
+        intensity         = s.mIntensity * light.mStrength;
+        SetVector(out.position, light.mPosition);
+        SetVector(out.direction, light.mDirection.Normalized());
+        out.color[3]       = static_cast<float>(rhi::kDeferredLightCone);
+        out.position[3]    = s.mRange;
+        out.direction[3]   = s.mWrap;
+        out.attenuation[0] = kBeamAttenuation0;
+        out.attenuation[2] = s.mAttenuation2;
+        out.attenuation[3] = s.mStart;
+        out.spot[0]        = s.mConeInner;
+        out.spot[1]        = s.mConeOuter;
+        out.spot[3]        = setup.softBeamGloss;
+    } else if (beam) {
         const BeamShape s   = setup.Shape(light.mKind == VehicleLight::Kind::HighBeam);
         const BeamAxes axes = BeamAxes::From(light, s.mTilt);
         color               = s.mColor;
@@ -553,7 +589,8 @@ void DeferredRenderer::SetLightShadow(int32 index, int32 view, float strength, f
     light.shadow[1]                    = strength;
     light.shadow[2]                    = normalOffset;
     light.shadow[3]                    = light.attenuation[3];
-    if (static_cast<uint32>(light.color[3]) == rhi::kDeferredLightBeam) {
+    const uint32 type                  = static_cast<uint32>(light.color[3]);
+    if (type == rhi::kDeferredLightBeam || type == rhi::kDeferredLightCone) {
         light.attenuation[3] = beamStart;
     }
 }
@@ -621,7 +658,7 @@ bool DeferredRenderer::SelectObjectLights(const float* sphere, uint32 set, const
             continue;
         }
         // Конус и луч - только объектам, чью сферу задевает их конус
-        if (type == rhi::kDeferredLightSpot || type == rhi::kDeferredLightBeam) {
+        if (type == rhi::kDeferredLightSpot || type == rhi::kDeferredLightBeam || type == rhi::kDeferredLightCone) {
             if (!LightClusters::TouchesSphere(LightClusters::BoundsOf(light), sphere, radius)) {
                 continue;
             }

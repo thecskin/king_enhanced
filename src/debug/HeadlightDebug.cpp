@@ -1,3 +1,4 @@
+#include "core/UserSettings.h"
 #include "core/config/Registry.h"
 #include "debug/DebugPanel.h"
 #include "debug/DebugUi.h"
@@ -132,6 +133,32 @@ bool DrawTail(const char* id, TailLightSettings& t, float* kelvin) {
     bool c = t.DrawField(t.brightness);
     c |= ColorAndTemperature(t, kelvin);
     c |= t.DrawField(t.range);
+    ImGui::PopID();
+    return c;
+}
+
+bool DrawCone(const char* id, ConeBeamSettings& b) {
+    ImGui::PushID(id);
+    bool c = b.DrawField(b.brightness);
+    c |= b.DrawField(b.color);
+    c |= b.DrawField(b.range);
+    c |= b.DrawField(b.falloff);
+    c |= b.DrawField(b.inner);
+    c |= b.DrawField(b.outer);
+    c |= b.DrawField(b.aim);
+    c |= b.DrawField(b.start);
+    ImGui::PopID();
+    return c;
+}
+
+bool DrawPool(const char* id, RoadPoolSettings& p) {
+    ImGui::PushID(id);
+    bool c = p.DrawField(p.brightness);
+    c |= p.DrawField(p.color);
+    c |= p.DrawField(p.height);
+    c |= p.DrawField(p.falloff);
+    c |= p.DrawField(p.inner);
+    c |= p.DrawField(p.outer);
     ImGui::PopID();
     return c;
 }
@@ -319,6 +346,8 @@ void DrawHeadlightSection() {
 
     ImGui::Checkbox("Фары лучами", &gDeferredHeadlightCones);
     ImGui::SetItemTooltip("Лучи от фар машин, стоп-сигналы и задний ход (deferred); выключено - прожекторы над пятном, как в forward\n(dev/render.json: headlightCones; панель в файл не пишет)");
+    gGraphicsQuality.DrawField(gGraphicsQuality.headlights);
+    ImGui::SetItemTooltip("Выбор игрока (settings.json: graphics.quality.headlights); панель в файл не пишет");
     changed |= s.DrawField(s.gain);
     changed |= s.DrawField(s.maxDistance);
 
@@ -347,13 +376,31 @@ void DrawHeadlightSection() {
 
     DrawPreviewOptions();
 
-    if (ImGui::CollapsingHeader("Ближний свет", ImGuiTreeNodeFlags_DefaultOpen)) {
-        changed |= DrawLowBeam(s.lowBeam, &sKelvin[0]);
-    }
-    if (ImGui::CollapsingHeader("Дальний свет")) {
-        ImGui::PushID("high");
-        changed |= DrawBeam(s.highBeam, &sKelvin[1]);
-        ImGui::PopID();
+    if (HeadlightSettings::Look() == HeadlightLook::Soft) {
+        changed |= s.DrawField(s.softDayShare);
+        if (ImGui::CollapsingHeader("Мягкий ближний", ImGuiTreeNodeFlags_DefaultOpen)) {
+            changed |= DrawCone("softlow", s.softLowBeam);
+        }
+        if (ImGui::CollapsingHeader("Мягкий дальний")) {
+            ImGui::TextDisabled("Добавляется к лучам ближнего");
+            changed |= DrawCone("softhigh", s.softHighBeam);
+        }
+        if (ImGui::CollapsingHeader("Пятно на дороге")) {
+            changed |= DrawPool("nearpool", s.nearPool);
+        }
+        if (ImGui::CollapsingHeader("Дальнее пятно")) {
+            ImGui::TextDisabled("У дальнего света, дальше по дороге");
+            changed |= DrawPool("farpool", s.farPool);
+        }
+    } else {
+        if (ImGui::CollapsingHeader("Ближний свет", ImGuiTreeNodeFlags_DefaultOpen)) {
+            changed |= DrawLowBeam(s.lowBeam, &sKelvin[0]);
+        }
+        if (ImGui::CollapsingHeader("Дальний свет")) {
+            ImGui::PushID("high");
+            changed |= DrawBeam(s.highBeam, &sKelvin[1]);
+            ImGui::PopID();
+        }
     }
     if (ImGui::CollapsingHeader("Точка фары")) {
         ImGui::TextDisabled("Откуда выходит луч ближнего и дальнего: сдвиг от точки фары в техданных в осях машины");

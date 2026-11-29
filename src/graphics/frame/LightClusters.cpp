@@ -118,7 +118,7 @@ LightClusters::Bounds LightClusters::BoundsOf(const rhi::DeferredLightConstants&
     const uint32 type = static_cast<uint32>(light.color[3]);
     bool cone         = false;
     float halfAngle   = 0.0f;
-    if (type == rhi::kDeferredLightSpot) {
+    if (type == rhi::kDeferredLightSpot || type == rhi::kDeferredLightCone) {
         halfAngle = std::acos(std::clamp(light.spot[1], -1.0f, 1.0f));
         cone      = halfAngle < kHalfPi;
     } else if (type == rhi::kDeferredLightBeam) {

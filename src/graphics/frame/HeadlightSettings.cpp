@@ -1,10 +1,20 @@
 #include "graphics/frame/HeadlightSettings.h"
 
+#include "core/UserSettings.h"
+#include "math/Angles.h"
+#include "math/SmoothStep.h"
+
 #include <algorithm>
+#include <cmath>
 
 HeadlightSettings gHeadlightSettings;
 
 namespace {
+
+// Пик силы света дня - в 14 часов; сутки - 24 часа
+constexpr double kDaylightPeakHour = 14.0;
+constexpr double kHoursPerDay      = 24.0;
+constexpr double kDaylightShift    = 0.5;
 
 void SanitizeColor(LightColor& color) {
     for (float& channel : color) {
@@ -26,6 +36,26 @@ void SanitizeTail(TailLightSettings& tail) {
     tail.brightness = std::clamp(tail.brightness, 0.0f, 100.0f);
     SanitizeColor(tail.color);
     tail.range = std::clamp(tail.range, 0.5f, 100.0f);
+}
+
+void SanitizeCone(ConeBeamSettings& beam) {
+    beam.brightness = std::clamp(beam.brightness, 0.0f, 100.0f);
+    SanitizeColor(beam.color);
+    beam.range   = std::clamp(beam.range, 5.0f, 1000.0f);
+    beam.falloff = std::clamp(beam.falloff, 1.0f, 500.0f);
+    beam.inner   = std::clamp(beam.inner, 0.5f, 80.0f);
+    beam.outer   = std::clamp(beam.outer, beam.inner + 0.5f, 85.0f);
+    beam.aim     = std::clamp(beam.aim, 2.0f, 500.0f);
+    beam.start   = std::clamp(beam.start, 0.0f, beam.range * 0.5f);
+}
+
+void SanitizePool(RoadPoolSettings& pool) {
+    pool.brightness = std::clamp(pool.brightness, 0.0f, 100.0f);
+    SanitizeColor(pool.color);
+    pool.height  = std::clamp(pool.height, 1.0f, 200.0f);
+    pool.falloff = std::clamp(pool.falloff, 1.0f, 500.0f);
+    pool.inner   = std::clamp(pool.inner, 0.5f, 80.0f);
+    pool.outer   = std::clamp(pool.outer, pool.inner + 0.5f, 85.0f);
 }
 
 void SanitizePoint(LightPointOffset& point) {
@@ -77,18 +107,89 @@ TailLightSettings HeadlightSettings::DefaultReverse() {
     return reverse;
 }
 
+// Углы мягких фар и пятен - от ламп фар модели (setLampValue): лампа ближнего света
+// шириной 22.5, дальнего - 30
+ConeBeamSettings HeadlightSettings::DefaultSoftLowBeam() {
+    ConeBeamSettings low;
+    low.brightness = 2.4f;
+    low.color      = {1.0f, 1.0f, 1.0f};
+    low.range      = 120.0f;
+    low.falloff    = 30.0f;
+    low.inner      = 20.6f;
+    low.outer      = 41.1f;
+    low.aim        = 20.0f;
+    low.start      = kBeamDefaultStart;
+    return low;
+}
+
+ConeBeamSettings HeadlightSettings::DefaultSoftHighBeam() {
+    ConeBeamSettings high = DefaultSoftLowBeam();
+    high.brightness       = 4.8f;
+    high.range            = 200.0f;
+    high.falloff          = 70.0f;
+    high.inner            = 8.0f;
+    high.outer            = 22.8f;
+    high.aim              = 100.0f;
+    return high;
+}
+
+// Пятно на дороге: узкий конус держит свет на дороге, склоны рядом освещаются слабее
+RoadPoolSettings HeadlightSettings::DefaultNearPool() {
+    RoadPoolSettings pool;
+    pool.brightness = 2.1f;
+    pool.color      = {1.0f, 1.0f, 1.0f};
+    pool.height     = 30.0f;
+    pool.falloff    = 30.0f;
+    pool.inner      = 15.0f;
+    pool.outer      = 43.0f;
+    return pool;
+}
+
+RoadPoolSettings HeadlightSettings::DefaultFarPool() {
+    RoadPoolSettings pool = DefaultNearPool();
+    pool.brightness       = 2.6f;
+    pool.inner            = 21.0f;
+    pool.outer            = 50.0f;
+    return pool;
+}
+
 void HeadlightSettings::Sanitize() {
     SanitizeBeam(lowBeam);
     SanitizeBeam(highBeam);
+    SanitizeCone(softLowBeam);
+    SanitizeCone(softHighBeam);
+    SanitizePool(nearPool);
+    SanitizePool(farPool);
     lowBeam.cutHeight = std::clamp(lowBeam.cutHeight, -10.0f, 10.0f);
     SanitizeTail(stop);
     SanitizeTail(reverse);
     SanitizePoint(headlightPoint);
     SanitizePoint(tailLightPoint);
-    gain        = std::clamp(gain, 0.0f, 10.0f);
-    maxDistance = std::clamp(maxDistance, 10.0f, 2000.0f);
+    softDayShare = std::clamp(softDayShare, 0.0f, 1.0f);
+    gain         = std::clamp(gain, 0.0f, 10.0f);
+    maxDistance  = std::clamp(maxDistance, 10.0f, 2000.0f);
+}
+
+HeadlightLook HeadlightSettings::Look() {
+    return gGraphicsQuality.headlights;
 }
 
 BeamShape HeadlightSettings::Shape(bool high) const {
+    if (Look() == HeadlightLook::Soft) {
+        return BeamShape::From(high ? softHighBeam : softLowBeam);
+    }
     return high ? BeamShape::From(highBeam) : BeamShape::From(lowBeam);
+}
+
+float HeadlightSettings::SoftDayFactor(float sun, double hour) const {
+    const float daylight = static_cast<float>(std::cos(kTwoPi * (hour - kDaylightPeakHour) / kHoursPerDay) + kDaylightShift);
+    const float day      = SmoothStep(daySunLow, daySunFull, sun) * SmoothStep(0.0f, daylightFull, daylight);
+    return 1.0f - (1.0f - softDayShare) * day;
+}
+
+const float* HeadlightSettings::BeamColor(bool high) const {
+    if (Look() == HeadlightLook::Soft) {
+        return high ? softHighBeam.color.data() : softLowBeam.color.data();
+    }
+    return high ? highBeam.color.data() : lowBeam.color.data();
 }

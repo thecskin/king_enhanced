@@ -3,6 +3,7 @@
 #include "core/config/Section.h"
 #include "game/tasks/viewer/CameraSettings.h"
 #include "game/vehicle/TrafficSettings.h"
+#include "graphics/frame/HeadlightSettings.h"
 #include "graphics/frame/ReflectionUserSettings.h"
 #include "graphics/frame/ShadowUserSettings.h"
 #include "input/ControlsSettings.h"
@@ -12,6 +13,8 @@
 struct GraphicsQualitySettings : config::Section<GraphicsQualitySettings, config::Scope::User> {
     // "Улучшенная графика" - отложенное освещение; действует со следующего запуска
     CONFIG_FIELD(DisplaySettings::Lighting, lighting, DisplaySettings::Lighting::Deferred, {.label = "Освещение", .names = DisplaySettings::kLightingNames})
+    // Вид света фар при улучшенной графике
+    CONFIG_FIELD(HeadlightLook, headlights, HeadlightLook::Soft, {.label = "Фары", .tooltip = "soft - широкий мягкий свет и светлое пятно на дороге впереди; cut - узкий луч с резкой верхней границей", .names = kHeadlightLookNames})
 };
 
 // Графика: группа graphics

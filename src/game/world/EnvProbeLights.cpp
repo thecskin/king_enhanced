@@ -201,7 +201,7 @@ void EnvProbeLights::CollectVehicles(bool includeViewer) {
             float outer               = kTailOuter;
             float back                = kTailBackShare;
             if (light.mKind == VehicleLight::Kind::LowBeam || light.mKind == VehicleLight::Kind::HighBeam) {
-                color = light.mKind == VehicleLight::Kind::HighBeam ? setup.highBeam.color.data() : setup.lowBeam.color.data();
+                color = setup.BeamColor(light.mKind == VehicleLight::Kind::HighBeam);
                 share = kHeadlightShare;
                 inner = kHeadlightInner;
                 outer = kHeadlightOuter;

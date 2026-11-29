@@ -359,7 +359,7 @@ void HeadlightPreview::Draw(Vehicle* vehicle, uint32 slot, BeamPreviewMode mode,
             DrawPoint(light.mPosition, light.mDirection.Normalized(), light.mRight, light.mUp);
             DebugDrawSphere(light.mPosition, stop ? setup.stop.range : setup.reverse.range, stop ? kColorStop : kColorReverse);
         } else {
-            DrawBeam(light, shape, beamCount == 0);
+            DrawBeam(light, setup.Shape(light.mKind == VehicleLight::Kind::HighBeam), beamCount == 0);
             beams[beamCount++] = light;
         }
     }
