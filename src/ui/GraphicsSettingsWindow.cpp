@@ -73,6 +73,7 @@ struct WindowState {
     bool mSsr              = true;
     bool mPaint            = true;
     bool mCabLight         = true;
+    bool mDashBacklight    = true;
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
@@ -175,6 +176,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke};
     state.mInterface       = ReadInterfaceValues(gHudSettings);
     state.mCabLight        = gGraphicsQuality.cabLight;
+    state.mDashBacklight   = gGraphicsQuality.dashBacklight;
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -310,6 +312,10 @@ void DrawGraphicsTab(float width) {
         }
     }
     if (ShadowCheckbox(labels.mCabLight, "##cablight", &state.mCabLight, labels.mCabLightTip)) {
+        sPending.mSaveDisplay = true;
+    }
+    ImGui::SameLine(halfX);
+    if (ShadowCheckbox(labels.mDashBacklight, "##dashbacklight", &state.mDashBacklight, labels.mDashBacklightTip)) {
         sPending.mSaveDisplay = true;
     }
 
@@ -511,10 +517,11 @@ void ApplyGraphicsSettingsChanges() {
         ApplyDisplay();
     }
     if (pending.mDisplay || pending.mSaveDisplay) {
-        gDisplaySettings.vsync    = state.mVsync;
-        gDisplaySettings.noLod    = state.mNoLod;
-        gGraphicsQuality.lighting = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
-        gGraphicsQuality.cabLight = state.mCabLight;
+        gDisplaySettings.vsync         = state.mVsync;
+        gDisplaySettings.noLod         = state.mNoLod;
+        gGraphicsQuality.lighting      = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
+        gGraphicsQuality.cabLight      = state.mCabLight;
+        gGraphicsQuality.dashBacklight = state.mDashBacklight;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);
