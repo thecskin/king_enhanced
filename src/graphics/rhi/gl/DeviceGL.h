@@ -241,7 +241,8 @@ private:
     std::vector<ProgramEntry> mPrograms;
     std::unordered_map<SceneShaderKey, Program, SceneShaderKeyHash> mScenePrograms;
     // Вершинные стадии сцены: со светом и без
-    GLuint mSceneVertexShaders[kSceneProgramCount] {};
+    // По программе, с вектором движения - со второй половины
+    GLuint mSceneVertexShaders[2 * kSceneProgramCount] {};
     std::vector<PipelineEntry> mPipelines;
     std::vector<VertexLayout> mLayouts;
     std::vector<VertexArrayEntry> mVertexArrays;

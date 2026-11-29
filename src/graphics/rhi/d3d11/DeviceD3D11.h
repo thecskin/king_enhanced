@@ -217,7 +217,8 @@ private:
     std::vector<ProgramEntry> mPrograms;
     // Программа сцены на все состояния стадий: со светом и без, по вариантам
     // поверхности (номер варианта x kSceneProgramCount + программа)
-    Program mScenePrograms[kSceneProgramCount * kSceneSurfaceCount];
+    // По варианту поверхности, программе и вектору движения
+    Program mScenePrograms[2 * kSceneProgramCount * kSceneSurfaceCount];
     std::vector<PipelineEntry> mPipelines;
     std::vector<ShaderEntry> mShaders;
     std::vector<InputLayoutEntry> mInputLayouts;

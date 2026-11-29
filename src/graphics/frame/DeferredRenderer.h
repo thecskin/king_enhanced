@@ -67,6 +67,12 @@ public:
     rhi::RenderTarget GetLateTarget() const { return mLateTarget; }
     // Цель света (RGBA16F, линейный цвет до экспозиции)
     rhi::Texture GetLightTexture() const { return mLight; }
+    // Цели G-буфера и отложенного прозрачного с вектором движения motion в
+    // rhi::kGBufferMotionTarget и rhi::kSceneMotionTarget (сглаживание по кадрам)
+    bool PrepareMotionTargets(rhi::Texture motion);
+    void ReleaseMotionTargets();
+    rhi::RenderTarget GetGBufferMotionTarget() const { return mGBufferMotionTarget; }
+    rhi::RenderTarget GetLateMotionTarget() const { return mLateMotionTarget; }
 
     // Источники главного вида: позиции и направления в мире, цвет как в данных.
     // range - дальность окна спада; subtree - лампа поддерева, limited - её
@@ -238,6 +244,9 @@ private:
     rhi::RenderTarget mGBufferTarget;
     rhi::RenderTarget mLightTarget;
     rhi::RenderTarget mLateTarget;
+    rhi::Texture mMotion;
+    rhi::RenderTarget mGBufferMotionTarget;
+    rhi::RenderTarget mLateMotionTarget;
 
     // Мировые позиции и направления; в пространство вида - при проходе света
     std::vector<rhi::DeferredLightConstants> mLights;

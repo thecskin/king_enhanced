@@ -16,5 +16,6 @@ struct ShaderSourceD3D11 {
 
 // Пустые mCode - файла нет в exe
 ShaderSourceD3D11 GetShaderSourceD3D11(rhi::ProgramId id);
-// Программа Scene3D* с пиксельной стадией варианта поверхности
-ShaderSourceD3D11 GetSceneShaderSourceD3D11(rhi::ProgramId id, rhi::SceneSurface surface);
+// Программа Scene3D* с пиксельной стадией варианта поверхности; motion - вариант с
+// вектором движения
+ShaderSourceD3D11 GetSceneShaderSourceD3D11(rhi::ProgramId id, rhi::SceneSurface surface, bool motion);

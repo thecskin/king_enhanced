@@ -14,5 +14,6 @@ struct ShaderSourceGL {
 
 // nullptr в полях - такого файла нет в exe
 ShaderSourceGL GetShaderSourceGL(rhi::ProgramId id, bool es);
-// Программа Scene3D* с пиксельной стадией варианта поверхности
-ShaderSourceGL GetSceneShaderSourceGL(rhi::ProgramId id, rhi::SceneSurface surface, bool es);
+// Программа Scene3D* с пиксельной стадией варианта поверхности; motion - вариант с
+// вектором движения
+ShaderSourceGL GetSceneShaderSourceGL(rhi::ProgramId id, rhi::SceneSurface surface, bool es, bool motion);

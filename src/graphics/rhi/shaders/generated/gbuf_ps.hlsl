@@ -20,6 +20,8 @@ struct SLANG_ParameterGroup_SceneObject_natural_0
     int4 gObjectFlags_0;
     float4  gEnvMatrix_0[int(4)];
     float4 gEnvCamera_0;
+    _MatrixStorage_float4x4natural_0 gPrevWorld_0;
+    float4 gObjectMotion_0;
 };
 
 cbuffer SceneObject_0 : register(b3)

@@ -4,6 +4,12 @@
 // состояние стадий (SceneShaderKey)
 #include "Common.slang"
 
+// SCENE_MOTION 1 - вариант с вектором движения в цель rhi::kSceneMotionTarget
+// (сглаживание по кадрам); без него стадии те же, что без сглаживания
+#ifndef SCENE_MOTION
+#define SCENE_MOTION 0
+#endif
+
 struct Light {
     float4 diffuse;
     float4 specular;
@@ -18,6 +24,8 @@ struct Light {
 cbuffer SceneView : register(b0) {
     RHI_MATRIX gView;
     RHI_MATRIX gProj;
+    RHI_MATRIX gPrevViewProj;
+    float4 gViewMotion;
 };
 
 cbuffer SceneEnvironment : register(b1) {
@@ -51,6 +59,8 @@ cbuffer SceneObject : register(b3) {
     int4 gObjectFlags;
     float4 gEnvMatrix[4];
     float4 gEnvCamera;
+    RHI_MATRIX gPrevWorld;
+    float4 gObjectMotion;
 };
 
 cbuffer SceneFrame : register(b4) {
@@ -66,7 +76,53 @@ struct VSOut {
     float2 uv2 : TEXCOORD2;
     float2 uv3 : TEXCOORD3;
     float fog : TEXCOORD4;
+#if SCENE_MOTION
+    float4 motionCur : TEXCOORD5;
+    float4 motionPrev : TEXCOORD6;
+#endif
 };
+
+#if SCENE_MOTION
+// Вектор движения (rhi::SceneViewConstants): клип точки этого кадра без сдвига
+// проекции и клип той же точки в прошлом кадре
+float4 MotionCurrent(float4 clip) {
+    return float4(clip.xy - gViewMotion.xy * clip.w, clip.zw);
+}
+
+float4 MotionPrevious(float3 pos) {
+    return MulRow(MulRow(float4(pos, 1.0), gPrevWorld), gPrevViewProj);
+}
+
+// Ближе к плоскости глаза точка прошлого кадра не проецируется
+static const float kMotionMinW = 0.0001;
+
+// Выход цели движения: сдвиг в долях цели (ось v вниз), признак точки, вес - доля
+// смешивания цвета; прибавляемое (вес 0) вектор не трогает
+float4 MotionOut(float4 current, float4 previous, float alpha) {
+    float2 delta = current.xy / max(current.w, kMotionMinW) - previous.xy / max(previous.w, kMotionMinW);
+    return float4(delta * float2(0.5, -0.5), 1.0 + gViewMotion.z, gObjectMotion.x * alpha);
+}
+
+struct SceneOut {
+    float4 color : SV_Target0;
+    float4 motion : SV_Target1;
+};
+
+SceneOut SceneResult(VSOut i, float4 color) {
+    SceneOut o;
+    o.color  = color;
+    o.motion = MotionOut(i.motionCur, i.motionPrev, color.a);
+    return o;
+}
+#define SCENE_OUT SceneOut
+#define SCENE_TARGET
+#else
+float4 SceneResult(VSOut i, float4 color) {
+    return color;
+}
+#define SCENE_OUT float4
+#define SCENE_TARGET : SV_Target
+#endif
 
 float4 MaterialColor(int source, float4 material, float4 color1, float4 color2) {
     if (source == 1) {
@@ -90,7 +146,12 @@ VSOut WorldVertex(float3 pos, float3 normalIn, float4 diffuseIn, float4 specular
     o.fog = 1.0;
 
     float4 viewPos = MulRow(MulRow(float4(pos, 1.0), gWorld), gView);
-    o.pos          = RhiPosition(MulRow(viewPos, gProj));
+    float4 clip    = MulRow(viewPos, gProj);
+    o.pos          = RhiPosition(clip);
+#if SCENE_MOTION
+    o.motionCur  = MotionCurrent(clip);
+    o.motionPrev = MotionPrevious(pos);
+#endif
     if (fog) {
         o.fog = saturate((gFogRange.y - abs(viewPos.z)) / (gFogRange.y - gFogRange.x));
     }
@@ -179,7 +240,12 @@ VSOut ColorVertex(float3 pos, float4 diffuse, bool fog) {
     o.uv3          = float2(0.0, 0.0);
     o.fog          = 1.0;
     float4 viewPos = MulRow(MulRow(float4(pos, 1.0), gWorld), gView);
-    o.pos          = RhiPosition(MulRow(viewPos, gProj));
+    float4 clip    = MulRow(viewPos, gProj);
+    o.pos          = RhiPosition(clip);
+#if SCENE_MOTION
+    o.motionCur  = MotionCurrent(clip);
+    o.motionPrev = MotionPrevious(pos);
+#endif
     if (fog) {
         o.fog = saturate((gFogRange.y - abs(viewPos.z)) / (gFogRange.y - gFogRange.x));
     }
@@ -510,7 +576,7 @@ float2 BumpOffsetFromConstants(int index, float4 texel) {
 }
 
 [shader("fragment")]
-float4 PSMain(VSOut i) : SV_Target {
+SCENE_OUT PSMain(VSOut i) SCENE_TARGET {
     float4 diffuse = i.diffuse;
     float4 current = diffuse;
     float4 white   = float4(1.0, 1.0, 1.0, 1.0);
@@ -547,7 +613,7 @@ float4 PSMain(VSOut i) : SV_Target {
     }
     current.rgb = saturate(current.rgb + i.specular.rgb);
     current.rgb = lerp(gFogColor.rgb, current.rgb, i.fog);
-    return current;
+    return SceneResult(i, current);
 }
 
 // --- GL: вариант под состояние стадий
@@ -602,7 +668,7 @@ Sampler2D tex1Full;
 Sampler2D tex2Full;
 
 [shader("fragment")]
-float4 PSVariant(VSOut i) : SV_Target {
+SCENE_OUT PSVariant(VSOut i) SCENE_TARGET {
     // Все выборки до первого discard: после него производные для выбора мип-уровня
     // в соседних пикселях не определены
     // Условия только на константах специализации - вложенными if: "&&" Slang
@@ -736,6 +802,6 @@ float4 PSVariant(VSOut i) : SV_Target {
         float3 fogColor = Relaxed(gFogColor.rgb);
         current.rgb     = lerp(fogColor, current.rgb, i.fog);
     }
-    return current;
+    return SceneResult(i, current);
 }
 #endif

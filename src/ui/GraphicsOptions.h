@@ -25,6 +25,8 @@ struct GraphicsOptionLabels {
     const char* mAntialiasingTip;
     // Режимы по порядку DisplaySettings::Antialiasing
     const char* mAntialiasingModes[DisplaySettings::kAntialiasingModeCount];
+    const char* mTaaSharpen;
+    const char* mTaaSharpenTip;
 };
 
 extern const GraphicsOptionLabels kGraphicsOptionLabelsRussian;
@@ -45,6 +47,8 @@ struct GraphicsOptionValues {
     bool cleanTextureEdges = true;
     // GraphicsQualitySettings::antialiasing
     int32 antialiasing = 0;
+    // GraphicsQualitySettings::taaSharpen
+    float taaSharpen = 0.25f;
 };
 
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с

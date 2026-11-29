@@ -201,6 +201,7 @@ struct DisplayChoice {
     bool cleanTextureEdges = true;
     // Номер режима сглаживания (DisplaySettings::Antialiasing)
     int32 antialiasing = 0;
+    float taaSharpen   = 0.25f;
     // Вкладка "Геймплей": камеры
     double chaseSmoothing   = 0.0;
     double chaseRotateSpeed = 0.0;
