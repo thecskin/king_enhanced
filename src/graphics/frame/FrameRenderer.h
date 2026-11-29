@@ -75,7 +75,8 @@ enum class FrameView : uint8 {
 // сцены, копии и чтения кадра, вывод в окно.
 // Кадр игры: BeginGameFrame -> виды сцены -> EndScene -> 2D -> вывод. До EndScene
 // всё рисуется в цель сцены (при [RENDER] scale < 1 уменьшенную), EndScene один раз
-// растягивает её в кадр, дальше всё рисуется в кадр. Кадр без BeginGameFrame - только 2D.
+// сглаживает её проходом в цель сглаживания (graphics.quality.antialiasing) и
+// растягивает в кадр, дальше всё рисуется в кадр. Кадр без BeginGameFrame - только 2D.
 // Прошлый кадр цел до первой записи в текущий: его читают снимки паузы, сделанные до
 // начала рисования
 class FrameRenderer final : public CanvasHost {
@@ -93,7 +94,8 @@ public:
     FramePhase GetPhase() const { return mPhase; }
     // Прямоугольник кадра, который покрывает цель текущего рисования
     Rect GetViewArea() const;
-    rhi::Texture GetMirrorTexture() const { return mMirrorColor; }
+    // Зеркало этого кадра, при сглаживании - после него
+    rhi::Texture GetMirrorTexture() const { return mMirrorAntialiased ? mMirrorAaColor : mMirrorColor; }
     uint32 GetMirrorWidth() const { return mMirrorWidth; }
     uint32 GetMirrorHeight() const { return mMirrorHeight; }
 
@@ -225,8 +227,16 @@ private:
     bool IsFresh(rhi::RenderTarget target);
     // Глубина открытого прохода дальше не нужна
     void DiscardDepth(rhi::RenderTarget target);
-    // Уменьшенная сцена в кадр
-    void StretchScene();
+    // Уменьшенная сцена (mScene3D или её сглаженная копия) в кадр
+    void StretchScene(rhi::Texture scene);
+    // Цвет BGRA8 размера width x height для прохода по кадру; создаётся при первом вызове
+    bool PrepareColorTarget(rhi::Texture* texture, rhi::RenderTarget* target, uint32 width, uint32 height);
+    // Сглаживание готовой сцены в mAaTexture; false - сглаживание выключено или не вышло
+    bool AntialiasScene();
+    // Сглаживание зеркала в mMirrorAaColor
+    void AntialiasMirror();
+    // FXAA: source в target той же величины
+    bool DrawFxaa(rhi::Texture source, rhi::RenderTarget target, uint32 width, uint32 height);
     CanvasVertex MakeVertex(float px, float py) const;
     void MakeQuad(CanvasVertex* out, float left, float top, float right, float bottom) const;
     bool Upload2D(const CanvasVertex* vertices, uint32 count, uint32* baseVertex);
@@ -246,12 +256,14 @@ private:
     rhi::Program mColorProgram;
     rhi::Program mCaptureProgram;
     rhi::Program mCaptureLightProgram;
+    rhi::Program mFxaaProgram;
     rhi::VertexLayout mLayout2D;
     rhi::Pipeline mDepthClearPipeline;
     rhi::Pipeline mCapturePipeline;
     rhi::Pipeline mCaptureLightPipeline;
     rhi::Pipeline mFramePipeline;
     rhi::Pipeline mFrameSharpPipeline;
+    rhi::Pipeline mFxaaPipeline;
     rhi::Sampler mSamplerLinear;
     rhi::Sampler mSamplerPoint;
     rhi::Buffer mVertexBuffer2D;
@@ -273,6 +285,10 @@ private:
     rhi::RenderTarget mSceneTarget;
     // mSceneTexture без глубины, только при уменьшенной сцене
     rhi::RenderTarget mFullFrameTarget;
+    // Сглаженная сцена в размере цели сцены: при уменьшенной сцене растягивается в
+    // кадр, иначе копируется в mSceneTexture
+    rhi::Texture mAaTexture;
+    rhi::RenderTarget mAaTarget;
     bool mPassOpen {};
     rhi::RenderTarget mPassTarget;
     // Цель ещё не открывалась в этом кадре: первое открытие очищает её
@@ -293,6 +309,10 @@ private:
     uint32 mMirrorWidth {};
     uint32 mMirrorHeight {};
     bool mMirrorTargetFresh {};
+    rhi::Texture mMirrorAaColor;
+    rhi::RenderTarget mMirrorAaTarget;
+    // Зеркало этого кадра сглажено: GetMirrorTexture отдаёт mMirrorAaColor
+    bool mMirrorAntialiased {};
     GlassCapture mGlassCapture;
     bool mGlassCapturePending {};
     // Трёхмерных отрисовок на момент заявки: до её исполнения рисования быть не должно

@@ -24,6 +24,9 @@ const GraphicsOptionLabels kGraphicsOptionLabelsRussian = {
     "Ролики посреди игры (победа, арест, конец игры) растягиваются на весь кадр с сохранением пропорций. Выключено - как в оригинале: на большом кадре ролик идёт маленьким окном 800x600 по центру",
     "Чистые края полупрозрачных текстур",
     "Под прозрачными точками полупрозрачных текстур (кабина, листва, дым, трещины на стекле) лежит цвет соседних видимых точек, а не чёрный: вдали и при сглаживании текстур у краёв нет тёмной каймы. Выключено - как в оригинале: у таких текстур кайма остаётся. Действует со следующей загрузки уровня",
+    "Сглаживание",
+    "Сглаживание лесенки на краях трёхмерной картинки. FXAA ищет резкие перепады яркости и смягчает их; полоса приборов сверху, карта, надписи и меню поверх картинки не размываются. Выключено - как в оригинале",
+    {"выключено", "FXAA"},
 };
 
 const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
@@ -40,6 +43,9 @@ const GraphicsOptionLabels kGraphicsOptionLabelsEnglish = {
     "Movies during a session (a win, an arrest, game over) are stretched over the whole frame keeping their proportions. Off - as in the original: on a large frame the movie plays in a small 800x600 box in the middle",
     "Clean edges of semi-transparent textures",
     "Transparent points of semi-transparent textures (cab, leaves, smoke, glass cracks) carry the colour of their visible neighbours instead of black: no dark rim along edges in the distance and with texture smoothing. Off - as in the original: such textures keep the rim. Applies from the next session load",
+    "Anti-aliasing",
+    "Smooths the jagged edges of the 3D picture. FXAA finds sharp brightness steps and softens them; the gauge strip at the top, the map, text and menus over the picture stay sharp. Off - as in the original",
+    {"off", "FXAA"},
 };
 
 const GraphicsOptionLabels& GraphicsOptionLabelsFor(const DisplayLabels& labels) {
@@ -100,6 +106,26 @@ bool FpsLimitCombo(const GraphicsOptionLabels& labels, int32& limit) {
     return changed;
 }
 
+bool AntialiasingCombo(const GraphicsOptionLabels& labels, int32& mode) {
+    constexpr int32 kModeCount = static_cast<int32>(DisplaySettings::kAntialiasingModeCount);
+    const int32 shown          = mode >= 0 && mode < kModeCount ? mode : 0;
+    bool changed               = false;
+    if (ImGui::BeginCombo("##antialiasing", labels.mAntialiasingModes[shown])) {
+        for (int32 value = 0; value < kModeCount; ++value) {
+            const bool current = value == mode;
+            if (ImGui::Selectable(labels.mAntialiasingModes[value], current)) {
+                changed = !current;
+                mode    = value;
+            }
+            if (current) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
 } // namespace
 
 float GraphicsOptionsWidth(const GraphicsOptionLabels& labels, float sliderWidth) {
@@ -137,6 +163,17 @@ bool DrawGraphicsOptions(const GraphicsOptionLabels& labels, GraphicsOptionValue
         changed = true;
     }
     ItemTooltip(labels.mFpsLimitTip);
+
+    ImGui::SetCursorPosX(startX);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mAntialiasing);
+    ItemTooltip(labels.mAntialiasingTip);
+    ImGui::SameLine(sliderX);
+    ImGui::SetNextItemWidth(std::max(startX + width - sliderX, ImGui::GetFontSize() * 4.0f));
+    if (AntialiasingCombo(labels, values.antialiasing)) {
+        changed = true;
+    }
+    ItemTooltip(labels.mAntialiasingTip);
 
     ImGui::SetCursorPosX(startX);
     if (LabelledCheckbox("##runInBackground", &values.runInBackground, labels.mRunInBackground, labels.mRunInBackgroundTip, text)) {

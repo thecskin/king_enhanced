@@ -1,6 +1,7 @@
 #include "graphics/frame/FrameRenderer.h"
 
 #include "core/Log.h"
+#include "core/UserSettings.h"
 #include "graphics/DisplayState.h"
 #include "graphics/frame/DeferredRenderer.h"
 #include "graphics/frame/EnvProbe.h"
@@ -47,6 +48,7 @@ bool FrameRenderer::Init(rhi::Device* device) {
     mFrameSharpProgram = mDevice->CreateProgram(rhi::ProgramId::FrameSharp);
     mColorProgram      = mDevice->CreateProgram(rhi::ProgramId::Color2D);
     mCaptureProgram    = mDevice->CreateProgram(rhi::ProgramId::Capture2D);
+    mFxaaProgram       = mDevice->CreateProgram(rhi::ProgramId::FrameFxaa);
     if (!mFrameProgram.IsValid() || !mFrameSharpProgram.IsValid() || !mColorProgram.IsValid() || !mCaptureProgram.IsValid()) {
         return false;
     }
@@ -91,11 +93,13 @@ void FrameRenderer::Shutdown() {
     mColorProgram         = {};
     mCaptureProgram       = {};
     mCaptureLightProgram  = {};
+    mFxaaProgram          = {};
     mDepthClearPipeline   = {};
     mCapturePipeline      = {};
     mCaptureLightPipeline = {};
     mFramePipeline        = {};
     mFrameSharpPipeline   = {};
+    mFxaaPipeline         = {};
     mSamplerLinear        = {};
     mSamplerPoint         = {};
     mVertexBuffer2D       = {};
@@ -165,10 +169,13 @@ void FrameRenderer::ReleaseTargets() {
     if (mDevice) {
         DestroyTarget(&mSceneTarget);
         DestroyTarget(&mFullFrameTarget);
+        DestroyTarget(&mAaTarget);
+        mDevice->DestroyTexture(mAaTexture);
         mDevice->DestroyTexture(mSceneDepth);
         mDevice->DestroyTexture(mSceneTexture);
         mDevice->DestroyTexture(mScene3D);
     }
+    mAaTexture     = {};
     mSceneDepth    = {};
     mSceneTexture  = {};
     mScene3D       = {};
@@ -387,7 +394,7 @@ void FrameRenderer::CopyFrame(rhi::Texture dst) {
     }
     if (InScaledScene() && !mSceneTargetFresh) {
         DebugLog("FrameRenderer: frame copied before the scene was stretched into it");
-        StretchScene();
+        StretchScene(mScene3D);
     }
     ClosePass();
     mDevice->CopyTexture(dst, mSceneTexture);
@@ -480,7 +487,7 @@ bool FrameRenderer::MapFrame(rhi::MappedData* mapped) {
     }
     if (InScaledScene() && !mSceneTargetFresh) {
         DebugLog("FrameRenderer: frame read before the scene was stretched into it");
-        StretchScene();
+        StretchScene(mScene3D);
     }
     ClosePass();
     return mDevice->MapReadback(mSceneTexture, mapped);
@@ -558,6 +565,7 @@ void FrameRenderer::BeginView(FrameView view, const Rect* area) {
         gCanvas.Flush();
         PrepareMirrorTarget(static_cast<uint32>(area->right), static_cast<uint32>(area->bottom));
         mMirrorTargetFresh = true;
+        mMirrorAntialiased = false;
     }
     if (view == FrameView::Main) {
         gDeferredRenderer.BeginView();
@@ -734,6 +742,7 @@ void FrameRenderer::EndView() {
     if (InMirrorTarget()) {
         gCanvas.Flush();
         DiscardDepth(mMirrorTarget);
+        AntialiasMirror();
     }
     if (mView == FrameView::Main && InGBufferPhase()) {
         FinishLitScene();
@@ -768,9 +777,13 @@ void FrameRenderer::EndScene() {
         DrawGBufferView();
         if (IsSceneScaled()) {
             DiscardDepth(mSceneTarget);
-            if (!mSceneTargetFresh) {
-                StretchScene();
-            }
+        }
+        const bool antialiased = !mSceneTargetFresh && AntialiasScene();
+        if (IsSceneScaled() && !mSceneTargetFresh) {
+            StretchScene(antialiased ? mAaTexture : mScene3D);
+        } else if (antialiased) {
+            ClosePass();
+            mDevice->CopyTexture(mSceneTexture, mAaTexture);
         }
     }
     mPhase = FramePhase::Overlay;
@@ -922,20 +935,89 @@ void FrameRenderer::PrepareMirrorTarget(uint32 width, uint32 height) {
     mMirrorTarget    = mDevice->CreateRenderTarget(target);
 }
 
+void FrameRenderer::AntialiasMirror() {
+    mMirrorAntialiased = false;
+    if (mMirrorTargetFresh || gGraphicsQuality.antialiasing != DisplaySettings::Antialiasing::Fxaa || !PrepareColorTarget(&mMirrorAaColor, &mMirrorAaTarget, mMirrorWidth, mMirrorHeight)) {
+        return;
+    }
+    mMirrorAntialiased = DrawFxaa(mMirrorColor, mMirrorAaTarget, mMirrorWidth, mMirrorHeight);
+}
+
 void FrameRenderer::ReleaseMirrorTarget() {
     if (mDevice) {
         DestroyTarget(&mMirrorTarget);
+        DestroyTarget(&mMirrorAaTarget);
         mDevice->DestroyTexture(mMirrorColor);
         mDevice->DestroyTexture(mMirrorDepth);
+        mDevice->DestroyTexture(mMirrorAaColor);
     }
-    mMirrorTarget = {};
-    mMirrorColor  = {};
-    mMirrorDepth  = {};
-    mMirrorWidth  = 0;
-    mMirrorHeight = 0;
+    mMirrorTarget      = {};
+    mMirrorAaTarget    = {};
+    mMirrorColor       = {};
+    mMirrorDepth       = {};
+    mMirrorAaColor     = {};
+    mMirrorAntialiased = false;
+    mMirrorWidth       = 0;
+    mMirrorHeight      = 0;
 }
 
-void FrameRenderer::StretchScene() {
+bool FrameRenderer::PrepareColorTarget(rhi::Texture* texture, rhi::RenderTarget* target, uint32 width, uint32 height) {
+    if (target->IsValid()) {
+        return true;
+    }
+    rhi::TextureDesc desc;
+    desc.mWidth  = width;
+    desc.mHeight = height;
+    desc.mFormat = rhi::Format::BGRA8;
+    desc.mFlags  = rhi::kTextureSampled | rhi::kTextureRenderTarget;
+    *texture     = mDevice->CreateTexture(desc);
+    if (!texture->IsValid()) {
+        return false;
+    }
+    rhi::RenderTargetDesc color;
+    color.mColor[0] = *texture;
+    *target         = mDevice->CreateRenderTarget(color);
+    return target->IsValid();
+}
+
+bool FrameRenderer::AntialiasScene() {
+    if (gGraphicsQuality.antialiasing != DisplaySettings::Antialiasing::Fxaa || !PrepareColorTarget(&mAaTexture, &mAaTarget, SceneWidth(), SceneHeight())) {
+        return false;
+    }
+    return DrawFxaa(SceneColor(), mAaTarget, SceneWidth(), SceneHeight());
+}
+
+bool FrameRenderer::DrawFxaa(rhi::Texture source, rhi::RenderTarget target, uint32 width, uint32 height) {
+    // Программа FXAA не собралась на этой видеокарте: кадр остаётся без сглаживания
+    if (!mFxaaProgram.IsValid()) {
+        DebugLogOnce("FrameRenderer: the fxaa program was not built, fxaa is off");
+        return false;
+    }
+    const rhi::Texture none;
+    mDevice->SetTextures(0, 1, &none);
+    if (!UsePass(target)) {
+        return false;
+    }
+    rhi::Viewport viewport;
+    viewport.mWidth  = static_cast<float>(width);
+    viewport.mHeight = static_cast<float>(height);
+    mDevice->SetViewport(viewport);
+    if (!mFxaaPipeline.IsValid()) {
+        rhi::PipelineDesc desc;
+        desc.mProgram = mFxaaProgram;
+        mFxaaPipeline = mDevice->CreatePipeline(desc);
+    }
+    mDevice->SetPipeline(mFxaaPipeline);
+    mDevice->SetTextures(0, 1, &source);
+    mDevice->SetSamplers(0, 1, &mSamplerLinear);
+    ++rhi::gFrameCounters.mDraws2D;
+    mDevice->Draw(3, 0);
+    mDevice->SetTextures(0, 1, &none);
+    ClosePass();
+    return true;
+}
+
+void FrameRenderer::StretchScene(rhi::Texture scene) {
     const rhi::Texture none;
     mDevice->SetTextures(0, 1, &none);
     if (!UsePass(mFullFrameTarget)) {
@@ -945,7 +1027,7 @@ void FrameRenderer::StretchScene() {
     viewport.mWidth  = static_cast<float>(mWidth);
     viewport.mHeight = static_cast<float>(mHeight);
     mDevice->SetViewport(viewport);
-    DrawFullscreen(mScene3D, mSamplerLinear);
+    DrawFullscreen(scene, mSamplerLinear);
     mDevice->SetTextures(0, 1, &none);
     ++rhi::gFrameCounters.mSceneStretches;
 }

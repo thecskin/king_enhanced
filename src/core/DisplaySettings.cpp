@@ -172,6 +172,7 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.runInBackground   = s.runInBackground;
     choice.fitMovies         = s.fitMovies;
     choice.cleanTextureEdges = gGraphicsQuality.cleanTextureEdges;
+    choice.antialiasing      = static_cast<int32>(gGraphicsQuality.antialiasing);
     choice.chaseSmoothing    = gCameraSettings.chaseSmoothing;
     choice.chaseRotateSpeed  = gCameraSettings.chaseRotateSpeed;
     choice.highCabinEye      = gCameraSettings.highCabinEye;
@@ -208,6 +209,7 @@ bool RunDisplayDialog(const char* commandLine) {
             s.runInBackground                  = choice.runInBackground;
             s.fitMovies                        = choice.fitMovies;
             gGraphicsQuality.cleanTextureEdges = choice.cleanTextureEdges;
+            gGraphicsQuality.antialiasing      = static_cast<DisplaySettings::Antialiasing>(choice.antialiasing);
             gCameraSettings.chaseSmoothing     = choice.chaseSmoothing;
             gCameraSettings.chaseRotateSpeed   = choice.chaseRotateSpeed;
             gCameraSettings.highCabinEye       = choice.highCabinEye;

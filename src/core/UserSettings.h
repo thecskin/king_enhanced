@@ -15,6 +15,8 @@ struct GraphicsQualitySettings : config::Section<GraphicsQualitySettings, config
     // Цвет под прозрачными текселями текстур 4444 - от соседних видимых, как у ключевых и 8888;
     // действует с загрузки текстуры
     CONFIG_FIELD(bool, cleanTextureEdges, true, {.label = "Чистые края полупрозрачных текстур"})
+    // Сглаживание краёв трёхмерной сцены; действует со следующего кадра
+    CONFIG_FIELD(DisplaySettings::Antialiasing, antialiasing, DisplaySettings::Antialiasing::Off, {.label = "Сглаживание", .names = DisplaySettings::kAntialiasingNames})
 };
 
 // Графика: группа graphics

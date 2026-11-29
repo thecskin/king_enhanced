@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/DisplaySettings.h"
 #include "core/IntTypes.h"
 #include "ui/DisplayOptions.h"
 
@@ -20,6 +21,10 @@ struct GraphicsOptionLabels {
     const char* mFitMoviesTip;
     const char* mCleanTextureEdges;
     const char* mCleanTextureEdgesTip;
+    const char* mAntialiasing;
+    const char* mAntialiasingTip;
+    // Режимы по порядку DisplaySettings::Antialiasing
+    const char* mAntialiasingModes[DisplaySettings::kAntialiasingModeCount];
 };
 
 extern const GraphicsOptionLabels kGraphicsOptionLabelsRussian;
@@ -38,6 +43,8 @@ struct GraphicsOptionValues {
     bool fitMovies = true;
     // GraphicsQualitySettings::cleanTextureEdges
     bool cleanTextureEdges = true;
+    // GraphicsQualitySettings::antialiasing
+    int32 antialiasing = 0;
 };
 
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с

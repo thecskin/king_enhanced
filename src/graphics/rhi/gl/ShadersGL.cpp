@@ -109,6 +109,8 @@ ShaderSourceGL GetShaderSourceGL(rhi::ProgramId id, bool es) {
             return {File("frame_vs", es), File("frame_ps", es)};
         case rhi::ProgramId::FrameSharp:
             return {File("frame_vs", es), File("frame_sharp_ps", es)};
+        case rhi::ProgramId::FrameFxaa:
+            return {File("frame_vs", es), File("frame_fxaa_ps", es)};
         case rhi::ProgramId::Sprite2D:
             return {File("quad2d_vs", es), File("sprite2d_ps", es)};
         case rhi::ProgramId::Color2D:
