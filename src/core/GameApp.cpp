@@ -448,7 +448,10 @@ void GameApp::DrawFrameOverlays() {
 }
 
 void GameApp::PollDeviceInput() {
-    ReleaseUnboundKeys(gKeyEntries); // 0x4E0F16
+    // С фиксированным шагом нажатие, которое не увидел ни один проход, ждёт прохода
+    if (!gTheGame || !gTheGame->TakeKeysAwaitPass()) {
+        ReleaseUnboundKeys(gKeyEntries); // 0x4E0F16
+    }
 
     // Отметка времени в сотых долях секунды
     const float now = static_cast<float>(GameTimeMs() * 0.01);
@@ -484,8 +487,8 @@ void GameApp::DrawFrame() {
         mRootScreen->SetupViewport();
         mRootScreen->ClearDevice(mClearMode);
         gClearTime = static_cast<float>(GameTimeMs() - frameStart);
-        // Перерисовка не двигает игру, и ввод игрока в ней не читается
-        if (!gTheGame || !gTheGame->mRedrawOnly) {
+        // Перерисовка не двигает игру, и ввод игрока в ней не читается; с фиксированным шагом ввод разбирает каждый проход расчёта
+        if (!gTheGame || !(gTheGame->mRedrawOnly || gTheGame->RunsFixedStepFrame())) {
             ProcessGamepad();
         }
 
