@@ -195,6 +195,11 @@ struct DisplayChoice {
     bool highCabinEye       = true;
     bool cabZoom            = true;
     bool earlyTraffic       = true;
+    // Свет в кабине и на стенах: graphics.quality; свет мира и стен - только при deferred
+    bool cabLight      = true;
+    bool dashBacklight = true;
+    bool cabWorldLight = true;
+    bool wallLight     = true;
 };
 
 enum class DisplayDialogResult : uint8 {
