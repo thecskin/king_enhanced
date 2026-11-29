@@ -94,26 +94,44 @@ void DashBacklight::Begin(const Viewer& viewer, float sunLight, double sunHeight
         strength         = s.backlight * (1.0f - (1.0f - s.backlightDayShare) * sun * dusk);
     }
     // Без подсветки константы остаются нулевыми, как в оригинале
+    mTint[0] = s.backlightTint[0];
+    mTint[1] = s.backlightTint[1];
+    mTint[2] = s.backlightTint[2];
+    mTint[3] = std::max(strength, 0.0f);
+    End();
+}
+
+void DashBacklight::OnCameraSet() {
+    if (mTint[3] <= 0.0f || gFrameRenderer.GetView() != FrameView::Cab) {
+        return;
+    }
     float dials[kDials * 2][4] {};
+    bool any = false;
+    for (int i = 0; i < kDials; ++i) {
+        Matrix world;
+        // Пространство без родителей-цепочки (относительная матрица) положения не даёт
+        if (!mSpaces[i] || mFrame - mSeen[i] > kDialLifetime || mSpaces[i]->GetMatrix(world) != nullptr) {
+            continue;
+        }
+        const float scale   = static_cast<float>(world.right.Length());
+        const float reach   = (mSpheres[i].mCenterLength + mSpheres[i].mRadius) * scale * gCabLightSettings.dialReach;
+        const Vector3 axis  = world.front.Normalized();
+        dials[2 * i][0]     = world.pos.x;
+        dials[2 * i][1]     = world.pos.y;
+        dials[2 * i][2]     = world.pos.z;
+        dials[2 * i][3]     = reach;
+        dials[2 * i + 1][0] = axis.x;
+        dials[2 * i + 1][1] = axis.y;
+        dials[2 * i + 1][2] = axis.z;
+        dials[2 * i + 1][3] = kSlabDepth * std::max(1.0f, reach / kSlabReference);
+        any                 = true;
+    }
     float clipToWorld[16] {};
     float viewport[4] {};
-    bool any = false;
-    for (int i = 0; i < kDials && strength > 0.0f && mViewport[2] > 0.0f && mViewport[3] > 0.0f; ++i) {
-        if (mFrame - mSeen[i] <= kDialLifetime) {
-            memcpy(dials[2 * i], mDials[2 * i], sizeof(dials[0]) * 2);
-            any = true;
-        }
+    if (!any || !ReadView(clipToWorld, viewport) || viewport[2] <= 0.0f || viewport[3] <= 0.0f) {
+        return;
     }
-    float tint[4] {};
-    if (any) {
-        memcpy(clipToWorld, mClipToWorld, sizeof(clipToWorld));
-        memcpy(viewport, mViewport, sizeof(viewport));
-        tint[0] = s.backlightTint[0];
-        tint[1] = s.backlightTint[1];
-        tint[2] = s.backlightTint[2];
-        tint[3] = strength;
-    }
-    gScene3D.SetDials(dials, tint, clipToWorld, viewport);
+    gScene3D.SetDials(dials, mTint, clipToWorld, viewport);
 }
 
 void DashBacklight::End() {
@@ -129,29 +147,14 @@ void DashBacklight::OnSpaceDrawn(const BlockSpace* space, const Renderer& render
         return;
     }
     for (int i = 0; i < kDials; ++i) {
-        if (space != mSpaces[i]) {
-            continue;
+        if (space == mSpaces[i]) {
+            mSpheres[i] = {static_cast<float>(sphere.center.Length()), sphere.radius};
+            mSeen[i]    = mFrame;
         }
-        const Matrix& world = renderer.mWorldMatrixStack[renderer.mWorldMatrixTop];
-        const float scale   = static_cast<float>(world.right.Length());
-        const float reach   = (static_cast<float>(sphere.center.Length()) + sphere.radius) * scale * gCabLightSettings.dialReach;
-        const Vector3 axis  = world.front.Normalized();
-        float* const center = mDials[2 * i];
-        float* const normal = mDials[2 * i + 1];
-        center[0]           = world.pos.x;
-        center[1]           = world.pos.y;
-        center[2]           = world.pos.z;
-        center[3]           = reach;
-        normal[0]           = axis.x;
-        normal[1]           = axis.y;
-        normal[2]           = axis.z;
-        normal[3]           = kSlabDepth * std::max(1.0f, reach / kSlabReference);
-        mSeen[i]            = mFrame;
-        CaptureView();
     }
 }
 
-void DashBacklight::CaptureView() {
+bool DashBacklight::ReadView(float (&clipToWorld)[16], float (&viewport)[4]) {
     const rhi::SceneViewConstants& view = gScene3D.GetViewConstants();
     float viewProj[16];
     for (int r = 0; r < 4; ++r) {
@@ -163,12 +166,13 @@ void DashBacklight::CaptureView() {
             viewProj[r * 4 + c] = sum;
         }
     }
-    if (!Invert4(viewProj, mClipToWorld)) {
-        return;
+    if (!Invert4(viewProj, clipToWorld)) {
+        return false;
     }
-    const rhi::Viewport& viewport = gFrameRenderer.GetCabViewport();
-    mViewport[0]                  = viewport.mX;
-    mViewport[1]                  = viewport.mY;
-    mViewport[2]                  = viewport.mWidth;
-    mViewport[3]                  = viewport.mHeight;
+    const rhi::Viewport& cab = gFrameRenderer.GetCabViewport();
+    viewport[0]              = cab.mX;
+    viewport[1]              = cab.mY;
+    viewport[2]              = cab.mWidth;
+    viewport[3]              = cab.mHeight;
+    return true;
 }
