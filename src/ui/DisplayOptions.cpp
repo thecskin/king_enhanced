@@ -1,10 +1,12 @@
 #include "ui/DisplayOptions.h"
 
-#include "game/tasks/viewer/CameraSettings.h"
+#include "core/GameplayValues.h"
 #include "third_party/imgui/imgui.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <type_traits>
 
 const DisplayLabels kDisplayLabelsRussian = {
     "Монитор:",
@@ -35,18 +37,9 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Назад",
     "Графика",
     "Геймплей",
-    "Отставание камеры",
-    "Насколько внешняя камера отстаёт от машины: 0 - жёстко за машиной, больше - плавнее и дальше. В оригинале 0.85",
-    "Поворот камеры",
-    "Скорость поворота внешней камеры клавишами, радиан в секунду. В оригинале 1.05 (60 градусов в секунду)",
-    "Глаз в высокой кабине на месте водителя",
-    "У высоких кабин вид из кабины - с высоты водителя из техданных машины. Выключено - как в оригинале: глаз опущен до 1 м ниже, вид слишком низкий",
-    "Зум в кабине приближает и саму кабину",
-    "Клавиши зума в кабине (Home и End) приближают и отдаляют кабину вместе с миром за стеклом, пределы шире. Выключено - как в оригинале: зум меняет только мир за стеклом",
     "Как в оригинале",
     "По умолчанию",
-    "Трафик переходит на полную физику с 150 м",
-    "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м, как в оригинале: переход не виден, машины меньше дёргаются и реже едут задом",
+    false,
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -78,18 +71,9 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Back",
     "Graphics",
     "Gameplay",
-    "Camera lag",
-    "How far the chase camera lags behind the vehicle: 0 - rigidly behind, more - smoother and farther. Original: 0.85",
-    "Camera turn",
-    "Chase camera turn speed with keys, radians per second. Original: 1.05 (60 degrees per second)",
-    "Driver eye height in tall cabs",
-    "In tall cabs the cab view is at the driver eye height from vehicle data. Off - as in the original: the eye is lowered by up to 1 m",
-    "Cab zoom also zooms the cab",
-    "Zoom keys in the cab (Home and End) zoom the cab together with the world outside, with wider limits. Off - as in the original: zoom changes only the world outside",
     "As in original",
     "Defaults",
-    "Traffic switches to full physics at 150 m",
-    "Traffic vehicles switch to full physics 150 m from the player instead of 80 m as in the original: the switch is out of sight, less jerking and reversing",
+    true,
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
@@ -182,18 +166,159 @@ void ItemTooltip(const char* text) {
 
 namespace {
 
+// Формат числа ползунка, если у поля нет Meta.format
+constexpr const char* kDefaultNumberFormat = "%.2f";
+
+bool IsNumber(const config::Field& field) {
+    return field.ValueType() == config::TypeKeyOf<double>();
+}
+
+bool IsFlag(const config::Field& field) {
+    return field.ValueType() == config::TypeKeyOf<bool>();
+}
+
+// Края ползунка числа: sliderMin и sliderMax поля, иначе min и max
+double SliderLow(const config::Meta& meta) {
+    return std::isnan(meta.sliderMin) ? meta.min : meta.sliderMin;
+}
+
+double SliderHigh(const config::Meta& meta) {
+    return std::isnan(meta.sliderMax) ? meta.max : meta.sliderMax;
+}
+
+// Вкладка рисует флажки и числа с конечными краями ползунка; прочие поля (в том числе
+// перечисления и целые) и Ui::Hidden остаются в файле
+bool IsShown(const config::Field& field) {
+    const config::Meta& meta = field.GetMeta();
+    if (meta.ui == config::Ui::Hidden) {
+        return false;
+    }
+    return IsFlag(field) || (IsNumber(field) && std::isfinite(SliderLow(meta)) && std::isfinite(SliderHigh(meta)));
+}
+
+const char* LabelOf(const config::Field& field, const DisplayLabels& labels) {
+    const config::Meta& meta = field.GetMeta();
+    if (labels.mEnglish) {
+        // Без labelEn - ключ в файле: кириллицу шрифт без неё не нарисует
+        return meta.labelEn ? meta.labelEn : field.GetKey().c_str();
+    }
+    return field.GetLabel();
+}
+
+const char* TooltipOf(const config::Field& field, const DisplayLabels& labels) {
+    const config::Meta& meta = field.GetMeta();
+    if (labels.mEnglish) {
+        return meta.tooltipEn;
+    }
+    return meta.tooltip;
+}
+
+void TooltipOfItem(const config::Field& field, const DisplayLabels& labels) {
+    if (const char* tip = TooltipOf(field, labels)) {
+        ItemTooltip(tip);
+    }
+}
+
+// f(поле, адрес поля в копии) для каждого показанного поля групп вкладки, в порядке объявления
+template <class F>
+void ForEachShown(GameplayValues& values, F&& f) {
+    values.ForEach([&](auto& group, auto&) {
+        for (const config::Field* field : std::decay_t<decltype(group)>::Fields()) {
+            if (IsShown(*field)) {
+                f(*field, field->Address(&group));
+            }
+        }
+    });
+}
+
 float GameplayLabelsWidth(const DisplayLabels& labels) {
-    return std::max(ImGui::CalcTextSize(labels.mChaseSmoothing).x, ImGui::CalcTextSize(labels.mChaseRotate).x) + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+    GameplayValues probe;
+    float width = 0.0f;
+    ForEachShown(probe, [&](const config::Field& field, void*) {
+        if (IsNumber(field)) {
+            width = std::max(width, ImGui::CalcTextSize(LabelOf(field, labels)).x);
+        }
+    });
+    return width + ImGui::GetStyle().ItemSpacing.x * 2.0f;
 }
 
 float CheckboxWidth(const char* label) {
     return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label).x;
 }
 
+// Ползунок с подписью слева
+bool DrawNumber(const config::Field& field, double& value, const DisplayLabels& labels, float fieldX, float fieldWidth, void (*text)(const char*)) {
+    const config::Meta& meta = field.GetMeta();
+    const float low          = static_cast<float>(SliderLow(meta));
+    const float high         = static_cast<float>(SliderHigh(meta));
+    float number             = static_cast<float>(value);
+    bool changed             = false;
+    ImGui::PushID(&field);
+    ImGui::AlignTextToFramePadding();
+    text(LabelOf(field, labels));
+    TooltipOfItem(field, labels);
+    ImGui::SameLine(fieldX);
+    ImGui::SetNextItemWidth(fieldWidth);
+    if (ImGui::SliderFloat("##value", &number, low, high, meta.format ? meta.format : kDefaultNumberFormat, ImGuiSliderFlags_AlwaysClamp)) {
+        value   = number;
+        changed = true;
+    }
+    TooltipOfItem(field, labels);
+    ImGui::PopID();
+    return changed;
+}
+
+// Флажок с подписью справа; подпись рисует text: у текста флажка imgui тени нет
+bool DrawFlag(const config::Field& field, bool& value, const DisplayLabels& labels, float startX, void (*text)(const char*)) {
+    bool changed = false;
+    ImGui::PushID(&field);
+    ImGui::SetCursorPosX(startX);
+    if (ImGui::Checkbox("##value", &value)) {
+        changed = true;
+    }
+    TooltipOfItem(field, labels);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    text(LabelOf(field, labels));
+    TooltipOfItem(field, labels);
+    ImGui::PopID();
+    return changed;
+}
+
+// Показанные поля получают значение оригинала из Meta.original (поля без него не трогаются)
+// или умолчание группы
+void ResetGameplay(GameplayValues& values, bool original) {
+    if (original) {
+        ForEachShown(values, [](const config::Field& field, void* address) {
+            const double value = field.GetMeta().original;
+            if (std::isnan(value)) {
+                return;
+            }
+            if (IsNumber(field)) {
+                *static_cast<double*>(address) = value;
+            } else {
+                *static_cast<bool*>(address) = value != 0.0;
+            }
+        });
+        return;
+    }
+    values.ForEach([](auto& group, auto&) {
+        using Group = std::decay_t<decltype(group)>;
+        Group::CopyFields(group, Group {}.Baseline());
+    });
+}
+
 } // namespace
 
 float GameplayOptionsWidth(const DisplayLabels& labels, float sliderWidth) {
-    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic)});
+    GameplayValues probe;
+    float width = GameplayLabelsWidth(labels) + sliderWidth;
+    ForEachShown(probe, [&](const config::Field& field, void*) {
+        if (IsFlag(field)) {
+            width = std::max(width, CheckboxWidth(LabelOf(field, labels)));
+        }
+    });
+    return width;
 }
 
 bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, float width, void (*text)(const char*)) {
@@ -201,69 +326,27 @@ bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, fl
     const float fieldX     = startX + GameplayLabelsWidth(labels);
     const float fieldWidth = std::max(startX + width - fieldX, ImGui::GetFontSize() * 4.0f);
     bool changed           = false;
-    float lag              = static_cast<float>(values.chaseSmoothing);
-    ImGui::AlignTextToFramePadding();
-    text(labels.mChaseSmoothing);
-    ItemTooltip(labels.mChaseSmoothingTip);
-    ImGui::SameLine(fieldX);
-    ImGui::SetNextItemWidth(fieldWidth);
-    if (ImGui::SliderFloat("##chaseSmoothing", &lag, 0.0f, 0.95f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
-        values.chaseSmoothing = lag;
-        changed               = true;
-    }
-    ItemTooltip(labels.mChaseSmoothingTip);
-    float turn = static_cast<float>(values.chaseRotateSpeed);
-    ImGui::AlignTextToFramePadding();
-    text(labels.mChaseRotate);
-    ItemTooltip(labels.mChaseRotateTip);
-    ImGui::SameLine(fieldX);
-    ImGui::SetNextItemWidth(fieldWidth);
-    if (ImGui::SliderFloat("##chaseRotate", &turn, 0.1f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
-        values.chaseRotateSpeed = turn;
-        changed                 = true;
-    }
-    ItemTooltip(labels.mChaseRotateTip);
+    // Сначала числа, затем кнопки сброса, затем флажки
+    ForEachShown(values, [&](const config::Field& field, void* address) {
+        if (IsNumber(field)) {
+            changed |= DrawNumber(field, *static_cast<double*>(address), labels, fieldX, fieldWidth, text);
+        }
+    });
     ImGui::SetCursorPosX(fieldX);
     if (ImGui::Button(labels.mOriginalValues)) {
-        values.chaseSmoothing   = CameraSettings::kOriginalChaseSmoothing;
-        values.chaseRotateSpeed = CameraSettings::kOriginalChaseRotateSpeed;
-        changed                 = true;
+        ResetGameplay(values, true);
+        changed = true;
     }
     ImGui::SameLine();
     if (ImGui::Button(labels.mDefaultValues)) {
-        const CameraSettings defaults {};
-        values.chaseSmoothing   = defaults.chaseSmoothing;
-        values.chaseRotateSpeed = defaults.chaseRotateSpeed;
-        changed                 = true;
+        ResetGameplay(values, false);
+        changed = true;
     }
     ImGui::Spacing();
-    // Подпись флажка рисует text: у текста флажка imgui тени нет
-    ImGui::SetCursorPosX(startX);
-    if (ImGui::Checkbox("##highCabinEye", &values.highCabinEye)) {
-        changed = true;
-    }
-    ItemTooltip(labels.mHighCabinEyeTip);
-    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-    ImGui::AlignTextToFramePadding();
-    text(labels.mHighCabinEye);
-    ItemTooltip(labels.mHighCabinEyeTip);
-    ImGui::SetCursorPosX(startX);
-    if (ImGui::Checkbox("##cabZoom", &values.cabZoom)) {
-        changed = true;
-    }
-    ItemTooltip(labels.mCabZoomTip);
-    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-    ImGui::AlignTextToFramePadding();
-    text(labels.mCabZoom);
-    ItemTooltip(labels.mCabZoomTip);
-    ImGui::SetCursorPosX(startX);
-    if (ImGui::Checkbox("##earlyTraffic", &values.earlyTraffic)) {
-        changed = true;
-    }
-    ItemTooltip(labels.mEarlyTrafficTip);
-    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-    ImGui::AlignTextToFramePadding();
-    text(labels.mEarlyTraffic);
-    ItemTooltip(labels.mEarlyTrafficTip);
+    ForEachShown(values, [&](const config::Field& field, void* address) {
+        if (IsFlag(field)) {
+            changed |= DrawFlag(field, *static_cast<bool*>(address), labels, startX, text);
+        }
+    });
     return changed;
 }

@@ -31,6 +31,9 @@ struct Meta {
     double max          = std::numeric_limits<double>::infinity();
     const char* label   = nullptr;
     const char* tooltip = nullptr;
+    // Те же подпись и подсказка для вкладки "Геймплей" без кириллицы (шрифт с ней не загрузился); не заданы - label и tooltip
+    const char* labelEn   = nullptr;
+    const char* tooltipEn = nullptr;
     std::span<const char* const> names {};
     Ui ui = Ui::Auto;
     // printf-формат числа в панели
@@ -40,6 +43,8 @@ struct Meta {
     double sliderMax = std::numeric_limits<double>::quiet_NaN();
     // Ширина элемента панели в высотах шрифта
     float width = 16.0f;
+    // Значение оригинала для кнопки "Как в оригинале" вкладки "Геймплей" (у флажка 0 или 1); NaN - в оригинале поля нет
+    double original = std::numeric_limits<double>::quiet_NaN();
 };
 
 inline Meta MakeMeta() {

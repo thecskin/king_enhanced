@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/GameplayValues.h"
 #include "core/IntTypes.h"
 #include "platform/Window.h"
 
@@ -38,18 +39,10 @@ struct DisplayLabels {
     const char* mBack;
     const char* mGraphicsTab;
     const char* mGameplayTab;
-    const char* mChaseSmoothing;
-    const char* mChaseSmoothingTip;
-    const char* mChaseRotate;
-    const char* mChaseRotateTip;
-    const char* mHighCabinEye;
-    const char* mHighCabinEyeTip;
-    const char* mCabZoom;
-    const char* mCabZoomTip;
     const char* mOriginalValues;
     const char* mDefaultValues;
-    const char* mEarlyTraffic;
-    const char* mEarlyTrafficTip;
+    // Подписи вкладки "Геймплей" без кириллицы (поле Meta.labelEn)
+    bool mEnglish;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
@@ -79,15 +72,6 @@ void ItemTooltip(const char* text);
 // true - выбрана другая строка
 bool DisplayCombo(const char* id, const std::vector<std::string>& items, int32& selected);
 
-// Вкладка "Геймплей" окна при запуске и окна настроек: камеры (CameraSettings) и трафик
-// (TrafficSettings)
-struct GameplayValues {
-    double chaseSmoothing   = 0.0;
-    double chaseRotateSpeed = 0.0;
-    bool highCabinEye       = true;
-    bool cabZoom            = true;
-    bool earlyTraffic       = true;
-};
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
 // тенью); true - значение изменено
 bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, float width, void (*text)(const char*));

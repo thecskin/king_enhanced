@@ -11,7 +11,7 @@ struct TrafficSettings : config::Section<TrafficSettings, config::Scope::User> {
     static constexpr double kEarlyLeaveDistance    = 170.0;
 
     // Машины трафика переходят в подробный режим дальше от игрока: переход не виден
-    CONFIG_FIELD(bool, earlyDetail, true, {.label = "Подробное движение трафика с 150 м", .tooltip = "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м: меньше дёргаются и реже едут задом на виду. Выключено - как в оригинале"})
+    CONFIG_FIELD(bool, earlyDetail, true, {.label = "Трафик переходит на полную физику с 150 м", .tooltip = "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м, как в оригинале: переход не виден, машины меньше дёргаются и реже едут задом", .labelEn = "Traffic switches to full physics at 150 m", .tooltipEn = "Traffic vehicles switch to full physics 150 m from the player instead of 80 m as in the original: the switch is out of sight, less jerking and reversing", .original = 0})
 
     double EnterDistance() const { return earlyDetail ? kEarlyEnterDistance : kOriginalEnterDistance; }
     double LeaveDistance() const { return earlyDetail ? kEarlyLeaveDistance : kOriginalLeaveDistance; }

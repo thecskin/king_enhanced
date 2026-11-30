@@ -167,11 +167,7 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.reflectionLevel  = GetReflectionLevel();
     choice.ssr              = gReflectionUserSettings.ssr;
     choice.paintReflections = gReflectionUserSettings.paint;
-    choice.chaseSmoothing   = gCameraSettings.chaseSmoothing;
-    choice.chaseRotateSpeed = gCameraSettings.chaseRotateSpeed;
-    choice.highCabinEye     = gCameraSettings.highCabinEye;
-    choice.cabZoom          = gCameraSettings.cabZoom;
-    choice.earlyTraffic     = gTrafficSettings.earlyDetail;
+    choice.gameplay         = GameplayValues::Current();
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -198,11 +194,7 @@ bool RunDisplayDialog(const char* commandLine) {
                     }
                 }
             }
-            gCameraSettings.chaseSmoothing   = choice.chaseSmoothing;
-            gCameraSettings.chaseRotateSpeed = choice.chaseRotateSpeed;
-            gCameraSettings.highCabinEye     = choice.highCabinEye;
-            gCameraSettings.cabZoom          = choice.cabZoom;
-            gTrafficSettings.earlyDetail     = choice.earlyTraffic;
+            choice.gameplay.Apply();
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

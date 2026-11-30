@@ -163,7 +163,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mReflectionLevel = GetReflectionLevel();
     state.mSsr             = gReflectionUserSettings.ssr;
     state.mPaint           = gReflectionUserSettings.paint;
-    state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail};
+    state.mGameplay        = GameplayValues::Current();
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -464,11 +464,7 @@ void ApplyGraphicsSettingsChanges() {
         }
     }
     if (pending.mGameplay) {
-        gCameraSettings.chaseSmoothing   = state.mGameplay.chaseSmoothing;
-        gCameraSettings.chaseRotateSpeed = state.mGameplay.chaseRotateSpeed;
-        gCameraSettings.highCabinEye     = state.mGameplay.highCabinEye;
-        gCameraSettings.cabZoom          = state.mGameplay.cabZoom;
-        gTrafficSettings.earlyDetail     = state.mGameplay.earlyTraffic;
+        state.mGameplay.Apply();
     }
     if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveGameplay) {
         SaveSettings();
