@@ -20,6 +20,7 @@
 #include "game/vehicle/VehicleGlobals.h"
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/VehicleRunTrace.h"
+#include "game/vehicle/carv/BlockedBrakeSettings.h"
 #include "game/vehicle/carv/OncomingSettings.h"
 #include "game/vehicle/tech/TechData.h"
 #include "game/vrstate/ModuleRegistry.h"
@@ -122,6 +123,15 @@ void Car_V::SteerTowardPoint(double errGain, double lateral, double roadAngle) {
 // Газ и тормоз AI. Две константы отличаются от наивной десятичной формы на 1 ULP:
 // -0.015707963000000002 и 63.661978322714404 (~200/pi)
 
+namespace {
+
+// Дистанция торможения DesiredSpeed, меньше которой скорость нулевая: занятая полоса держит машину на месте
+constexpr double kBlockedStopDistance = 9.0;
+// Дистанция торможения, на которой профиль DesiredSpeed доводит скорость до нуля
+constexpr double kBrakeProfileStopDistance = 10.0;
+
+} // namespace
+
 // 0x4D4780 - целевая скорость AI
 double DesiredSpeed(PlayerId player, int reduceFlag, double speedLimit, double roadAngle, double upAlignment, double lateralOffset, int invert, double refSpeed, double brakeDist) {
     if ((GetPlayerFlags(player) & AI_Player::kFlagRacing) == 0 && reduceFlag && speedLimit > 20.0) {
@@ -199,10 +209,10 @@ double DesiredSpeed(PlayerId player, int reduceFlag, double speedLimit, double r
     if (!(brakeDist > 0.0)) { // !(>0) вкл. NaN
         return speedLimit;
     }
-    if (!(brakeDist >= 10.0)) { // < 10 -> стоп
+    if (!(brakeDist >= kBrakeProfileStopDistance)) { // < 10 -> стоп
         return 0.0;
     }
-    double r = std::sqrt((brakeDist - 10.0) * 10.0); // тормозной sqrt-профиль
+    double r = std::sqrt((brakeDist - kBrakeProfileStopDistance) * 10.0); // тормозной sqrt-профиль
     if (!(r >= 5.0)) {
         r = 5.0;
     }
@@ -264,7 +274,7 @@ constexpr double kMinFollowSpeed = 5.0;
 } // namespace
 
 // 0x4D4B10 - скан трафика впереди по полосам
-int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset) {
+int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset, int lane) {
     int mask              = 0;
     const PlayerId player = veh->mPlayerId;
     double myHalfLen      = gTechData[veh->mTechId].mBodyHalfLength;
@@ -418,8 +428,10 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                         int lo = (int)((double)center - half);
                         int hi = (int)(half + (double)center);
                         if (half >= 0.0 && hi >= 0 && lo <= 8) {
-                            if (*outNearestDist > dist) {
-                                *outNearestDist = dist;
+                            // Зазор между кузовами до ближайшей машины своей пары слотов
+                            const double gap = std::max(0.0, dist - avgHalf);
+                            if (lo <= lane + 5 && hi >= lane + 4 && *outNearestDist > gap) {
+                                *outNearestDist = gap;
                             }
                             if (hi > 8) {
                                 hi = 8;
@@ -450,7 +462,7 @@ double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginSc
     *ioFlags &= ~Car_V::kAiBlocked;
     double nearest = 1000.0;
     *outFollowDist = kNoLeader;
-    int mask       = ScanTrafficAheadLaneMask(veh, speed, invert, reduceFlag, halfLane, spacing, outFollowDist, &nearest, lateralOffset);
+    int mask       = ScanTrafficAheadLaneMask(veh, speed, invert, reduceFlag, halfLane, spacing, outFollowDist, &nearest, lateralOffset, lane);
     *outMask       = mask;
     if ((*ioFlags & Car_V::kAiLaneChangeCommitted) == 0 && (mask & (3 << (lane + 4))) != 0) {
         *ioFlags |= Car_V::kAiLaneChangeCommitted; // занята своя пара слотов -> commit
@@ -548,12 +560,18 @@ double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginSc
     return nearest;
 }
 
+// Дистанция торможения занятой полосы по зазору между кузовами до занявшей слот машины. Профиль
+// DesiredSpeed доводит скорость до нуля на kBrakeProfileStopDistance, поэтому зазор сдвигается так,
+// чтобы машина встала в stopGap от неё; при зазоре меньше stopGap машина встаёт сразу, как слот занят
+double BlockedStopDistance(double blockerGap) {
+    return std::max(kBlockedStopDistance, blockerGap + kBrakeProfileStopDistance - gBlockedBrakeSettings.stopGap);
+}
+
 // 0x4D63C0 - лимитер дистанции до трафика и гудок
 double Car_V::TrafficAheadLimiter(int lane, double halfLane, double sideMarginScaled, uint8 roadFlags, float lateralOffset) {
     mAiStepCount      = (int)((halfLane + sideMarginScaled) / (mShadowStep * 0.5));
     double followDist = kNoLeader;
-    // Возврат LaneDecision не нужен
-    LaneDecision(mOwnerVehicle, lane, halfLane, sideMarginScaled, mShadowStep, roadFlags, mAiStopDistance, mCurrentPlanarSpeed, mAiAgainstRoad, mAiObeysTraffic, &followDist, &mAiLaneFlags, &mAiTrafficMask, &mAiLaneSlot, lateralOffset);
+    mAiBlockerDist    = LaneDecision(mOwnerVehicle, lane, halfLane, sideMarginScaled, mShadowStep, roadFlags, mAiStopDistance, mCurrentPlanarSpeed, mAiAgainstRoad, mAiObeysTraffic, &followDist, &mAiLaneFlags, &mAiTrafficMask, &mAiLaneSlot, lateralOffset);
     if ((mAiLaneFlags & kAiBlocked) != 0 && !(mAiStopDistance >= 0.0)) { // "упёрся" и нет follow-опоры -> гудок
         // Наша позиция в пространстве машины камеры
         const Matrix camPose = gViewerInstance->mAttachedVehicle->GetTaskPosMatrix();
@@ -855,7 +873,7 @@ void Car_V::Run() {
         case kAiStateDrive: {
             if ((mAiLaneFlags & kAiLaneChangeCommitted) != 0 && (mAiLaneFlags & kAiBlocked) != 0 &&
                 (GetPlayerFlags(veh->mPlayerId) & AI_Player::kFlagRacing) == 0) {
-                mAiStopDistance = 9.0;
+                mAiStopDistance = BlockedStopDistance(mAiBlockerDist);
             }
             // Обгон и объезд: вылет за полосу больше половины шага тени плюс
             // полуполосы (NaN уходит в обгонную ветку)
@@ -992,17 +1010,16 @@ double SpawnedVehicleDesiredSpeed(int32 vrId) {
         return 0.0;
     }
 
-    int lane             = 2 * carData->CalcShadowStep(halfLane); // попутно пишет mShadowStep
-    const double spacing = carData->mShadowStep;                  // читается после CalcShadowStep
-    const float lateralF = (float)lateralOffset;
-    // Возврат LaneDecision не нужен
-    LaneDecision(veh, lane, halfLane, sideMarginScaled, spacing, (uint8)roadFlags, brakeDist, speed, carData->mAiAgainstRoad, carData->mAiObeysTraffic, &followDist, &ioFlags, &trafficMask, &lane, lateralF);
+    int lane                = 2 * carData->CalcShadowStep(halfLane); // попутно пишет mShadowStep
+    const double spacing    = carData->mShadowStep;                  // читается после CalcShadowStep
+    const float lateralF    = (float)lateralOffset;
+    const double blockerGap = LaneDecision(veh, lane, halfLane, sideMarginScaled, spacing, (uint8)roadFlags, brakeDist, speed, carData->mAiAgainstRoad, carData->mAiObeysTraffic, &followDist, &ioFlags, &trafficMask, &lane, lateralF);
     if ((GetPlayerFlags(player) & AI_Player::kFlagRacing) == 0) {
         if (followDist > 0.0 && !(followDist >= 30.0) && carData->mAiObeysTraffic != 0) {
             speedLimit = followDist;
         }
         if ((ioFlags & 8) != 0) { // "упёрся" -> короткий тормозной путь
-            brakeDist = 9.0;
+            brakeDist = BlockedStopDistance(blockerGap);
         }
     }
     lateralOffset = (double)(lane + 1) * spacing * 0.5 + lateralOffset;
