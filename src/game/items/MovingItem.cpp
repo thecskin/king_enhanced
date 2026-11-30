@@ -69,6 +69,8 @@ const int32 gPhysSubStepBonus = 0;
 
 // Нормаль контакта с |z| выше - опора сверху или снизу, а не боковое касание.
 const float kSupportNormalZ = 0.6f;
+// Косинус наибольшего угла между нормалью стены и продольной осью машины, при котором удар лобовой
+const double kFrontalNormalCos = 0.9;
 
 // Удар по предмету, которым правит другая станция. Раскладка - сетевой формат:
 // на месте запроса коллизии отправителя лежат 0xD0 байт, из которых приёмник
@@ -1937,10 +1939,13 @@ bool MovingItem::CanKeepSubStepPose() const {
     return (mPosMatrixAlt.pos - mPrevPosMatrix.pos).LengthSq() < maxShift * maxShift;
 }
 
-// Удар бортом о мир у машины на подвеске прикладывается на высоте центра масс. Точки
-// борта сидят низко, а инерция крена кузова мала: удар кренит машину, кузов ложится
-// на точки у дороги, и гладкий удар о дорогу гасит их ход вниз линейной скоростью -
-// машину подбрасывает. Лобовые удары тангаж сохраняют.
+// Удар о мир у машины на подвеске прикладывается не в угол кузова, а на его осях.
+// Бортом: точки борта сидят низко, а инерция крена кузова мала: удар кренит машину, кузов
+// ложится на точки у дороги, и гладкий удар о дорогу гасит их ход вниз линейной скоростью -
+// машину подбрасывает; удар берётся на высоте центра масс. Лобовой и кормовой удар (нормаль
+// в пределах kFrontalNormalCos от продольной оси) о плоскую стену касается передка по всей
+// ширине, а решатель видит один угол: по нему удар закручивает машину, и боковое плечо
+// сокращается до доли frontalArmShare. Тангаж лобовой удар сохраняет.
 Vector3 MovingItem::WallResponsePoint() const {
     const Vector3& point  = mLastContact.mHitPoint;
     const Vector3& normal = mLastContact.mHitNormal;
@@ -1949,11 +1954,15 @@ Vector3 MovingItem::WallResponsePoint() const {
     }
     const double side  = std::fabs(normal.DotD(mCollisionPose.right));
     const double front = std::fabs(normal.DotD(mCollisionPose.front));
-    if (!(side > front)) {
-        return point;
+    if (side > front) {
+        const double height = (point - mCollisionPose.pos).DotD(gWorldUp);
+        return point - gWorldUp * static_cast<float>(height);
     }
-    const double height = (point - mCollisionPose.pos).DotD(gWorldUp);
-    return point - gWorldUp * static_cast<float>(height);
+    if (front > kFrontalNormalCos) {
+        const double lateral = (point - mCollisionPose.pos).DotD(mCollisionPose.right);
+        return point - mCollisionPose.right * static_cast<float>(lateral * (1.0 - gItemWallSettings.frontalArmShare));
+    }
+    return point;
 }
 
 // 0x583FE0 (слот 33) - закрыть шаг: принять позу, пересадить предмет в комнату,
