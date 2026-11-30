@@ -46,16 +46,17 @@ public:
         kAiBlocked             = 0x8,
         kAiLaneLocked          = 0x10,
     };
-    int mAiLaneFlags {};         // флаги полосы AI (k*): пишут LaneDecision и гонка
+    int mAiLaneFlags {};            // флаги полосы AI (k*): пишут LaneDecision и гонка
     int mAiAgainstRoad {};
-    int mAiObeysTraffic {};      // Run: = !(флаги игрока & 0x80)
-    int mShadowSegIndex;         // кламп индекса тени (ctor: rand() % 4)
-    double mPursuitEventTime {}; // ConstructFull -> 0.0
-    double mGuiltTimestamp {};   // ConstructFull -> 0.0
-    double mShadowStep {3.5};    // шаг сегмента тени вдоль дороги (t/count; пишет CalcShadowStep).
-    double mAiStopDistance {};   // Run: -1.0 либо float-параметр узла Vehicle
-    double mAiLateralOffset {};  // IsVehicleNearPlayer: |v| <= 0.5 для выхода из ближнего режима
-    Vehicle* mOwnerVehicle {};   // владелец (читает CalcShadowStep)
+    int mAiObeysTraffic {};         // Run: = !(флаги игрока & 0x80)
+    int mShadowSegIndex;            // кламп индекса тени (ctor: rand() % 4)
+    double mPursuitEventTime {};    // ConstructFull -> 0.0
+    double mGuiltTimestamp {};      // ConstructFull -> 0.0
+    double mShadowStep {3.5};       // шаг сегмента тени вдоль дороги (t/count; пишет CalcShadowStep).
+    double mAiStopDistance {};      // Run: -1.0 либо float-параметр узла Vehicle
+    double mAiBlockerDist {1000.0}; // до ближайшей машины, занявшей слот полосы (LaneDecision); 1000 - слоты свободны
+    double mAiLateralOffset {};     // IsVehicleNearPlayer: |v| <= 0.5 для выхода из ближнего режима
+    Vehicle* mOwnerVehicle {};      // владелец (читает CalcShadowStep)
 
     // 0x4D2810 - полный конструктор: базовый ctor и инициализация хвоста; порядок аргументов другой, чем у базы
     Car_V(int32 techId, BlockBase* room, Matrix pose);
@@ -74,9 +75,11 @@ public:
     void ThrottleBrakeGovernor(PositionId pos, double speedLimit, double roadAngle, double roadPitch);
     // 0x4D63C0 - лимитер дистанции до трафика впереди и гудок:
     // mAiStepCount = (int)((halfLane+sideMarginScaled)/(mShadowStep*0.5)); LaneDecision(...) с outs mAiLaneSlot/
-    // mAiTrafficMask/mAiLaneFlags (её возврат отбрасывается); возврат = followDist из Scan (дефолт -1.0).
+    // mAiTrafficMask/mAiLaneFlags (её возврат - в mAiBlockerDist); возврат = followDist из Scan (дефолт -1.0).
     // При (mAiLaneFlags&8) && !(mAiStopDistance >= 0) - гудок в позиции машины относительно камеры
     // (GetHornSound -> PlayPositionalHorn(точка, 20.0, 1.0, 2))
+    // Дистанция торможения при занятой полосе (mAiStopDistance в kAiStateDrive)
+    double BlockedStopDistance() const;
     double TrafficAheadLimiter(int lane, double halfLane, double sideMarginScaled, uint8 roadFlags, float lateralOffset);
     // 0x4D6590 (слот 0) - покадровый драйвер машины: ветка локального игрока (RoadLateralOffset -> gPlayerLaneExcess),
     // ветка ручного газа (флаг игрока 4), AI-вождение (замеры дороги, стейт-машина 0-3 в mAiState, руление и газ,

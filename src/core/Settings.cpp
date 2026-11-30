@@ -3,6 +3,7 @@
 #include "core/UserSettings.h"
 #include "core/config/Registry.h"
 #include "game/core/SimulationTuning.h"
+#include "game/ai/GhostOverlapSettings.h"
 #include "game/effects/DustSettings.h"
 #include "game/effects/TyreSmokeSettings.h"
 #include "game/tasks/viewer/CabViewSettings.h"
@@ -10,6 +11,9 @@
 #include "game/vehicle/carv/AbsSettings.h"
 #include "game/items/ItemWallSettings.h"
 #include "game/vehicle/PhysicsSettings.h"
+#include "game/vehicle/FarLaneSettings.h"
+#include "game/vehicle/carv/BlockedBrakeSettings.h"
+#include "game/vehicle/carv/OncomingSettings.h"
 #include "game/weather/WeatherSettings.h"
 #include "graphics/RenderSettings.h"
 #include "graphics/frame/HeadlightSettings.h"
@@ -42,6 +46,10 @@ void RegisterSections() {
     Registry::AddDev("simulation", gSimulationTuning);
     Registry::AddDev("physics", gPhysicsSettings);
     Registry::AddDev("itemwall", gItemWallSettings);
+    Registry::AddDev("ghosts", gGhostOverlapSettings);
+    Registry::AddDev("farlane", gFarLaneSettings);
+    Registry::AddDev("oncoming", gOncomingSettings);
+    Registry::AddDev("blockedbrake", gBlockedBrakeSettings);
 }
 
 } // namespace

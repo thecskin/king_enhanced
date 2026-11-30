@@ -4,6 +4,7 @@
 #include "core/Log.h"
 #include "debug/DebugPanel.h"
 #include "game/ai/EVehicle.h"
+#include "game/ai/GhostOverlapSettings.h"
 #include "game/core/BackgroundModuleLoad.h"
 #include "game/core/TheGame.h"
 #include "game/economy/Merchandise.h"
@@ -16,6 +17,7 @@
 #include "game/ovl/OvlBase.h"
 #include "game/tasks/TaskTvCameraMonitor.h"
 #include "game/tasks/viewer/Viewer.h"
+#include "game/vehicle/FarLaneSettings.h"
 #include "game/vehicle/Tractor.h"
 #include "game/vehicle/Trailer.h"
 #include "game/vehicle/Vehicle.h"
@@ -23,7 +25,9 @@
 #include "game/vehicle/VehicleList.h"
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/carv/AbsSettings.h"
+#include "game/vehicle/carv/BlockedBrakeSettings.h"
 #include "game/vehicle/carv/CarVBase.h"
+#include "game/vehicle/carv/OncomingSettings.h"
 #include "game/vehicle/tech/TechData.h"
 #include "game/vehicle/tech/TechDataLoader.h"
 #include "game/vehicle/wear/VehicleStateRecord.h"
@@ -627,6 +631,14 @@ void DrawPlayerVehicleSection() {
     gItemWallSettings.DrawUi();
     ImGui::SeparatorText("ABS");
     gAbsSettings.DrawUi();
+    ImGui::SeparatorText("Наложенные машины трафика");
+    gGhostOverlapSettings.DrawUi();
+    ImGui::SeparatorText("Далёкие машины трафика");
+    gFarLaneSettings.DrawUi();
+    ImGui::SeparatorText("Встречные для трафика");
+    gOncomingSettings.DrawUi();
+    ImGui::SeparatorText("Занятая полоса трафика");
+    gBlockedBrakeSettings.DrawUi();
     Vehicle* const veh = PlayerVehicle();
     if (!veh) {
         ImGui::TextDisabled("Нет заезда");

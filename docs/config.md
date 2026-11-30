@@ -53,6 +53,10 @@
 | `dev/simulation.json` | `SimulationTuning` (`game/core/SimulationTuning.h`) | [game-core.md](game-core.md#фиксированный-шаг-расчёта) |
 | `dev/itemwall.json` | `ItemWallSettings` (`game/items/ItemWallSettings.h`) | ниже |
 | `dev/physics.json` | `PhysicsSettings` (`game/vehicle/PhysicsSettings.h`) | ниже |
+| `dev/ghosts.json` | `GhostOverlapSettings` (`game/ai/GhostOverlapSettings.h`) | ниже |
+| `dev/farlane.json` | `FarLaneSettings` (`game/vehicle/FarLaneSettings.h`) | ниже |
+| `dev/oncoming.json` | `OncomingSettings` (`game/vehicle/carv/OncomingSettings.h`) | ниже |
+| `dev/blockedbrake.json` | `BlockedBrakeSettings` (`game/vehicle/carv/BlockedBrakeSettings.h`) | ниже |
 
 В файлах лежат только значения, отличные от умолчаний, поэтому у свежей установки `settings.json` почти пуст, а файлов `dev` нет. Пример:
 
@@ -87,6 +91,13 @@
 
 
 `physics.json`: упругость и трение ударов тел машин. Смысл и пределы полей - в подсказках раздела "Физика" отладочной панели.
+`ghosts.json`: машины трафика - расстояние, ближе которого новая машина не появляется, порог и возраст наложенной пары, дальность сноса вне видимости. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
+
+`blockedbrake.json`: торможение машины трафика, у которой занята полоса и нельзя объехать: по расстоянию до занявшей слот машины или сразу, как в оригинале.
+
+`farlane.json`: далёкие машины трафика - сход тела к центру полосы, устаревание прогона, предел скорости и телепорт. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
+
+`oncoming.json`: встречные машины для трафика - косинус курса, дальность помехи, перекрытие слота полосы и минимальная встречная скорость. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
 
 ## Модуль `core/config`
 
