@@ -30,6 +30,8 @@ constexpr float kMaxStep = 0.25f;
 constexpr float kFullSun = 0.6f;
 // Отрезок, укороченный больше чем на столько, м, упёрся в мир
 constexpr float kShadeHitTolerance = 0.01f;
+// Высота точки у глаза над точкой машины, м: отрезки к солнцу идут от неё
+constexpr float kShadeEyeHeight = 1.5f;
 // Начала отрезков к солнцу от глаза в осях машины, м: глаз, по бокам, вперёд и назад -
 // кабину целиком накрывает тень, а не край тени у одной точки
 constexpr float kShadeOffsets[5][2] = {{0.0f, 0.0f}, {-0.8f, 0.0f}, {0.8f, 0.0f}, {0.0f, 1.0f}, {0.0f, -0.8f}};
@@ -80,8 +82,9 @@ float CabLight::GetSunLamp() {
     return l.mIntensity * std::max({l.mColorR, l.mColorG, l.mColorB});
 }
 
-// Тень на кабине - то, что закрывает солнце от неё в мире: отрезок от точки у глаза к
-// солнцу по коллизии (своя машина не мешает). Отрезки идут по одному за кадр по кругу
+// Тень на кабине - то, что закрывает солнце от неё в мире: отрезок от точки над машиной на
+// высоте глаза к солнцу по коллизии (своя машина не мешает). Отрезки идут по одному за кадр
+// по кругу
 float CabLight::TraceSun(const Viewer& viewer) {
     const TaskWeatherAndTime* const weather = gTaskWeather;
     Vehicle* const vehicle                  = viewer.mAttachedVehicle;
@@ -91,7 +94,7 @@ float CabLight::TraceSun(const Viewer& viewer) {
     const Matrix pose     = vehicle->GetTaskPosMatrix();
     const Vector3 toSun   = Vector3 {weather->mSunDirX, weather->mSunDirY, weather->mSunDirZ};
     const float* offset   = kShadeOffsets[mNextRay];
-    const Vector3 from    = viewer.mCameraMatrix.pos + pose.right * offset[0] + pose.front * offset[1];
+    const Vector3 from    = pose.pos + pose.up * kShadeEyeHeight + pose.right * offset[0] + pose.front * offset[1];
     Vector3 to            = from + toSun * gCabLightSettings.shadeReach;
     const Vector3 end     = to;
     BlockRoom* const room = static_cast<BlockRoom*>(vehicle->GetTask()->GetRoot());
