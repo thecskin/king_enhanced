@@ -14,6 +14,9 @@ class MovingItem;
 // скорости. outPose получает mCollisionPose предмета со сдвинутой строкой pos.
 int32 PerformWallCollision(MovingItem* item, const ColPoint* col, Matrix* outPose);
 
+// Машина (не предмет), лежащая на боку или на крыше: ось up позы pose ниже overturnedUpZ.
+bool IsOverturnedVehicle(MovingItem* item, const Matrix& pose);
+
 // 0x580840 - обёртка над PerformRoughCollision.
 int32 PerformItemWallRoughCollision(MovingItem* item, const Vector3* colPoint, const Vector3* colNormal);
 

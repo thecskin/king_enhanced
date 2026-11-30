@@ -455,6 +455,10 @@ void ResolveItemItemCollision(MovingItem* item, ColPoint* col, MovingItem* other
 
 } // namespace
 
+bool IsOverturnedVehicle(MovingItem* item, const Matrix& pose) {
+    return pose.up.z < gItemWallSettings.overturnedUpZ && VehicleFromContactItem(item) != nullptr;
+}
+
 // 0x57E260. n = col->mHitNormal, P = col->mHitPoint + (col->mRadius + 0.001)*n;
 // d = pose.pos - P; новая pose.pos = P + (n x d) x n - проекция d на плоскость
 // стены. Возврат всегда 0: вызыватель результат не читает.
