@@ -9,8 +9,10 @@
 #include "game/blocks/BlockSpace.h"
 #include "game/core/TheGame.h"           // полный тип: ctor'ы берут члены-реестры SyncGame
 #include "game/items/ContactCollector.h" // стековый сборщик контактов ветки слота 17
+#include "game/items/ItemWallCollision.h"
 #include "game/items/TreeBox.h"
 #include "game/tasks/viewer/Viewer.h"
+#include "game/vehicle/PhysicsSettings.h"
 #include "game/vehicle/VehicleGlobals.h"
 #include "game/vehicle/carv/Car_V.h"   // Check_V_len (валидатор длины скорости)
 #include "game/world/CollisionQuery.h" // ProbeSegmentForRoom
@@ -1222,9 +1224,29 @@ int MovingBoxResolveContactFull(MovingItem* self, Matrix* stepMatrix, float* fra
     Vector3 normalCopy = gZeroVector;
 
     if (fromNeighbours != 0) {
-        // Проход по соседям сработал - точка контакта берётся как есть.
+        // Проход по соседям сработал - точка контакта берётся как есть, у пары стоящих на колёсах машин - центр касаний.
         col->mHitPoint  = cc.mPoints[best];
         col->mHitNormal = cc.mNormals[best];
+        // Две стоящие на колёсах машины лоб в лоб касаются сразу двумя углами одной грани: по одному углу удар скручивает обе машины.
+        // Точкой удара берётся центр всех касаний этого соседа по той же плоскости. Запись лучшего касания может быть и касанием
+        // мира, у которого владелец - не предмет: владелец проверяется по реестру.
+        MovingItem* const neighbourItem = MovingItem::ValidateRegistryPtr(static_cast<MovingItem*>(cc.mHitOwners[best]));
+        if (neighbourItem != nullptr && IsGroundVehicle(self) && IsGroundVehicle(neighbourItem) && std::fabs(bestNormal.z) < PhysicsConst::pairCentreMaxNormalZ &&
+            self->GetPosMatrix().up.z > PhysicsConst::pairCentreMinUpZ && neighbourItem->GetPosMatrix().up.z > PhysicsConst::pairCentreMinUpZ) {
+            Vector3 sum       = gZeroVector;
+            float weightTotal = 0.0f;
+            for (int32 i = 0; i < count; ++i) {
+                if (cc.mOwner[i] == 0 || cc.mHitOwners[i] != cc.mHitOwners[best] || !(cc.mNormals[i].DotD(bestNormal) > 0.9999)) {
+                    continue;
+                }
+                const float w = static_cast<float>(1.01 - cc.mFraction[i]);
+                sum += (cc.mPoints[i] - bestPoint) * w;
+                weightTotal += w;
+            }
+            if (weightTotal > 0.0f) {
+                col->mHitPoint = bestPoint + sum / weightTotal;
+            }
+        }
     } else {
         // Иначе точка усредняется по всем со-направленным записям; обход сверху вниз (от
         // count-1 к 0) - порядок сложений от этого зависит.

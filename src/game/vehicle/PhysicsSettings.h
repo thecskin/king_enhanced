@@ -15,6 +15,8 @@ inline PhysicsSettings gPhysicsSettings;
 namespace PhysicsConst {
 inline constexpr float pairSeparationSpeed   = 0.3f;
 inline constexpr float pairSidePushMinNormal = 0.1f;
+inline constexpr float pairCentreMinUpZ      = 0.7f;
+inline constexpr float pairCentreMaxNormalZ  = 0.5f;
 inline constexpr float pairSideFullCos       = 0.45f; // |n.front| ниже: удар бортом, плечо поперёк нормали ноль
 inline constexpr float pairSideKeepCos       = 0.55f; // |n.front| выше: удар спереди или сзади, плечо целиком
 } // namespace PhysicsConst
