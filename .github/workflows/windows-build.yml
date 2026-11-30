@@ -76,3 +76,4 @@ jobs:
             build.log
             warnings.txt
             ffmpeg-*/bin/*.dll
+            build/Release/*.exe
