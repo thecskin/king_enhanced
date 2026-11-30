@@ -1,0 +1,12 @@
+#@ frames 1500
+# свободная прямая: игрок на обочине, трафик идёт мимо в обе стороны
+g2 density 0
+g10 goto -4175.1 1249.8 24.6 169
+a20 clear 0
+a25 place 0 7.5 0
+a40 mark start
+a60 spawn 165 0 opp
+a120 spawn 165 0 opp
+a180 spawn -165 0 same
+a240 spawn -165 0 same
+a300 spawn 165 0 opp

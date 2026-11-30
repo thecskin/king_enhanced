@@ -1,0 +1,11 @@
+#@ frames 2100
+# стоящая в полосе машина в 75 м перед игроком, за ней идут попутные
+g2 density 0
+g10 goto -4175.1 1249.8 24.6 169
+a20 clear 0
+a25 place 0 7.5 0
+a40 mark start
+a41 spawn 165 0 opp stopat 75
+a150 spawn 165 0 opp
+a450 spawn 165 0 opp
+a750 spawn 165 0 opp

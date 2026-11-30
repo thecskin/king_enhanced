@@ -1,0 +1,9 @@
+#@ frames 2700
+#@ node 502 1000 60
+# перекрёсток j807: плотный естественный трафик, игрок в стороне
+g2 density 70
+g10 goto 502 1000 6.5
+a20 clear 0
+a30 place -70 7 0
+a40 mark start
+a41 density 70
