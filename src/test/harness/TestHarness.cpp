@@ -18,6 +18,7 @@
 #include "graphics/frame/FrameRenderer.h"
 #include "graphics/rhi/FrameCounters.h"
 #include "platform/Window.h"
+#include "test/harness/AiProbe.h"
 #include "test/harness/HarnessUtil.h"
 #include "ui/menu/MenuControls.h"
 #include "ui/menu/ingame/InGameMenu.h"
@@ -224,6 +225,9 @@ void TestHarness::OnPresent() {
     LogScene();
     AnalyzeFrame(shotName);
     LogState();
+    if (mGameStart != 0) {
+        aiprobe::OnFrame(GetGameFrame(), mLog);
+    }
     KingSrand(kSeedBase + mFrame);
     for (const ScenarioStep& step : mScenario.GetSteps()) {
         if (IsStepNow(step)) {

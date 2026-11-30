@@ -31,6 +31,9 @@
 #include "math/EngineAxes.h"
 #include "ui/menu/MenuControls.h"
 #include "ui/menu/MenuHost.h"
+#ifdef KING_TEST_HARNESS
+#include "test/harness/AiProbe.h"
+#endif
 
 #include <cmath>
 #include <cstddef>
@@ -262,6 +265,11 @@ void Car_V::ThrottleBrakeGovernor(PositionId /*pos*/, double speedLimit, double 
     double upAlign  = mMatrix.TransformDir(gWorldUp).Dot(gWorldUp);
     double refSpeed = RefSpeed();
     double desired  = DesiredSpeed(mOwnerVehicle->mPlayerId, mAiObeysTraffic, speedLimit, roadAngle, upAlign, mAiLateralOffset, mAiAgainstRoad, refSpeed, mAiStopDistance);
+#ifdef KING_TEST_HARNESS
+    if (aiprobe::IsActive()) {
+        aiprobe::NoteDesired(this, speedLimit, DesiredSpeed(mOwnerVehicle->mPlayerId, mAiObeysTraffic, speedLimit, roadAngle, upAlign, mAiLateralOffset, mAiAgainstRoad, refSpeed, -1.0), DesiredSpeed(mOwnerVehicle->mPlayerId, mAiObeysTraffic, 30.0, roadAngle, upAlign, mAiLateralOffset, mAiAgainstRoad, refSpeed, -1.0), desired);
+    }
+#endif
     if (!(desired >= 0.1)) {          // < 0.1 или NaN
         mCabState.mBrakeInput = 1.0f; // стоп; полный тормоз
         return;
@@ -417,6 +425,9 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                         double otSpeed = otVel.Length();
                         if (otSpeed > 5.0 && !(dist >= nearestFollow) && dist > avgHalf && alongRel > 0.0) {
                             nearestFollow = dist;
+#ifdef KING_TEST_HARNESS
+                            aiprobe::NoteFollowLeader(veh, node, dist);
+#endif
                             if (dist >= window) { // NaN -> ветка "-10"
                                 if (window + 20.0 > dist) {
                                     *outFollowDist = otSpeed;
@@ -465,6 +476,9 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                         int lo = (int)((double)center - half);
                         int hi = (int)(half + (double)center);
                         if (half >= 0.0 && hi >= 0 && lo <= 8) {
+#ifdef KING_TEST_HARNESS
+                            aiprobe::NoteScanHit(veh, node, lo, hi, dist);
+#endif
                             // Зазор между кузовами до ближайшей машины своей пары слотов
                             const double gap = std::max(0.0, dist - avgHalf);
                             if (lo <= lane + 5 && hi >= lane + 4 && *outNearestDist > gap) {
@@ -515,6 +529,9 @@ double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginSc
         return nearest;
     }
     if ((reduceFlag && *outFollowDist > 5.0) || (flags & Car_V::kAiLaneLocked) != 0) {
+#ifdef KING_TEST_HARNESS
+        aiprobe::NoteLaneExit(veh, (flags & Car_V::kAiLaneLocked) != 0 ? aiprobe::Reason::SlotLock : aiprobe::Reason::SlotFollow);
+#endif
         *ioFlags = flags | Car_V::kAiBlocked;
         return nearest;
     }
@@ -593,6 +610,9 @@ double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginSc
         *outLane = lane + 4;
         return nearest;
     }
+#ifdef KING_TEST_HARNESS
+    aiprobe::NoteLaneExit(veh, aiprobe::Reason::SlotAll);
+#endif
     *ioFlags = flags | Car_V::kAiBlocked; // все кандидаты заняты
     return nearest;
 }
@@ -789,6 +809,10 @@ void Car_V::Run() {
     // ---- Ветка ручного газа (флаг игрока 4) ----
     gRunTickMsBegin = (int32)GameTimeMs();
     if ((GetPlayerFlags(veh->mPlayerId) & AI_Player::kFlagHeld) != 0) {
+#ifdef KING_TEST_HARNESS
+        aiprobe::NoteRunBegin(this);
+        aiprobe::NoteState(this, aiprobe::Reason::Held);
+#endif
         mCabState.mBrakeInput          = 1.0f;
         mCabState.mThrottleInput       = 0.0f;
         mCabState.mSteerCenterSmoothed = 0.0f;
@@ -806,6 +830,9 @@ void Car_V::Run() {
         sprintf(buf, "vr index not eqvivalent %d,%d", veh->GetTask()->mVrIndex, veh->mPlayerId->mVrId);
         LogError(buf, nullptr);
     }
+#ifdef KING_TEST_HARNESS
+    aiprobe::NoteRunBegin(this);
+#endif
     double speedLimit      = 30.0;
     const double traction  = TractionRatio();
     const double clutchCap = ClutchCapRatio();
@@ -829,6 +856,9 @@ void Car_V::Run() {
     if (limiter > 0.0 && limiter < 30.0 && mAiObeysTraffic != 0) {
         speedLimit = limiter;
     }
+#ifdef KING_TEST_HARNESS
+    aiprobe::NoteLane(this, limiter, mAiLateralOffset, halfLane, sideMarginScaled, 2 * shadowIdx);
+#endif
     SetPlayerLaneSlot(veh->mPlayerId, (int32)((double)mAiLaneSlot * 0.5));
     const double errGain         = RoadCurvatureAhead(pos, 15.0, veh->mPlayerId, mAiAgainstRoad);
     const double lateralSnapshot = mAiLateralOffset; // снят до добавки
@@ -871,6 +901,9 @@ void Car_V::Run() {
         }
         roadAngle = asin(a);
     }
+#ifdef KING_TEST_HARNESS
+    aiprobe::NoteHeading(this, dirDot);
+#endif
     // Детект застревания; порядок гейтов и вызов ProbeObstacles значимы
     if (mCurrentPlanarSpeed >= 2.0f || mAiState == kAiStateReverse || (mAiLaneFlags & kAiBlocked) != 0 ||
         mAiStopDistance >= 0.0 || (ProbeObstacles(this, 1) & kObstacleTouching) != 0) {
@@ -903,6 +936,9 @@ void Car_V::Run() {
     // Стейт-машина манёвров
     switch (mAiState) {
         case kAiStateStop: // стоп; руль в ноль, полное моторное торможение
+#ifdef KING_TEST_HARNESS
+            aiprobe::NoteState(this, aiprobe::Reason::StateStop);
+#endif
             SetAiSteerCommand(0.0);
             mCabState.mThrottleInput = 0.0f;
             mCabState.mBrakeInput    = (float)traction;
@@ -910,6 +946,9 @@ void Car_V::Run() {
         case kAiStateDrive: {
             if ((mAiLaneFlags & kAiLaneChangeCommitted) != 0 && (mAiLaneFlags & kAiBlocked) != 0 &&
                 (GetPlayerFlags(veh->mPlayerId) & AI_Player::kFlagRacing) == 0) {
+#ifdef KING_TEST_HARNESS
+                aiprobe::NoteSlotCommit(this, mAiStopDistance);
+#endif
                 mAiStopDistance = BlockedStopDistance(mAiBlockerDist);
             }
             // Обгон и объезд: вылет за полосу больше половины шага тени плюс
@@ -918,10 +957,16 @@ void Car_V::Run() {
                 const int probe = ProbeObstacles(this, 0);
                 if (probe != 0) {
                     if ((probe & kObstacleTouching) != 0) { // руль в ноль, газ в пол
+#ifdef KING_TEST_HARNESS
+                        aiprobe::NoteState(this, aiprobe::Reason::ProbeTouch);
+#endif
                         SetAiSteerCommand(0.0);
                         mCabState.mBrakeInput    = 1.0f;
                         mCabState.mThrottleInput = 0.0f;
                     } else { // объезд; руль от препятствия
+#ifdef KING_TEST_HARNESS
+                        aiprobe::NoteState(this, aiprobe::Reason::Avoid);
+#endif
                         mCabState.mBrakeInput = 0.0f;
                         SetAiSteerCommand((probe & kObstacleLeft) != 0 ? -0.3 : 0.3);
                         if (!(mCurrentPlanarSpeed > 5.0f)) { // <= 5 или NaN
@@ -943,6 +988,9 @@ void Car_V::Run() {
             break;
         }
         case kAiStateReverse: {
+#ifdef KING_TEST_HARNESS
+            aiprobe::NoteState(this, aiprobe::Reason::Reverse);
+#endif
             SetAiSteerCommand(0.0);
             // stuckFactor = min(таймер, 1.0): >= 1 -> 1.0, иначе (и NaN) таймер
             const double stuckFactor = (mAiStuckTimer >= 1.0) ? 1.0 : mAiStuckTimer;
@@ -963,6 +1011,9 @@ void Car_V::Run() {
             break;
         }
         case kAiStateTurn: {
+#ifdef KING_TEST_HARNESS
+            aiprobe::NoteState(this, aiprobe::Reason::Turn);
+#endif
             const double window = sideMarginScaled * 0.5 + halfLane;
             // Знак руля: ось (передача <= 0) x ось (снимок turnTarget <= 0)
             int steerSign;
