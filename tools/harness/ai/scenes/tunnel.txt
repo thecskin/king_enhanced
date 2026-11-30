@@ -1,0 +1,13 @@
+#@ frames 1800
+# тоннель dr: трафик в обе стороны, игрок у стены
+g2 density 0
+g10 goto -3139.7 -2635 8.6 -161
+a20 clear 0
+a25 place 0 6 0
+a40 mark start
+a41 spawn 165 0 opp
+a42 spawn -165 0 same
+a300 spawn 165 0 opp
+a301 spawn -165 0 same
+a600 spawn 165 0 opp
+a601 spawn -165 0 same

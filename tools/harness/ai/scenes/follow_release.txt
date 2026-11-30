@@ -1,0 +1,11 @@
+#@ frames 2100
+# лидер встаёт в 75 м и через 25 с трогается; за ним очередь
+g2 density 0
+g10 goto -4175.1 1249.8 24.6 169
+a20 clear 0
+a25 place 0 7.5 0
+a40 mark start
+a41 spawn 165 0 opp stopat 75 release 25
+a100 spawn 165 0 opp
+a160 spawn 165 0 opp
+a220 spawn 165 0 opp
