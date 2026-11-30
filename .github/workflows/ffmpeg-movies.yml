@@ -3,6 +3,8 @@ name: ffmpeg-movies
 # Собирает DLL libavcodec для роликов (tools/ffmpeg/build.sh): по одному архиву на разрядность.
 # Архив распаковывается рядом с king.exe; те же файлы при сборке игры копирует CMake (docs/building.md).
 on:
+  push:
+    branches: [ci/ffmpeg-movies-test]
   workflow_dispatch:
 
 jobs:
