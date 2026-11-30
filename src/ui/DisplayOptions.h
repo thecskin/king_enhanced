@@ -58,6 +58,8 @@ struct DisplayLabels {
     const char* mLicenceMovieOnceTip;
     const char* mTyreSmoke;
     const char* mTyreSmokeTip;
+    const char* mFixedStep;
+    const char* mFixedStepTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
@@ -99,6 +101,7 @@ struct GameplayValues {
     double trafficDensity   = 1.0;
     bool licenceMovieOnce   = true;
     bool tyreSmoke          = true;
+    bool fixedStep          = true;
 };
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
 // тенью); true - значение изменено

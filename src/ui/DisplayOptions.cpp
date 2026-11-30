@@ -56,6 +56,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Ролик, который идёт, когда за победу в соревновании выдают лицензии, показывается только в первый раз за прохождение. Выключено - как в оригинале: при каждой выдаче, с паузой на перезагрузку сцены после него",
     "Дым из-под шин при заносе и буксовании",
     "Шины дымят, когда колесо скользит по асфальту: в заносе, при развороте на месте, при пробуксовке и блокировке. Выключено - как в оригинале: дым только у передних колёс при нажатом на ходу тормозе, скользят они или нет",
+    "Расчёт мира с постоянным шагом",
+    "Машины, физика и события считаются с постоянной частотой при любой частоте кадров, картинка между шагами сглаживается. Выключено - как в оригинале: шаг расчёта равен кадру, и на 30 и на 144 кадрах в секунду грузовик едет по-разному",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -107,6 +109,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "The movie played when a competition win grants licences is shown only the first time in a playthrough. Off - as in the original: at every grant, with a pause to reload the scene after it",
     "Tyre smoke in slides and wheelspin",
     "Tyres smoke when a wheel slides on asphalt: in a slide, a donut, wheelspin or a locked wheel. Off - as in the original: smoke only at the front wheels while braking on the move, sliding or not",
+    "Fixed simulation step",
+    "Vehicles, physics and events are computed at a constant rate at any frame rate, the picture is smoothed between steps. Off - as in the original: the simulation step equals the frame, and the truck drives differently at 30 and at 144 frames per second",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
@@ -210,7 +214,7 @@ float CheckboxWidth(const char* label) {
 } // namespace
 
 float GameplayOptionsWidth(const DisplayLabels& labels, float sliderWidth) {
-    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic), CheckboxWidth(labels.mTrailerFraming), CheckboxWidth(labels.mLicenceMovieOnce), CheckboxWidth(labels.mTyreSmoke)});
+    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic), CheckboxWidth(labels.mTrailerFraming), CheckboxWidth(labels.mLicenceMovieOnce), CheckboxWidth(labels.mTyreSmoke)}, labels.mFixedStep)});
 }
 
 bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, float width, void (*text)(const char*)) {
@@ -321,5 +325,13 @@ bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, fl
     ImGui::AlignTextToFramePadding();
     text(labels.mTyreSmoke);
     ItemTooltip(labels.mTyreSmokeTip);
+    if (ImGui::Checkbox("##fixedStep", &values.fixedStep)) {
+        changed = true;
+    }
+    ItemTooltip(labels.mFixedStepTip);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mFixedStep);
+    ItemTooltip(labels.mFixedStepTip);
     return changed;
 }

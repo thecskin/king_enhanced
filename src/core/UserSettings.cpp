@@ -9,6 +9,7 @@ CameraSettings& gCameraSettings                 = gUserSettings.camera;
 TrafficSettings& gTrafficSettings               = gUserSettings.traffic;
 CareerSettings& gCareerSettings                 = gUserSettings.career;
 EffectsUserSettings& gEffectsUserSettings       = gUserSettings.effects;
+SimulationSettings& gSimulationSettings         = gUserSettings.simulation;
 ControlsSettings& gControlsSettings             = gUserSettings.controls;
 NetSettings& gNetSettings                       = gUserSettings.net;
 

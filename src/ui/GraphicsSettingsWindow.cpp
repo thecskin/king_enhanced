@@ -163,7 +163,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mReflectionLevel = GetReflectionLevel();
     state.mSsr             = gReflectionUserSettings.ssr;
     state.mPaint           = gReflectionUserSettings.paint;
-    state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke};
+    state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke, gSimulationSettings.fixedStep};
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -473,6 +473,7 @@ void ApplyGraphicsSettingsChanges() {
         gTrafficSettings.density         = state.mGameplay.trafficDensity;
         gCareerSettings.licenceMovieOnce = state.mGameplay.licenceMovieOnce;
         gEffectsUserSettings.tyreSmoke   = state.mGameplay.tyreSmoke;
+        gSimulationSettings.fixedStep    = state.mGameplay.fixedStep;
     }
     if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveGameplay) {
         SaveSettings();

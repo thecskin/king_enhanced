@@ -29,6 +29,11 @@
 | `net` | `NetSettings` (`net/NetSettings.h`) | `port` | [state-and-network.md](state-and-network.md#сетевая-игра) |
 
 Код обращается к группам через ссылки на них: `gDisplaySettings`, `gGraphicsQuality`, `gShadowUserSettings`, `gReflectionUserSettings`, `gCameraSettings`, `gTrafficSettings`, `gCareerSettings`, `gEffectsUserSettings`, `gControlsSettings`, `gNetSettings` (`core/UserSettings.cpp`).
+| `simulation` | `SimulationSettings` (`game/core/SimulationSettings.h`) | `fixedStep` - фиксированный шаг расчёта | [game-core.md](game-core.md#фиксированный-шаг-расчёта) |
+| `controls` | `ControlsSettings` (`input/ControlsSettings.h`) | экранное управление | [platform.md](platform.md#джойстик-руль-геймпад-сенсорное-управление) |
+| `net` | `NetSettings` (`net/NetSettings.h`) | `port` | [state-and-network.md](state-and-network.md#сетевая-игра) |
+
+Код обращается к группам через ссылки на них: `gDisplaySettings`, `gGraphicsQuality`, `gShadowUserSettings`, `gReflectionUserSettings`, `gCameraSettings`, `gSimulationSettings`, `gControlsSettings`, `gNetSettings` (`core/UserSettings.cpp`).
 
 ### config/dev
 
@@ -45,6 +50,7 @@
 | `dev/clods.json` | `ClodSettings` (`game/vehicle/ClodSettings.h`) | ниже |
 | `dev/cabview.json` | `CabViewSettings` (`game/tasks/viewer/CabViewSettings.h`) | [game-core.md](game-core.md#камера-и-ввод-игрока) |
 | `dev/tyreSmoke.json` | `TyreSmokeSettings` (`game/effects/TyreSmokeSettings.h`) | ниже |
+| `dev/simulation.json` | `SimulationTuning` (`game/core/SimulationTuning.h`) | [game-core.md](game-core.md#фиксированный-шаг-расчёта) |
 
 В файлах лежат только значения, отличные от умолчаний, поэтому у свежей установки `settings.json` почти пуст, а файлов `dev` нет. Пример:
 
