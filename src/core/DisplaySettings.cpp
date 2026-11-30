@@ -172,6 +172,10 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.highCabinEye     = gCameraSettings.highCabinEye;
     choice.cabZoom          = gCameraSettings.cabZoom;
     choice.earlyTraffic     = gTrafficSettings.earlyDetail;
+    choice.trailerFraming   = gCameraSettings.trailerFraming;
+    choice.trafficDensity   = gTrafficSettings.density;
+    choice.licenceMovieOnce = gCareerSettings.licenceMovieOnce;
+    choice.tyreSmoke        = gEffectsUserSettings.tyreSmoke;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -203,6 +207,10 @@ bool RunDisplayDialog(const char* commandLine) {
             gCameraSettings.highCabinEye     = choice.highCabinEye;
             gCameraSettings.cabZoom          = choice.cabZoom;
             gTrafficSettings.earlyDetail     = choice.earlyTraffic;
+            gCameraSettings.trailerFraming   = choice.trailerFraming;
+            gTrafficSettings.density         = choice.trafficDensity;
+            gCareerSettings.licenceMovieOnce = choice.licenceMovieOnce;
+            gEffectsUserSettings.tyreSmoke   = choice.tyreSmoke;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

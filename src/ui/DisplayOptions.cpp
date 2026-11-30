@@ -1,6 +1,7 @@
 #include "ui/DisplayOptions.h"
 
 #include "game/tasks/viewer/CameraSettings.h"
+#include "game/vehicle/TrafficSettings.h"
 #include "third_party/imgui/imgui.h"
 
 #include <algorithm>
@@ -47,6 +48,14 @@ const DisplayLabels kDisplayLabelsRussian = {
     "По умолчанию",
     "Трафик переходит на полную физику с 150 м",
     "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м, как в оригинале: переход не виден, машины меньше дёргаются и реже едут задом",
+    "Камера охватывает автопоезд",
+    "С полуприцепом внешняя камера отходит за его конец и поднимается над крышей: дорогу впереди видно поверх прицепа. Выключено - как в оригинале: камера над серединой прицепа",
+    "Плотность трафика",
+    "Во сколько раз больше попутных машин может ездить вокруг игрока и во сколько раз чаще они появляются. 1 - как в оригинале. Частота появления меняется со следующей загрузки игры",
+    "Ролик о лицензиях один раз",
+    "Ролик, который идёт, когда за победу в соревновании выдают лицензии, показывается только в первый раз за прохождение. Выключено - как в оригинале: при каждой выдаче, с паузой на перезагрузку сцены после него",
+    "Дым из-под шин при заносе и буксовании",
+    "Шины дымят, когда колесо скользит по асфальту: в заносе, при развороте на месте, при пробуксовке и блокировке. Выключено - как в оригинале: дым только у передних колёс при нажатом на ходу тормозе, скользят они или нет",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -90,6 +99,14 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Defaults",
     "Traffic switches to full physics at 150 m",
     "Traffic vehicles switch to full physics 150 m from the player instead of 80 m as in the original: the switch is out of sight, less jerking and reversing",
+    "Chase camera frames the whole rig",
+    "With a semitrailer the chase camera moves back past its end and rises over its roof: the road ahead shows over the trailer. Off - as in the original: the camera sits over the middle of the trailer",
+    "Traffic density",
+    "How many times more traffic vehicles may drive around the player and how many times more often they appear. 1 - as in the original. The spawn rate changes from the next game load",
+    "Licence movie only once",
+    "The movie played when a competition win grants licences is shown only the first time in a playthrough. Off - as in the original: at every grant, with a pause to reload the scene after it",
+    "Tyre smoke in slides and wheelspin",
+    "Tyres smoke when a wheel slides on asphalt: in a slide, a donut, wheelspin or a locked wheel. Off - as in the original: smoke only at the front wheels while braking on the move, sliding or not",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
@@ -183,7 +200,7 @@ void ItemTooltip(const char* text) {
 namespace {
 
 float GameplayLabelsWidth(const DisplayLabels& labels) {
-    return std::max(ImGui::CalcTextSize(labels.mChaseSmoothing).x, ImGui::CalcTextSize(labels.mChaseRotate).x) + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+    return std::max({ImGui::CalcTextSize(labels.mChaseSmoothing).x, ImGui::CalcTextSize(labels.mChaseRotate).x, ImGui::CalcTextSize(labels.mTrafficDensity).x}) + ImGui::GetStyle().ItemSpacing.x * 2.0f;
 }
 
 float CheckboxWidth(const char* label) {
@@ -193,7 +210,7 @@ float CheckboxWidth(const char* label) {
 } // namespace
 
 float GameplayOptionsWidth(const DisplayLabels& labels, float sliderWidth) {
-    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic)});
+    return std::max({GameplayLabelsWidth(labels) + sliderWidth, CheckboxWidth(labels.mHighCabinEye), CheckboxWidth(labels.mCabZoom), CheckboxWidth(labels.mEarlyTraffic), CheckboxWidth(labels.mTrailerFraming), CheckboxWidth(labels.mLicenceMovieOnce), CheckboxWidth(labels.mTyreSmoke)});
 }
 
 bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, float width, void (*text)(const char*)) {
@@ -265,5 +282,44 @@ bool DrawGameplayOptions(const DisplayLabels& labels, GameplayValues& values, fl
     ImGui::AlignTextToFramePadding();
     text(labels.mEarlyTraffic);
     ItemTooltip(labels.mEarlyTrafficTip);
+    ImGui::SetCursorPosX(startX);
+    if (ImGui::Checkbox("##trailerFraming", &values.trailerFraming)) {
+        changed = true;
+    }
+    ItemTooltip(labels.mTrailerFramingTip);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mTrailerFraming);
+    ItemTooltip(labels.mTrailerFramingTip);
+    float trafficDensityValue = static_cast<float>(values.trafficDensity);
+    ImGui::SetCursorPosX(startX);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mTrafficDensity);
+    ItemTooltip(labels.mTrafficDensityTip);
+    ImGui::SameLine(fieldX);
+    ImGui::SetNextItemWidth(fieldWidth);
+    if (ImGui::SliderFloat("##trafficDensity", &trafficDensityValue, static_cast<float>(TrafficSettings::kMinDensity), static_cast<float>(TrafficSettings::kMaxDensity), "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+        values.trafficDensity = trafficDensityValue;
+        changed               = true;
+    }
+    ItemTooltip(labels.mTrafficDensityTip);
+    ImGui::SetCursorPosX(startX);
+    if (ImGui::Checkbox("##licenceMovieOnce", &values.licenceMovieOnce)) {
+        changed = true;
+    }
+    ItemTooltip(labels.mLicenceMovieOnceTip);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mLicenceMovieOnce);
+    ItemTooltip(labels.mLicenceMovieOnceTip);
+    ImGui::SetCursorPosX(startX);
+    if (ImGui::Checkbox("##tyreSmoke", &values.tyreSmoke)) {
+        changed = true;
+    }
+    ItemTooltip(labels.mTyreSmokeTip);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    text(labels.mTyreSmoke);
+    ItemTooltip(labels.mTyreSmokeTip);
     return changed;
 }

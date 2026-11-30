@@ -50,6 +50,14 @@ struct DisplayLabels {
     const char* mDefaultValues;
     const char* mEarlyTraffic;
     const char* mEarlyTrafficTip;
+    const char* mTrailerFraming;
+    const char* mTrailerFramingTip;
+    const char* mTrafficDensity;
+    const char* mTrafficDensityTip;
+    const char* mLicenceMovieOnce;
+    const char* mLicenceMovieOnceTip;
+    const char* mTyreSmoke;
+    const char* mTyreSmokeTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
@@ -87,6 +95,10 @@ struct GameplayValues {
     bool highCabinEye       = true;
     bool cabZoom            = true;
     bool earlyTraffic       = true;
+    bool trailerFraming     = true;
+    double trafficDensity   = 1.0;
+    bool licenceMovieOnce   = true;
+    bool tyreSmoke          = true;
 };
 // Колонка шириной width от текущей позиции курсора; text рисует подпись (в главном меню - с
 // тенью); true - значение изменено

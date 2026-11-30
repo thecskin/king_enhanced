@@ -3,6 +3,7 @@
 #include "core/common.h"
 #include "game/items/MovingBox.h"
 #include "game/vehicle/NetVehIn.h"
+#include "game/vehicle/TyreSmoke.h"
 #include "game/vehicle/VehicleBase.h"
 #include "game/vehicle/VehicleCargoState.h"
 #include "game/vehicle/VehicleFire.h"
@@ -60,6 +61,7 @@ public:
     int mNumWheels {};               // 0x28BC - число "настоящих" колёс; слоты [mNumWheels, mNumWheelSlots) - доборные
     VehicleWearWeights mWearWeights; // 0x28C0
     int32 mVisibleInFrame {};        // 0x2954 - 1 = сфера блока прошла frustum в Render; Process по нему рисует тень и блики и гасит в 0
+    double mDrawnTime {-1.0};        // время игры последней отрисовки машины в кадре; по нему дымят шины (TyreSmoke)
     float mSuspTravelMax[8] {};      // 0x2958 - ход подвески колеса; доборные слоты копируют значение последнего настоящего колеса
     // Колёсные точки: сырые копии techData.mAuxWheelRs[i] и они же, переведённые матрицей
     // VehicleNodes::mCenterMassMatrixInv. Порядок слагаемых трансформа асимметричен по компонентам.
@@ -278,6 +280,9 @@ public:
     // Базовый тип: у полуприцепа здесь CarVBase, у машины - производный Car_V.
     CarVBase* mCarData; // 0x5460 - объект физики; dtor освобождает
     void* mCopter;      // 0x5464 - объект вертолётной ветки (dtor класса 5 его удаляет)
+
+    // Дым из-под шин по проскальзыванию (EmitParticles)
+    TyreSmoke mTyreSmoke;
     // Слоты кольца событий удара
     enum {
         kImpactFront           = 0,
