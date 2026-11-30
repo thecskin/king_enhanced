@@ -177,6 +177,11 @@ int PlayMovie(const char* movieName, int mode) {
     }
     fclose(probe);
 
+    // Без распаковщика ролика нет: игру, звук и музыку не гасим, как при отсутствии файла
+    if (!MoviePlayer::CanOpen(fileName.c_str())) {
+        return 0;
+    }
+
     if (overGame) {
         gTheGame->mMenuInGamePause->SetActive();
         gMenuInGameSound->SetActive();

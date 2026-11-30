@@ -34,6 +34,28 @@ uint32 LoadPixel(const uint8* p) {
 
 const uint16 kWaveFormatPcm = 1;
 
+// Видеопоток открытого файла и распаковщик для него; nullptr - ролик не проиграть (формат не тот или распаковщика нет)
+std::unique_ptr<platform::VideoDecoder> OpenVideoDecoder(AviFile& file, const AviStream** video, platform::VideoStreamFormat* format) {
+    if (file.StreamCount(kAviStreamVideo) != 1) {
+        return nullptr;
+    }
+    *video = file.FindStream(kAviStreamVideo, 0);
+    if ((*video)->mHeader.mFlags & kAviStreamPaletteChanges) {
+        WriteDebugWarning("avi has palette", 0);
+    }
+    if (!(*video)->GetVideoSize(&format->mWidth, &format->mHeight, &format->mCodec) || format->mWidth <= 0 || format->mHeight == 0) {
+        return nullptr;
+    }
+    format->mFormat     = (*video)->mFormat.data();
+    format->mFormatSize = static_cast<uint32>((*video)->mFormat.size());
+    platform::VideoDecoder::OpenResult result;
+    std::unique_ptr<platform::VideoDecoder> decoder = platform::VideoDecoder::Open(*format, &result);
+    if (!decoder && result == platform::VideoDecoder::OpenResult::kUnsupportedFormat) {
+        WriteDebugWarning("unsupported format", 0);
+    }
+    return decoder;
+}
+
 } // namespace
 
 // 0x5C2420
@@ -71,33 +93,30 @@ void MoviePlayer::Close() {
     mFrameStride  = 0;
 }
 
+// Файл открывается и распаковщик для него находится; ничего не запускается
+bool MoviePlayer::CanOpen(const char* path) {
+    AviFile file;
+    if (!file.Open(path)) {
+        return false;
+    }
+    const AviStream* video = nullptr;
+    platform::VideoStreamFormat format;
+    return OpenVideoDecoder(file, &video, &format) != nullptr;
+}
+
 // 0x5C1370
 int32 MoviePlayer::Open(const char* path, int32 playFlags) {
     Close();
     mPlayFlags = playFlags;
 
-    if (!mFile.Open(path) || mFile.StreamCount(kAviStreamVideo) != 1) {
+    if (!mFile.Open(path)) {
         mFile.Close();
         return 1;
     }
-    const AviStream* video = mFile.FindStream(kAviStreamVideo, 0);
-    if (video->mHeader.mFlags & kAviStreamPaletteChanges) {
-        WriteDebugWarning("avi has palette", 0);
-    }
-
     platform::VideoStreamFormat format;
-    if (!video->GetVideoSize(&format.mWidth, &format.mHeight, &format.mCodec) || format.mWidth <= 0 || format.mHeight == 0) {
-        mFile.Close();
-        return 1;
-    }
-    format.mFormat     = video->mFormat.data();
-    format.mFormatSize = static_cast<uint32>(video->mFormat.size());
-    platform::VideoDecoder::OpenResult result;
-    mDecoder = platform::VideoDecoder::Open(format, &result);
+    const AviStream* video = nullptr;
+    mDecoder               = OpenVideoDecoder(mFile, &video, &format);
     if (!mDecoder) {
-        if (result == platform::VideoDecoder::OpenResult::kUnsupportedFormat) {
-            WriteDebugWarning("unsupported format", 0);
-        }
         mFile.Close();
         return 1;
     }
