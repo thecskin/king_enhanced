@@ -55,6 +55,7 @@ LowBeamSettings HeadlightSettings::DefaultLowBeam() {
     low.hotWidth    = 4.0f;
     low.hotStrength = 8.0f;
     low.start       = kBeamDefaultStart;
+    low.spill       = 0.4f;
     low.cutTop      = true;
     low.cutHeight   = 2.0f;
     low.rightStep   = true;
@@ -72,6 +73,7 @@ BeamSettings HeadlightSettings::DefaultHighBeam() {
     high.tilt         = 0.6f;
     high.hotWidth     = 2.5f;
     high.hotStrength  = 8.0f;
+    high.spill        = 0.0f;
     return high;
 }
 
