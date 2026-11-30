@@ -21,7 +21,7 @@
 | Джойстик и отдача | Перечисление и выбор устройства, захват, эффекты отдачи руля, вибрация геймпада | `platform/Joystick.h`, `platform/ForceFeedback.h`, `platform/sdl/SdlJoystick.cpp`, `SdlFfb.cpp`, `io/Joystick.*`, `io/JoystickSetup.cpp`, `io/Ffb*`, `io/GamepadRumble.*` |
 | Звук | Устройство, голоса, каналы, звуковые файлы | `platform/AudioDevice.h`, `AudioVoice.h`, `platform/miniaudio/*`, `audio/Sound*` |
 | Музыка | Поток плеера, список треков, проигрывание файла | `audio/MidiPlayer.*`, `audio/MidiPlaylist.*`, `core/WorkerThread.*`, `platform/MusicPlayer.h`, `platform/miniaudio/MaMusicPlayer.*` |
-| Ролики | Контейнер AVI, распаковка кадров, звук ролика | `ui/menu/movie/MoviePlayer.*`, `io/AviFile.*`, `platform/VideoDecoder.h`, `platform/win32/Win32VideoDecoder.cpp`, `platform/posix/NullVideoDecoder.cpp`, `platform/AudioStream.h` |
+| Ролики | Контейнер AVI, распаковка кадров, звук ролика | `ui/menu/movie/MoviePlayer.*`, `io/AviFile.*`, `platform/VideoDecoder.h`, `platform/ffmpeg/LibavcodecVideoDecoder.cpp`, `platform/win32/Win32VideoDecoder.cpp`, `platform/posix/NullVideoDecoder.cpp`, `platform/AudioStream.h` |
 | Математика | `Matrix` (строки right/front/up/pos), `Vector3`, `Plane`, версии двойной точности | `math/*` |
 | Отладка | Debug UI на ImGui: меню инструментов (клавиша `~`), рисование по точкам мира | `debug/*` |
 | Steam | Загрузка steam_api, статистика и достижения | `platform/steam/Steam.*`, `game/achievements/Achievements.*` |
@@ -105,6 +105,11 @@
 ## Ролики
 
 `MoviePlayer` (`ui/menu/movie`, поле экрана `ScreenElementMovie`) читает AVI 1.0 (`io/AviFile`, без OpenDML), распаковывает кадры `platform::VideoDecoder` в BGR 24 и выводит их в кадр игры (`FrameAccess::Write`); звук ролика - очередь PCM `platform::AudioStream`, её пополняет свой поток подкачки. Распаковщик на Windows - установленный в системе кодек Video for Windows (ICM, ролики игры сжаты Indeo); на остальных ОС распаковщика нет (`NullVideoDecoder`), и ролики пропускаются. Ролик посреди игры на кадре шире 800 (`ScreenElementMovie::ProcessRender`) вписывается в кадр по форме ролика, по центру, с чёрными полями (`display.fitMovies`); при `fitMovies=false` - как в оригинале, окно 800x600 по центру кадра.
+`MoviePlayer` (`ui/menu/movie`, поле экрана `ScreenElementMovie`) читает AVI 1.0 (`io/AviFile`, без OpenDML), распаковывает кадры `platform::VideoDecoder` в BGR 24 и выводит их в кадр игры (`FrameAccess::Write`); звук ролика - очередь PCM `platform::AudioStream`, её пополняет свой поток подкачки. Распаковщик выбирает `VideoDecoder::Open`: сначала libavcodec (`platform/ffmpeg/LibavcodecVideoDecoder.cpp`), потом системный (`OpenSystemVideoDecoder`: на Windows - установленный кодек Video for Windows, ICM; на остальных ОС его нет, `NullVideoDecoder`, и ролики пропускаются). Ролики GOG сжаты Indeo Video 5 (IV50), в Steam интро и демо перекодированы в Cinepak (cvid), ролики внутри игры (`.bne`) - Indeo 5; современная Windows кодека Indeo не содержит, поэтому без libavcodec они на ней не идут.
+
+libavcodec лежит отдельной динамической библиотекой (LGPL, `THIRD_PARTY.md`), в exe не вшита: при сборке берутся только заголовки (`KING_FFMPEG_ROOT` или система, `KING_MOVIES_LIBAVCODEC=OFF` отключает), библиотека грузится через `SDL_LoadObject` при первом ролике. Старшая версия загруженной библиотеки обязана совпасть с версией заголовков (`avcodec-61.dll`, `libavcodec.so.61`), иначе она отвергается. Нужны только распаковщики `indeo5` и `cinepak`: минимальная сборка `tools/ffmpeg/build.sh` (libavcodec и libavutil) кладётся рядом с exe; на Linux годится и библиотека дистрибутива (`libavcodec.so.N` из пакета ffmpeg). Нет библиотеки - ролики идут через системный распаковщик или пропускаются, в журнал пишется `movie: libavcodec not found`.
+
+Кадр libavcodec (YUV 4:1:0 у Indeo 5, RGB у Cinepak) переводится в BGR 24 самим распаковщиком без libswscale: цветность интерполируется билинейно, BT.601 в ограниченном диапазоне. Сравнить кадры с `ffmpeg -sws_flags bilinear+accurate_rnd+full_chroma_int` можно скриптом `tools/movies/compare_frames.py`.
 
 ## Время
 

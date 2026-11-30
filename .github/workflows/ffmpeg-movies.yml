@@ -1,0 +1,42 @@
+name: ffmpeg-movies
+
+# Собирает DLL libavcodec для роликов (tools/ffmpeg/build.sh): по одному архиву на разрядность.
+# Архив распаковывается рядом с king.exe; те же файлы при сборке игры копирует CMake (docs/building.md).
+on:
+  workflow_dispatch:
+
+jobs:
+  dll:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          path-type: inherit
+          install: make diffutils
+      - name: Build FFmpeg
+        shell: msys2 {0}
+        run: |
+          # /usr/bin/link.exe из MSYS2 затеняет линковщик MSVC
+          mv /usr/bin/link.exe /usr/bin/link.exe.bak
+          export FFMPEG_WORK="$(cygpath -u "$RUNNER_TEMP")/ffmpeg-src"
+          mkdir -p "$FFMPEG_WORK"
+          bash tools/ffmpeg/build.sh "$(cygpath -u "$GITHUB_WORKSPACE")/ffmpeg-${{ matrix.arch }}" ${{ matrix.arch }}
+          cp "$FFMPEG_WORK"/ffmpeg-*/COPYING.LGPLv2.1 "$GITHUB_WORKSPACE/ffmpeg-${{ matrix.arch }}/bin/"
+      - name: Pack
+        shell: pwsh
+        run: |
+          $bin = "ffmpeg-${{ matrix.arch }}/bin"
+          Compress-Archive -Path "$bin/avcodec-*.dll", "$bin/avutil-*.dll", "$bin/COPYING.LGPLv2.1" -DestinationPath "movies-codec-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: movies-codec-${{ matrix.arch }}
+          path: movies-codec-${{ matrix.arch }}.zip

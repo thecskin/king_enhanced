@@ -11,7 +11,10 @@
 | [miniaudio](https://miniaud.io) | 0.11.25 | Public Domain или MIT-0 | `src/third_party/miniaudio/LICENSE` |
 | [nlohmann/json](https://github.com/nlohmann/json) | 3.11.3 | MIT | `src/third_party/nlohmann/LICENSE.MIT` |
 | [SimpleIni](https://github.com/brofield/simpleini) | - | MIT | `src/third_party/simpleini/LICENCE.txt` |
+| [FFmpeg](https://ffmpeg.org) (libavcodec, libavutil) | 7.1.1 | LGPL 2.1 или новее | https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html |
 | [Noto Sans](https://notofonts.github.io) | - | SIL Open Font License 1.1 | `src/third_party/fonts/OFL.txt` |
+
+FFmpeg в репозиторий не входит и в exe не вшит: игра берёт из него заголовки при сборке и во время работы загружает отдельную динамическую библиотеку (`avcodec-61.dll` и `avutil-59.dll` на Windows, `libavcodec.so.61` на Linux), чтобы распаковывать ролики Indeo 5 и Cinepak. Сборка собирается без GPL и nonfree (`tools/ffmpeg/build.sh`: только распаковщики `indeo5` и `cinepak`); исходный код FFmpeg 7.1.1 - https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz. Заменить библиотеку своей сборкой той же старшей версии можно, подменив файл рядом с exe. Файлы библиотеки поставляются с текстом LGPL 2.1.
 
 FreeType используется под лицензией FTL:
 

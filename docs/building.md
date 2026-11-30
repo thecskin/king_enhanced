@@ -41,6 +41,15 @@ cmake --build build -j
 
 Рендер - OpenGL 3.3 (на macOS 4.1). Данные игра берёт из текущего каталога: собирайте прямо в папку игры через `KING_GAME_DIR` и запускайте игру из неё. Имена файлов игры на этих системах ищутся без учёта регистра, как на Windows.
 
+## Ролики
+
+Ролики (Indeo 5 у GOG, Cinepak у Steam) распаковывает libavcodec, отдельная динамическая библиотека под LGPL ([platform.md](platform.md), [THIRD_PARTY.md](../THIRD_PARTY.md)). Для сборки нужны её заголовки, во время работы - сама библиотека той же старшей версии, что у заголовков.
+
+- Linux: пакет разработки ffmpeg (`libavcodec-dev` или `ffmpeg-devel`) - CMake найдёт заголовки сам, игра загрузит системную `libavcodec.so.N`.
+- Готовые DLL для Windows: workflow `ffmpeg-movies` (Actions, запуск вручную) собирает архивы `movies-codec-x86.zip` и `movies-codec-x64.zip` с `avcodec-61.dll`, `avutil-59.dll` и текстом LGPL. Их распаковывают рядом с `king.exe` (разрядность та же, что у exe) или кладут в архив релиза.
+- Windows и любая система без пакета: `tools/ffmpeg/build.sh <папка> [x86|x64]` собирает только нужные два распаковщика; на Windows запускать из оболочки MSYS2 с MSVC в PATH. Дальше `cmake -DKING_FFMPEG_ROOT=<папка> ...`: заголовки берутся оттуда, а DLL из `<папка>/bin` копируются после сборки рядом с exe.
+- Заголовков нет или `-DKING_MOVIES_LIBAVCODEC=OFF` - ролики идут через Video for Windows (на Windows) или пропускаются.
+
 ## Android
 
 Проект Gradle - в папке `android/`, он собирает игру через тот же `CMakeLists.txt` (NDK 28, CMake 3.22.1, `arm64-v8a`, Android 5.1+).
