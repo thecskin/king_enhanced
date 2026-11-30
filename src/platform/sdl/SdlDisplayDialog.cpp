@@ -145,27 +145,8 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.fixedStep         = state.mGameplay.fixedStep;
     choice.looseWheels      = state.mGameplay.looseWheels;
     choice.bmwTuning        = state.mGameplay.bmwTuning;
-    choice.showDialog        = !state.mHide;
-}
-
-void ReadState(const DialogState& state, DisplayChoice& choice) {
-    choice.monitor          = state.mMonitor;
-    choice.windowed         = state.mWindowed;
-    choice.vsync            = state.mVsync;
-    choice.deferredLighting = state.mInitial.lightingChoice && state.mDeferred;
-    choice.shadowLevel      = state.mShadowLevel;
-    choice.reflectionLevel  = state.mReflectionLevel;
-    choice.ssr              = state.mSsr;
-    choice.paintReflections = state.mPaint;
-    choice.noLod            = state.mNoLod;
-    choice.chaseSmoothing   = state.mGameplay.chaseSmoothing;
-    choice.chaseRotateSpeed = state.mGameplay.chaseRotateSpeed;
-    choice.highCabinEye     = state.mGameplay.highCabinEye;
-    choice.cabZoom          = state.mGameplay.cabZoom;
-    choice.earlyTraffic     = state.mGameplay.earlyTraffic;
-    choice.trailerFraming   = state.mGameplay.trailerFraming;
     choice.policeFairAim    = state.mGameplay.policeFairAim;
-    choice.showDialog       = !state.mHide;
+    choice.showDialog        = !state.mHide;
     ReadDisplayMode(state.mModes, state.mMode, choice.frameSize, choice.width, choice.height);
 }
 
