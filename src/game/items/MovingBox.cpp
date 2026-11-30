@@ -16,6 +16,7 @@
 #include "game/world/CollisionQuery.h" // ProbeSegmentForRoom
 // Полный тип VehicleWearRecord нужен для delete[] в ~MovingBox.
 #include "game/vehicle/Vehicle.h"
+#include "game/vehicle/VehicleList.h" // VehicleFromContactItem
 #include "game/vehicle/wear/VehicleWearRecord.h"
 #include "graphics/GfxSurface.h"
 #include "graphics/Renderer.h"
@@ -36,6 +37,14 @@ namespace {
 const float kGravityAccel = -9.8f;
 
 const float kColMissDepth = -1000.0f;
+
+// Косинус между нормалями касаний, выше которого они считаются одной плоскостью
+const double kCoplanarContactCos = 0.9999;
+
+// Точка удара усредняется только у стоящих на колёсах машин и у почти вертикальной грани:
+// у опрокинутой машины и у наклонной плоскости оболочки угол выбирает сам контакт
+const float kUprightMinUpZ            = 0.7f;
+const float kUprightContactMaxNormalZ = 0.5f;
 
 // Косинус между нормалью попадания и осью кузова вверх, выше которого поверхность -
 // опора под колёсной точкой.
@@ -1225,6 +1234,25 @@ int MovingBoxResolveContactFull(MovingItem* self, Matrix* stepMatrix, float* fra
         // Проход по соседям сработал - точка контакта берётся как есть.
         col->mHitPoint  = cc.mPoints[best];
         col->mHitNormal = cc.mNormals[best];
+        // Две стоящие на колёсах машины лоб в лоб касаются сразу двумя углами одной грани: по одному углу удар скручивает обе машины.
+        // Точкой удара берётся центр всех касаний этого соседа по той же плоскости.
+        MovingItem* const neighbourItem = static_cast<MovingItem*>(cc.mHitOwners[best]);
+        if (VehicleFromContactItem(self) != nullptr && VehicleFromContactItem(neighbourItem) != nullptr && std::fabs(bestNormal.z) < kUprightContactMaxNormalZ &&
+            self->GetPosMatrix().up.z > kUprightMinUpZ && neighbourItem->GetPosMatrix().up.z > kUprightMinUpZ) {
+            Vector3 sum       = gZeroVector;
+            float weightTotal = 0.0f;
+            for (int32 i = 0; i < count; ++i) {
+                if (cc.mOwner[i] == 0 || cc.mHitOwners[i] != cc.mHitOwners[best] || !(cc.mNormals[i].DotD(bestNormal) > kCoplanarContactCos)) {
+                    continue;
+                }
+                const float w = static_cast<float>(1.01 - cc.mFraction[i]);
+                sum += (cc.mPoints[i] - bestPoint) * w;
+                weightTotal += w;
+            }
+            if (weightTotal > 0.0f) {
+                col->mHitPoint = bestPoint + sum / weightTotal;
+            }
+        }
     } else {
         // Иначе точка усредняется по всем со-направленным записям; обход сверху вниз (от
         // count-1 к 0) - порядок сложений от этого зависит.
