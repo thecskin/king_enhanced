@@ -54,7 +54,8 @@ BeamShape MakeShape(const BeamSettings& beam, float cutoff, float softness, floa
     s.mRightRaise      = TanDeg(raise);
     s.mRightRaiseWidth = TanDeg(kRightStepWidth);
     // Середина луча - на дорогу на доле дальности, но не выше нижнего края верха
-    const float aim = -atanf(kBeamAimHeight / (kBeamAimShare * beam.range)) * kRadToDeg;
+    s.mAim          = beam.aim > 0.0f ? beam.aim : kBeamAimShare * beam.range;
+    const float aim = -atanf(kBeamAimHeight / s.mAim) * kRadToDeg;
     s.mHotPosition  = TanDeg(std::min(aim, cutoff - softness));
     s.mHotWidth     = TanDeg(kHotWidth);
     s.mOutsideHot   = 1.0f / kHotStrength;
