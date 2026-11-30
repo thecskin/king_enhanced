@@ -24,6 +24,8 @@ void SanitizeBeam(BeamSettings& beam) {
     beam.height      = std::clamp(beam.height, 1.0f, 60.0f);
     beam.tilt        = std::clamp(beam.tilt, -10.0f, 20.0f);
     beam.start       = std::clamp(beam.start, 0.0f, beam.range * 0.5f);
+    beam.spill       = std::clamp(beam.spill, 0.0f, 1.0f);
+    beam.spillWidth  = std::clamp(beam.spillWidth, 5.0f, 85.0f);
 }
 
 void SanitizeTail(TailLightSettings& tail) {

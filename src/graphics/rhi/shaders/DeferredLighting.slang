@@ -22,6 +22,8 @@ struct DeferredLight {
     // луч фары: тангенсы внутренней полуширины, внутреннего нижнего края и ширины
     // подъёма справа; w - доля силы вне горячей полосы
     float4 shape;
+    // луч фары: x - сила гало вокруг луча в долях силы луча, y - тангенс его полуугла
+    float4 halo;
     // номер вида тени + 1 (0 - без тени), сила тени, сдвиг точки по нормали на
     // метр расстояния до источника, начало света луча без тени
     float4 shadow;
@@ -126,7 +128,9 @@ float BeamProfile(DeferredLight light, float h, float v) {
     float top    = 1.0 - smoothstep(cutoff - edge, cutoff + edge, v);
     float bottom = 1.0 - smoothstep(shape.y, beam.z, -v);
     float hot    = light.spot.y / max(abs(v - light.spot.x), light.spot.y);
-    return side * top * bottom * lerp(shape.w, 1.0, hot * hot);
+    float core   = side * top * bottom * lerp(shape.w, 1.0, hot * hot);
+    float halo   = (1.0 - smoothstep(0.0, light.halo.y, abs(h))) * (1.0 - smoothstep(0.0, light.halo.y, -v)) * top;
+    return max(core, light.halo.x * halo);
 }
 
 // Затухание D3D7, окно спада у дальности, конус D3D7 или профиль луча фары,
