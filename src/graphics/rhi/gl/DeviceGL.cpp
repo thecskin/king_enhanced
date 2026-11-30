@@ -63,6 +63,8 @@ const UniformBlock kUniformBlocks[] = {
     {"SceneObject", kSceneBlockObject, static_cast<GLint>(sizeof(SceneObjectConstants))},
     {"SceneFrame", kSceneBlockFrame, static_cast<GLint>(sizeof(SceneFrameConstants))},
     {"Capture", 0, static_cast<GLint>(sizeof(CaptureConstants))},
+    {"TemporalAa", 0, static_cast<GLint>(sizeof(TaaConstants))},
+    {"FrameRect", 0, static_cast<GLint>(sizeof(FrameRectConstants))},
     {"DeferredLighting", 0, static_cast<GLint>(sizeof(DeferredConstants))},
     {"DeferredDebug", 0, static_cast<GLint>(sizeof(DeferredDebugConstants))},
     {"DeferredReflect", 0, static_cast<GLint>(sizeof(DeferredReflectConstants))},
@@ -271,6 +273,20 @@ bool DeviceGL::Init(const WindowHandles& window) {
         LoadMissingFunction(mGl.TextureView, "glTextureView");
     }
     mSrgbViews = mGl.TexStorage2D && mGl.TextureView && ProbeSrgbView();
+    if (mEs && (major > 3 || minor >= 1)) {
+        LoadMissingFunction(mGl.TexStorage2DMultisample, "glTexStorage2DMultisample");
+    }
+    mMaxSamples = 1;
+    if (!mEs || mGl.TexStorage2DMultisample) {
+        GLint colorSamples = 0;
+        GLint depthSamples = 0;
+        mGl.GetIntegerv(GL_MAX_COLOR_TEXTURE_SAMPLES, &colorSamples);
+        mGl.GetIntegerv(GL_MAX_DEPTH_TEXTURE_SAMPLES, &depthSamples);
+        const GLint limit = colorSamples < depthSamples ? colorSamples : depthSamples;
+        while (static_cast<GLint>(mMaxSamples * 2) <= limit) {
+            mMaxSamples *= 2;
+        }
+    }
     if (invalidate) {
         mInvalidateFramebuffer = reinterpret_cast<PFNGLINVALIDATEFRAMEBUFFERPROC>(SDL_GL_GetProcAddress("glInvalidateFramebuffer"));
     }
@@ -293,6 +309,7 @@ bool DeviceGL::Init(const WindowHandles& window) {
     // Кадрового буфера 0 у UIKit нет: окно рисуется в буфер, созданный SDL
     windowTarget.mFramebuffer = static_cast<GLuint>(SDL_GetNumberProperty(SDL_GetWindowProperties(sdlWindow), SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0));
 #endif
+    DebugLog("OpenGL: render targets with up to %u samples", mMaxSamples);
     mWindowTarget = RenderTarget {mTargets.Add(windowTarget)};
     InvalidateState();
     // Выборка из куба без швов на рёбрах граней: в GLES 3.0 и D3D11 она всегда такая
@@ -566,6 +583,7 @@ void DeviceGL::InvalidateState() {
     mBoundFrontClockwise.mKnown  = false;
     mBoundPolygonOffset.mKnown   = false;
     mBoundDepthClamp.mKnown      = false;
+    mBoundAlphaToCoverage.mKnown = false;
     mBoundFramebufferSrgb.mKnown = false;
     for (uint32 slot = 0; slot < kTextureSlots; ++slot) {
         mBoundTextures[slot].mKnown = false;
@@ -628,17 +646,42 @@ Texture DeviceGL::CreateTexture(const TextureDesc& desc) {
     for (uint32 i = 0; i < 16 && mGl.GetError() != GL_NO_ERROR; ++i) {
     }
     TextureEntry entry;
-    entry.mWidth  = desc.mWidth;
-    entry.mHeight = desc.mHeight;
-    entry.mFormat = desc.mFormat;
-    entry.mFlags  = desc.mFlags;
-    entry.mType   = desc.mType;
-    entry.mTarget = TextureTarget(desc.mType);
-    entry.mLayers = desc.mType == TextureType::Cube ? 6 : (desc.mLayers > 1 ? desc.mLayers : 1);
+    entry.mWidth          = desc.mWidth;
+    entry.mHeight         = desc.mHeight;
+    entry.mFormat         = desc.mFormat;
+    entry.mFlags          = desc.mFlags;
+    entry.mType           = desc.mType;
+    entry.mTarget         = TextureTarget(desc.mType);
+    entry.mLayers         = desc.mType == TextureType::Cube ? 6 : (desc.mLayers > 1 ? desc.mLayers : 1);
+    const GlFormat format = ToGl(desc.mFormat, mEs);
+    if (desc.mSamples > 1) {
+        // Параметров выборки у текстуры с выборками нет: шейдер её не читает
+        if (desc.mType != TextureType::Tex2D || desc.mSamples > mMaxSamples || (desc.mFlags & ~(kTextureRenderTarget | kTextureDepth)) != 0) {
+            return {};
+        }
+        entry.mTarget  = GL_TEXTURE_2D_MULTISAMPLE;
+        entry.mLevels  = 1;
+        entry.mSamples = desc.mSamples;
+        mGl.GenTextures(1, &entry.mTexture);
+        BindTextureForEdit(entry.mTexture, entry.mTarget);
+        const GLsizei samples = static_cast<GLsizei>(desc.mSamples);
+        const GLsizei width   = static_cast<GLsizei>(desc.mWidth);
+        const GLsizei height  = static_cast<GLsizei>(desc.mHeight);
+        if (mEs) {
+            mGl.TexStorage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, samples, format.mInternal, width, height, GL_TRUE);
+        } else {
+            mGl.TexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, samples, format.mInternal, width, height, GL_TRUE);
+        }
+        if (mGl.GetError() != GL_NO_ERROR) {
+            BindTextureForEdit(0, entry.mTarget);
+            mGl.DeleteTextures(1, &entry.mTexture);
+            return {};
+        }
+        return Texture {mTextures.Add(entry)};
+    }
     mGl.GenTextures(1, &entry.mTexture);
     BindTextureForEdit(entry.mTexture, entry.mTarget);
-    const bool depth      = (desc.mFlags & kTextureDepth) != 0;
-    const GlFormat format = ToGl(desc.mFormat, mEs);
+    const bool depth = (desc.mFlags & kTextureDepth) != 0;
     // Данных нет: формат источника BGRA8 не важен, а GLES BGRA не принимает
     const GLenum dataFormat = desc.mFormat == Format::BGRA8 ? GL_RGBA : format.mFormat;
     uint32 levels           = 1;
@@ -832,9 +875,10 @@ Program DeviceGL::CreateSceneProgram(const SceneShaderKey& key) {
     if (found != mScenePrograms.end()) {
         return found->second;
     }
-    const uint32 vertexKind     = static_cast<uint32>(SceneProgramId(key));
+    const bool motion           = (key.mFlags & kSceneMotion) != 0;
+    const uint32 vertexKind     = static_cast<uint32>(SceneProgramId(key)) + (motion ? kSceneProgramCount : 0u);
     const SceneSurface surface  = SceneSurfaceOf(key);
-    const ShaderSourceGL source = GetSceneShaderSourceGL(SceneProgramId(key), surface, mEs);
+    const ShaderSourceGL source = GetSceneShaderSourceGL(SceneProgramId(key), surface, mEs, motion);
     GLuint& vertexShader        = mSceneVertexShaders[vertexKind];
     if (!vertexShader) {
         vertexShader = CompileShader(GL_VERTEX_SHADER, source.mVertex, nullptr);
@@ -843,7 +887,9 @@ Program DeviceGL::CreateSceneProgram(const SceneShaderKey& key) {
         }
     }
     const std::string defines   = SceneShaderDefines(key);
-    const GLuint fragmentShader = CompileShader(GL_FRAGMENT_SHADER, SceneUsesDiscard(key) ? source.mFragmentDiscard : source.mFragment, defines.c_str());
+    const bool coverage         = SceneUsesCoverage(key) && SceneUsesDiscard(key) && source.mFragmentCoverage;
+    const char* const fragment  = coverage ? source.mFragmentCoverage : (SceneUsesDiscard(key) ? source.mFragmentDiscard : source.mFragment);
+    const GLuint fragmentShader = CompileShader(GL_FRAGMENT_SHADER, fragment, defines.c_str());
     Program program;
     if (fragmentShader) {
         program = LinkProgram(vertexShader, fragmentShader);
@@ -854,7 +900,7 @@ Program DeviceGL::CreateSceneProgram(const SceneShaderKey& key) {
     const std::string text                                    = SceneShaderKeyText(key);
     static const char* const kVertexKinds[kSceneProgramCount] = {" (vertex color)", " (mesh)", " (mesh color)", " (mesh, uv animation)", " (mesh color, uv animation)", " (G, vertex color)", " (G, mesh)", " (G, mesh color)", " (G, mesh, uv animation)", " (G, mesh color, uv animation)", " (late, vertex color)", " (late, mesh)", " (late, mesh color)", " (late, mesh, uv animation)", " (late, mesh color, uv animation)"};
     static const char* const kSurfaces[kSceneSurfaceCount]    = {"", " puddles", " water"};
-    DebugLog("OpenGL: scene shader variant %u%s%s%s: %s", static_cast<uint32>(mScenePrograms.size()), kVertexKinds[vertexKind], kSurfaces[static_cast<uint32>(surface)], program.IsValid() ? "" : " FAILED", text.c_str());
+    DebugLog("OpenGL: scene shader variant %u%s%s%s%s%s: %s", static_cast<uint32>(mScenePrograms.size()), kVertexKinds[static_cast<uint32>(SceneProgramId(key))], kSurfaces[static_cast<uint32>(surface)], motion ? " motion" : "", coverage ? " coverage" : "", program.IsValid() ? "" : " FAILED", text.c_str());
     if (gDumpShaderVariants) {
         if (FILE* const file = fopen(kShaderVariantsFile, "a")) {
             fputs(text.c_str(), file);
@@ -1175,6 +1221,7 @@ void DeviceGL::CopyTexture(Texture dst, Texture src) {
         return;
     }
     assert(!IsPassTexture(to->mTexture) && !IsPassTexture(from->mTexture));
+    assert(to->mSamples == 1 && from->mSamples == 1);
     const GLint width      = static_cast<GLint>(from->mWidth);
     const GLint height     = static_cast<GLint>(from->mHeight);
     const GLbitfield which = IsDepthFormat(from->mFormat) ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT;
@@ -1184,6 +1231,24 @@ void DeviceGL::CopyTexture(Texture dst, Texture src) {
         mBoundFramebuffer.mKnown = false;
         mGl.BlitFramebuffer(0, 0, width, height, 0, 0, width, height, which, GL_NEAREST);
     }
+}
+
+// Перенос выборок - glBlitFramebuffer одинаковых прямоугольников с GL_NEAREST
+void DeviceGL::ResolveTexture(Texture dst, Texture src) {
+    TextureEntry* const to   = mTextures.Get(dst.mId);
+    TextureEntry* const from = mTextures.Get(src.mId);
+    if (!to || !from || !to->mTexture || !from->mTexture) {
+        return;
+    }
+    assert(!IsPassTexture(to->mTexture) && !IsPassTexture(from->mTexture));
+    assert(from->mSamples > 1 && to->mSamples == 1 && to->mType == TextureType::Tex2D && !IsDepthFormat(from->mFormat));
+    assert(from->mWidth == to->mWidth && from->mHeight == to->mHeight && from->mFormat == to->mFormat);
+    const GLint width  = static_cast<GLint>(from->mWidth);
+    const GLint height = static_cast<GLint>(from->mHeight);
+    BindScratch(mReadScratch, GL_READ_FRAMEBUFFER, from, 0);
+    BindScratch(mDrawScratch, GL_DRAW_FRAMEBUFFER, to, 0);
+    mBoundFramebuffer.mKnown = false;
+    mGl.BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 }
 
 bool DeviceGL::MapReadback(Texture texture, MappedData* mapped) {
@@ -1235,8 +1300,9 @@ RenderTarget DeviceGL::CreateRenderTarget(const RenderTargetDesc& desc) {
     }
     TargetEntry entry;
     const TextureEntry* colors[kMaxColorTargets] {};
-    bool sized = false;
-    bool ok    = true;
+    bool sized     = false;
+    bool ok        = true;
+    uint32 samples = 1;
     // Размер вложения - размер его уровня мипа
     const auto checkSize = [&](const TextureEntry& texture, uint32 level) {
         const uint32 width  = texture.mWidth >> level ? texture.mWidth >> level : 1;
@@ -1244,8 +1310,9 @@ RenderTarget DeviceGL::CreateRenderTarget(const RenderTargetDesc& desc) {
         if (!sized) {
             entry.mWidth  = width;
             entry.mHeight = height;
+            samples       = texture.mSamples;
             sized         = true;
-        } else if (width != entry.mWidth || height != entry.mHeight) {
+        } else if (width != entry.mWidth || height != entry.mHeight || texture.mSamples != samples) {
             ok = false;
         }
     };
@@ -1271,7 +1338,7 @@ RenderTarget DeviceGL::CreateRenderTarget(const RenderTargetDesc& desc) {
         }
     }
     if (!ok || !sized) {
-        DebugLog("OpenGL: render target needs color target textures and/or a depth texture of one size");
+        DebugLog("OpenGL: render target needs color target textures and/or a depth texture of one size and sample count");
         return {};
     }
     mGl.GenFramebuffers(1, &entry.mFramebuffer);
@@ -1359,7 +1426,8 @@ void DeviceGL::BindScratch(ScratchFramebuffer& scratch, GLenum target, const Tex
 void DeviceGL::AttachTexture(GLenum framebuffer, GLenum attachment, const TextureEntry& texture, uint32 layer, uint32 level) {
     switch (texture.mType) {
         case TextureType::Tex2D:
-            mGl.FramebufferTexture2D(framebuffer, attachment, GL_TEXTURE_2D, texture.mTexture, static_cast<GLint>(level));
+            // GL_TEXTURE_2D или GL_TEXTURE_2D_MULTISAMPLE
+            mGl.FramebufferTexture2D(framebuffer, attachment, texture.mTarget, texture.mTexture, static_cast<GLint>(level));
             break;
         case TextureType::Tex2DArray:
             mGl.FramebufferTextureLayer(framebuffer, attachment, texture.mTexture, static_cast<GLint>(level), static_cast<GLint>(layer));
@@ -1531,6 +1599,14 @@ void DeviceGL::SetPipeline(Pipeline pipeline) {
         mGl.BlendFuncSeparate(ToGl(desc.mBlend.mSrcColor), ToGl(desc.mBlend.mDstColor), ToGl(desc.mBlend.mSrcAlpha), ToGl(desc.mBlend.mDstAlpha));
     }
     SetColorMask(desc.mBlend.mWriteMask);
+    // В цели без выборок GL доли выборок не считает
+    if (mBoundAlphaToCoverage.Change(desc.mBlend.mAlphaToCoverage)) {
+        if (desc.mBlend.mAlphaToCoverage) {
+            mGl.Enable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        } else {
+            mGl.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        }
+    }
     if (mBoundDepthTest.Change(desc.mDepth.mTest)) {
         if (desc.mDepth.mTest) {
             mGl.Enable(GL_DEPTH_TEST);

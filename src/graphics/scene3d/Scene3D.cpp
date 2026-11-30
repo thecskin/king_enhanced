@@ -9,6 +9,7 @@
 #include "graphics/frame/ShadowMaps.h"
 #include "graphics/rhi/FrameCounters.h"
 #include "graphics/scene3d/LateDrawList.h"
+#include "graphics/scene3d/MotionTracker.h"
 #include "math/Matrix.h"
 #include "platform/Platform.h"
 
@@ -16,6 +17,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <iterator>
 #include <vector>
 
@@ -192,6 +194,36 @@ std::vector<uint16> ShadowGridIndices() {
     return indices;
 }
 
+// Ключ вектора движения: меш арены, вершины в памяти; у пакета ключа нет (мировая
+// матрица одна на все отрисовки пакета)
+constexpr uint64 kBatchMotionKey = 0;
+
+uint64 MixMotionKey(uint64 key, uint64 value) {
+    return key ^ (value + 0x9E3779B97F4A7C15ull + (key << 6) + (key >> 2));
+}
+
+uint64 StaticMotionKey(const scene3d::StaticDraw& draw) {
+    return MixMotionKey(MixMotionKey(MixMotionKey(1, draw.mVertexBuffer.mId), draw.mBaseVertex), draw.mFirstIndex);
+}
+
+uint64 DynamicMotionKey(const scene3d::DynamicDraw& draw) {
+    return MixMotionKey(MixMotionKey(2, std::hash<const void*> {}(draw.mVertices)), draw.mVertexCount);
+}
+
+// Номер вида в MotionTracker; kViewCount - вид без записей
+uint8 TrackedView(scene3d::MotionView view) {
+    switch (view) {
+        case scene3d::MotionView::Main:
+            return 0;
+        case scene3d::MotionView::Cab:
+            return 1;
+        case scene3d::MotionView::None:
+        case scene3d::MotionView::Reject:
+            break;
+    }
+    return scene3d::MotionTracker::kViewCount;
+}
+
 RenderMatrix ToRenderMatrix(const Matrix& m) {
     return {m.right.x, m.right.y, m.right.z, 0.0f, m.front.x, m.front.y, m.front.z, 0.0f, m.up.x, m.up.y, m.up.z, 0.0f, m.pos.x, m.pos.y, m.pos.z, 1.0f};
 }
@@ -299,9 +331,10 @@ void SphereToWorld(const RenderMatrix& m, const float* local, float* world) {
 } // namespace
 
 Scene3D::Scene3D()
-    : mLate(std::make_unique<scene3d::LateDrawList>()) {
+    : mMotion(std::make_unique<scene3d::MotionTracker>()), mLate(std::make_unique<scene3d::LateDrawList>()) {
     static const RenderMatrix identity = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
     mWorld                             = identity;
+    mProjection                        = identity;
     memcpy(mView.mCurrent.view, &identity, sizeof(identity));
     memcpy(mView.mCurrent.proj, &identity, sizeof(identity));
 }
@@ -311,6 +344,9 @@ struct Scene3D::SavedState {
     rhi::SceneViewConstants mView {};
     rhi::SceneEnvironmentConstants mEnvironment {};
     DeferredPhase mPhase {};
+    RenderMatrix mProjection {};
+    scene3d::MotionView mMotionView {};
+    bool mMultisampled {};
 };
 
 Scene3D::~Scene3D() = default;
@@ -323,13 +359,18 @@ void Scene3D::SaveState() {
     st.mTime               = mFrame.mCurrent.time[0];
     memcpy(st.mEnvMatrix, mObject.mCurrent.envMatrix, sizeof(st.mEnvMatrix));
     memcpy(st.mEnvCamera, mObject.mCurrent.envCamera, sizeof(st.mEnvCamera));
-    st.mViewport         = mViewport;
-    st.mViewportSet      = mViewportSet;
-    st.mCull             = mCull;
-    mSaved->mView        = mView.mCurrent;
-    mSaved->mEnvironment = mEnvironment.mCurrent;
-    mSaved->mPhase       = mDeferredPhase;
-    mDeferredPhase       = DeferredPhase::Off;
+    st.mViewport          = mViewport;
+    st.mViewportSet       = mViewportSet;
+    st.mCull              = mCull;
+    mSaved->mView         = mView.mCurrent;
+    mSaved->mEnvironment  = mEnvironment.mCurrent;
+    mSaved->mPhase        = mDeferredPhase;
+    mSaved->mProjection   = mProjection;
+    mSaved->mMotionView   = mMotionView;
+    mSaved->mMultisampled = mMultisampled;
+    mDeferredPhase        = DeferredPhase::Off;
+    SetMotionView(scene3d::MotionView::None);
+    mMultisampled = false;
 }
 
 void Scene3D::RestoreSavedState() {
@@ -339,6 +380,10 @@ void Scene3D::RestoreSavedState() {
     FlushBatch();
     RestoreState(mSaved->mState, mSaved->mView, mSaved->mEnvironment);
     mDeferredPhase = mSaved->mPhase;
+    mProjection    = mSaved->mProjection;
+    mMotionView    = mSaved->mMotionView;
+    mMultisampled  = mSaved->mMultisampled;
+    mMotionCamera  = ~0u;
     mSaved.reset();
 }
 
@@ -444,12 +489,81 @@ void Scene3D::SetView(const Matrix& view) {
     const RenderMatrix matrix = ToRenderMatrix(view);
     if (memcmp(mView.mCurrent.view, &matrix, sizeof(matrix)) != 0) {
         memcpy(Edit(mView, rhi::kSceneBlockView).view, &matrix, sizeof(matrix));
+        mMotionCamera = ~0u;
+        WriteViewMotion();
     }
 }
 
 void Scene3D::SetProjection(const RenderMatrix& projection) {
-    if (memcmp(mView.mCurrent.proj, &projection, sizeof(projection)) != 0) {
-        memcpy(Edit(mView, rhi::kSceneBlockView).proj, &projection, sizeof(projection));
+    if (memcmp(&mProjection, &projection, sizeof(projection)) != 0) {
+        mMotionCamera = ~0u;
+    }
+    mProjection = projection;
+    WriteViewMotion();
+}
+
+void Scene3D::SetMotionView(scene3d::MotionView view) {
+    if (mMotionView != view) {
+        FlushBatch();
+        mMotionView   = view;
+        mMotionCamera = ~0u;
+        WriteViewMotion();
+    }
+}
+
+void Scene3D::SetMultisampled(bool multisampled) {
+    if (mMultisampled != multisampled) {
+        FlushBatch();
+        mMultisampled = multisampled;
+    }
+}
+
+void Scene3D::SetJitter(float x, float y, float scaleX, float scaleY, uint32 frameWidth, uint32 frameHeight) {
+    mJitter[0]      = x;
+    mJitter[1]      = y;
+    mJitterScale[0] = scaleX;
+    mJitterScale[1] = scaleY;
+    mJitterFrame[0] = frameWidth;
+    mJitterFrame[1] = frameHeight;
+    WriteViewMotion();
+}
+
+// Сдвиг - перенос в клипе на долю w: P' = P x T. Сдвигается только перспектива:
+// единичная и ортогональная проекции рисуют плоское поверх кадра
+void Scene3D::WriteViewMotion() {
+    const uint8 tracked = TrackedView(mMotionView);
+    RenderMatrix proj   = mProjection;
+    float motion[4]     = {0.0f, 0.0f, mMotionView == scene3d::MotionView::Reject ? 1.0f : 0.0f, 0.0f};
+    if (tracked != scene3d::MotionTracker::kViewCount && proj._34 != 0.0f) {
+        const float width  = static_cast<float>(mViewportSet ? mViewport.right - mViewport.left : static_cast<int32>(mJitterFrame[0])) * mJitterScale[0];
+        const float height = static_cast<float>(mViewportSet ? mViewport.bottom - mViewport.top : static_cast<int32>(mJitterFrame[1])) * mJitterScale[1];
+        if (width > 0.0f && height > 0.0f) {
+            // Ось y клипа идёт вверх, пиксели - вниз
+            motion[0] = 2.0f * mJitter[0] / width;
+            motion[1] = -2.0f * mJitter[1] / height;
+            proj._11 += motion[0] * proj._14;
+            proj._21 += motion[0] * proj._24;
+            proj._31 += motion[0] * proj._34;
+            proj._41 += motion[0] * proj._44;
+            proj._12 += motion[1] * proj._14;
+            proj._22 += motion[1] * proj._24;
+            proj._32 += motion[1] * proj._34;
+            proj._42 += motion[1] * proj._44;
+        }
+    }
+    const rhi::SceneViewConstants& current = mView.mCurrent;
+    RenderMatrix previous;
+    memcpy(&previous, current.prevViewProj, sizeof(previous));
+    if (mMotionView != scene3d::MotionView::None) {
+        RenderMatrix view;
+        memcpy(&view, current.view, sizeof(view));
+        previous = tracked != scene3d::MotionTracker::kViewCount ? mMotion->PreviousViewProj(tracked, view, mProjection) : scene3d::MultiplyMatrix(view, mProjection);
+    }
+    if (memcmp(current.proj, &proj, sizeof(proj)) != 0 || memcmp(current.prevViewProj, &previous, sizeof(previous)) != 0 || memcmp(current.motion, motion, sizeof(motion)) != 0) {
+        rhi::SceneViewConstants& edit = Edit(mView, rhi::kSceneBlockView);
+        memcpy(edit.proj, &proj, sizeof(proj));
+        memcpy(edit.prevViewProj, &previous, sizeof(previous));
+        memcpy(edit.motion, motion, sizeof(motion));
     }
 }
 
@@ -495,6 +609,9 @@ void Scene3D::SetViewport(const Rect* viewport) {
     if (viewport) {
         mViewport = *viewport;
     }
+    if (TrackedView(mMotionView) != scene3d::MotionTracker::kViewCount) {
+        WriteViewMotion();
+    }
 }
 
 void Scene3D::SetEnvironmentTransform(const float* matrix, const float* camera) {
@@ -515,13 +632,28 @@ bool Scene3D::IsDeviceThread() const {
     return platform::CurrentThreadId() == mDeviceThread;
 }
 
-void Scene3D::WriteObject(const RenderMatrix& world, bool normal, int32 uvCount, int32 meshFlags, int32 gbufferFlags) {
+void Scene3D::WriteObject(const RenderMatrix& world, uint64 motionKey, float motionWeight, bool normal, int32 uvCount, int32 meshFlags, int32 gbufferFlags) {
     const rhi::SceneObjectConstants& object = mObject.mCurrent;
     const int32 flags[4]                    = {gbufferFlags, normal ? 1 : 0, uvCount, meshFlags};
-    if (memcmp(object.world, &world, sizeof(world)) != 0 || memcmp(object.flags, flags, sizeof(flags)) != 0) {
+    RenderMatrix previous                   = world;
+    float motion[4]                         = {mMotionView != scene3d::MotionView::None ? motionWeight : 0.0f, 0.0f, 0.0f, 0.0f};
+    const uint8 tracked                     = TrackedView(mMotionView);
+    if (tracked != scene3d::MotionTracker::kViewCount) {
+        if (mMotionCamera == ~0u) {
+            RenderMatrix view;
+            memcpy(&view, mView.mCurrent.view, sizeof(view));
+            mMotionCamera = mMotion->RecordCamera(tracked, view, mProjection);
+        }
+        mMotion->CountDraw(tracked, mMotionCamera);
+        previous = mMotion->PreviousWorld(MixMotionKey(motionKey, tracked), world);
+    }
+    if (memcmp(object.world, &world, sizeof(world)) != 0 || memcmp(object.flags, flags, sizeof(flags)) != 0 || memcmp(object.prevWorld, &previous, sizeof(previous)) != 0 ||
+        memcmp(object.motion, motion, sizeof(motion)) != 0) {
         rhi::SceneObjectConstants& edit = Edit(mObject, rhi::kSceneBlockObject);
         memcpy(edit.world, &world, sizeof(world));
         memcpy(edit.flags, flags, sizeof(flags));
+        memcpy(edit.prevWorld, &previous, sizeof(previous));
+        memcpy(edit.motion, motion, sizeof(motion));
     }
 }
 
@@ -544,12 +676,12 @@ rhi::Sampler Scene3D::GetSampler(const scene3d::SamplerKey& key) {
     return sampler;
 }
 
-rhi::Pipeline Scene3D::GetPipeline(rhi::Program program, const rhi::VertexLayout& layout, uint32 layoutId, BlendMode blend, bool depthTest, bool depthWrite, rhi::CompareFunc func, rhi::CullMode cull, rhi::Topology topology) {
+rhi::Pipeline Scene3D::GetPipeline(rhi::Program program, const rhi::VertexLayout& layout, uint32 layoutId, BlendMode blend, bool depthTest, bool depthWrite, rhi::CompareFunc func, rhi::CullMode cull, rhi::Topology topology, bool coverage) {
     // Прибавляемое светящееся не закрывает глубиной то, что рисуется после него
     if (blend == BlendMode::Add) {
         depthWrite = false;
     }
-    const uint32 states = (blend == BlendMode::Alpha ? 1u << 3 : 0u) | (depthTest ? 1u << 4 : 0u) | (depthWrite ? 1u << 5 : 0u) | (static_cast<uint32>(func) << 6) | (static_cast<uint32>(cull) << 9) |
+    const uint32 states = (coverage ? 1u : 0u) | (mMultisampled ? 1u << 1 : 0u) | (blend == BlendMode::Alpha ? 1u << 3 : 0u) | (depthTest ? 1u << 4 : 0u) | (depthWrite ? 1u << 5 : 0u) | (static_cast<uint32>(func) << 6) | (static_cast<uint32>(cull) << 9) |
                           (static_cast<uint32>(topology) << 11) | (layoutId << 14) | (mDepthOnly ? 1u << 24 : 0u) | (blend == BlendMode::Add ? 1u << 25 : 0u) | (mRasterVariant << kRasterVariantShift);
     const uint64 key = states | (static_cast<uint64>(program.mId) << 32);
     auto found       = mPipelines.find(key);
@@ -570,6 +702,8 @@ rhi::Pipeline Scene3D::GetPipeline(rhi::Program program, const rhi::VertexLayout
     if (mRasterVariant != 0) {
         desc.mRaster = mRasterVariants[mRasterVariant];
     }
+    desc.mBlend.mAlphaToCoverage = coverage;
+    desc.mRaster.mMultisample    = mMultisampled;
     desc.mDepth.mTest            = depthTest;
     desc.mDepth.mWrite           = depthWrite;
     desc.mDepth.mFunc            = func;
@@ -624,7 +758,19 @@ bool Scene3D::GetCurrentView(RenderMatrix& view, RenderMatrix& projection, Rect&
     return mViewportSet;
 }
 
-rhi::Program Scene3D::GetProgram(const rhi::SceneShaderKey& key) {
+bool Scene3D::UsesCoverage(const rhi::SceneShaderKey& key, BlendMode blend) const {
+    return mMultisampled && blend == BlendMode::Off && (key.mFlags & (rhi::kSceneGBuffer | rhi::kSceneForwardHdr)) == 0 && rhi::SceneUsesDiscard(key);
+}
+
+// Отрисовки вида с вектором движения - вариантом программы с ним
+rhi::Program Scene3D::GetProgram(const rhi::SceneShaderKey& source, bool coverage) {
+    rhi::SceneShaderKey key = source;
+    if (mMotionView != scene3d::MotionView::None) {
+        key.mFlags |= rhi::kSceneMotion;
+    }
+    if (coverage) {
+        key.mFlags |= rhi::kSceneAlphaCoverage;
+    }
     if (!mProgram.IsValid() || !(key == mProgramKey)) {
         mProgramKey = key;
         mProgram    = mDevice->CreateSceneProgram(key);
@@ -1030,15 +1176,17 @@ void Scene3D::SubmitDynamic(const MaterialDesc& material, const scene3d::Dynamic
     }
 
     rhi::SceneShaderKey key;
+    const uint64 motionKey   = DynamicMotionKey(draw);
+    const float motionWeight = MotionWeight(ResolveBlend(material, drawClass));
     if (draw.mFormat == scene3d::VertexFormat::PositionColorUv) {
         FillMaterial(material, present, true, EditMaterial());
-        PrepareObject(false, 0, 0, gbufferFlags);
+        PrepareObject(motionKey, motionWeight, false, 0, 0, gbufferFlags);
         key = rhi::MakeSceneShaderKey(mMaterial.mCurrent, false);
         key.mFlags |= rhi::kSceneVertexColor;
     } else {
         const uint32 area = AreaFlags(material);
         FillMaterial(material, present, false, EditMaterial());
-        PrepareObject(lit, draw.mUvCount, static_cast<int32>(area), gbufferFlags);
+        PrepareObject(motionKey, motionWeight, lit, draw.mUvCount, static_cast<int32>(area), gbufferFlags);
         key = rhi::MakeSceneShaderKey(mMaterial.mCurrent, false);
         key.mFlags |= (lit ? rhi::kSceneVertexMesh : rhi::kSceneVertexMeshColor) | AreaKeyFlags(area);
     }
@@ -1048,7 +1196,9 @@ void Scene3D::SubmitDynamic(const MaterialDesc& material, const scene3d::Dynamic
         key.mFlags |= rhi::kSceneForwardHdr;
     }
     key.mFlags |= SurfaceKeyFlags(gbufferFlags, gbuffer, hdr);
-    const rhi::Program program = GetProgram(key);
+    const BlendMode blend      = ResolveBlend(material, drawClass);
+    const bool coverage        = UsesCoverage(key, blend);
+    const rhi::Program program = GetProgram(key, coverage);
     if (!program.IsValid()) {
         return;
     }
@@ -1061,7 +1211,7 @@ void Scene3D::SubmitDynamic(const MaterialDesc& material, const scene3d::Dynamic
     const rhi::CullMode cull        = DrawCull(draw.mCull);
 
     Submit submit;
-    submit.mPipeline     = GetPipeline(program, layout, layoutId, ResolveBlend(material, drawClass), depthTest, depthWrite, fn, cull, draw.mTopology);
+    submit.mPipeline     = GetPipeline(program, layout, layoutId, blend, depthTest, depthWrite, fn, cull, draw.mTopology, coverage);
     submit.mVertexBuffer = mVertexBuffer;
     submit.mStride       = layout.mStride;
     submit.mVertexCount  = draw.mVertexCount;
@@ -1143,18 +1293,21 @@ void Scene3D::DrawStatic(const MaterialDesc& material, const scene3d::StaticDraw
     }
     const uint32 area = AreaFlags(material);
     const uint32 fade = draw.mFade != 0xFF ? 4u | (static_cast<uint32>(draw.mFade) << 8) : 0u;
-    PrepareObject(lit, draw.mUvCount, static_cast<int32>(area | fade), gbufferFlags);
+    PrepareObject(StaticMotionKey(draw), MotionWeight(ResolveBlend(material, drawClass)), lit, draw.mUvCount, static_cast<int32>(area | fade), gbufferFlags);
 
     Submit submit;
     rhi::Program program;
+    const BlendMode blend = ResolveBlend(material, drawClass);
+    bool coverage         = false;
     if (draw.mSlot && !hdr && PrepareSlot(material, present, draw)) {
         scene3d::MaterialSlot& slot = *draw.mSlot;
         const uint32 surface        = SurfaceKeyFlags(gbufferFlags, gbuffer, false);
-        const uint32 variant        = area | (gbuffer ? 4u : 0u) | (surface == rhi::kScenePuddles ? 8u : 0u) | (surface == rhi::kSceneWater ? 16u : 0u);
+        rhi::SceneShaderKey key     = slot.mKey;
+        key.mFlags |= AreaKeyFlags(area) | (gbuffer ? rhi::kSceneGBuffer : 0u) | surface;
+        coverage             = UsesCoverage(key, blend);
+        const uint32 variant = area | (gbuffer ? 4u : 0u) | (surface == rhi::kScenePuddles ? 8u : 0u) | (surface == rhi::kSceneWater ? 16u : 0u) | (mMotionView != scene3d::MotionView::None ? 32u : 0u) | (coverage ? 64u : 0u);
         if (!slot.mPrograms[variant].IsValid()) {
-            rhi::SceneShaderKey key = slot.mKey;
-            key.mFlags |= AreaKeyFlags(area) | (gbuffer ? rhi::kSceneGBuffer : 0u) | surface;
-            slot.mPrograms[variant] = GetProgram(key);
+            slot.mPrograms[variant] = GetProgram(key, coverage);
         }
         program                = slot.mPrograms[variant];
         submit.mMaterialBuffer = mMaterialStore.GetBuffer();
@@ -1163,7 +1316,8 @@ void Scene3D::DrawStatic(const MaterialDesc& material, const scene3d::StaticDraw
         FillStaticMaterial(material, present, draw, EditMaterial());
         rhi::SceneShaderKey key = rhi::MakeSceneShaderKey(mMaterial.mCurrent, draw.mVertexSpecular);
         key.mFlags |= (lit ? rhi::kSceneVertexMesh : rhi::kSceneVertexMeshColor) | (draw.mUvAnimation ? rhi::kSceneUvAnimated : 0u) | AreaKeyFlags(area) | (gbuffer ? rhi::kSceneGBuffer : 0u) | (hdr ? rhi::kSceneForwardHdr : 0u) | SurfaceKeyFlags(gbufferFlags, gbuffer, hdr);
-        program = GetProgram(key);
+        coverage = UsesCoverage(key, blend);
+        program  = GetProgram(key, coverage);
     }
     if (!program.IsValid()) {
         return;
@@ -1174,7 +1328,7 @@ void Scene3D::DrawStatic(const MaterialDesc& material, const scene3d::StaticDraw
     ResolveDepth(material.mDepth, &depthTest, &depthWrite, &fn);
     const rhi::VertexLayout& layout = MeshLayoutDesc(draw.mLayout);
     const rhi::CullMode cull        = DrawCull(draw.mCull);
-    submit.mPipeline                = GetPipeline(program, layout, kLayoutMeshFirst + static_cast<uint32>(draw.mLayout), ResolveBlend(material, drawClass), depthTest, depthWrite, fn, cull, rhi::Topology::Triangles);
+    submit.mPipeline                = GetPipeline(program, layout, kLayoutMeshFirst + static_cast<uint32>(draw.mLayout), blend, depthTest, depthWrite, fn, cull, rhi::Topology::Triangles, coverage);
     submit.mVertexBuffer            = draw.mVertexBuffer;
     submit.mStride                  = layout.mStride;
     submit.mIndexBuffer             = draw.mIndexBuffer;
@@ -1243,7 +1397,9 @@ void Scene3D::DrawBatched(const MaterialDesc& material, const scene3d::DynamicDr
     constants.params[3]     = 0.0f;
     rhi::SceneShaderKey key = rhi::MakeSceneShaderKey(constants, false);
     key.mFlags |= (meshColor ? rhi::kSceneVertexMeshColor | AreaKeyFlags(area) : rhi::kSceneVertexColor) | (gbuffer ? rhi::kSceneGBuffer : 0u) | (hdr ? rhi::kSceneForwardHdr : 0u) | SurfaceKeyFlags(gbufferFlags, gbuffer, hdr);
-    const rhi::Program program = GetProgram(key);
+    const BlendMode blend      = ResolveBlend(material, drawClass);
+    const bool coverage        = UsesCoverage(key, blend);
+    const rhi::Program program = GetProgram(key, coverage);
     if (!program.IsValid()) {
         return;
     }
@@ -1254,7 +1410,7 @@ void Scene3D::DrawBatched(const MaterialDesc& material, const scene3d::DynamicDr
     uint32 layoutId                 = 0;
     const rhi::VertexLayout& layout = FormatLayout(draw.mFormat, &layoutId);
     const rhi::CullMode cull        = DrawCull(draw.mCull);
-    const rhi::Pipeline pipeline    = GetPipeline(program, layout, layoutId, ResolveBlend(material, drawClass), depthTest, depthWrite, fn, cull, rhi::Topology::Triangles);
+    const rhi::Pipeline pipeline    = GetPipeline(program, layout, layoutId, blend, depthTest, depthWrite, fn, cull, rhi::Topology::Triangles, coverage);
     const int32 uvCount             = meshColor ? draw.mUvCount : 0;
     const int32 meshFlags           = static_cast<int32>(area);
     if (HasBatch() && (mBatch.mVertexCount + draw.mVertexCount > kBatchMaxVertices || mBatch.mIndices.size() + draw.mIndexCount > kBatchMaxIndices ||
@@ -1266,6 +1422,7 @@ void Scene3D::DrawBatched(const MaterialDesc& material, const scene3d::DynamicDr
         mBatch.mGBufferFlags = gbufferFlags;
         mBatch.mUvCount      = uvCount;
         mBatch.mMeshFlags    = meshFlags;
+        mBatch.mMotionWeight = MotionWeight(ResolveBlend(material, drawClass));
         mBatch.mMaterial     = constants;
         mBatch.mWorld        = mWorld;
         mBatch.mPipeline     = pipeline;
@@ -1318,7 +1475,7 @@ void Scene3D::FlushBatch() {
     if (memcmp(&mMaterial.mCurrent, &mBatch.mMaterial, sizeof(mBatch.mMaterial)) != 0) {
         EditMaterial() = mBatch.mMaterial;
     }
-    WriteObject(mBatch.mWorld, false, mBatch.mUvCount, mBatch.mMeshFlags, mBatch.mGBufferFlags);
+    WriteObject(mBatch.mWorld, kBatchMotionKey, mBatch.mMotionWeight, false, mBatch.mUvCount, mBatch.mMeshFlags, mBatch.mGBufferFlags);
 
     uint32 layoutId     = 0;
     const uint32 stride = FormatLayout(mBatch.mFormat, &layoutId).mStride;
@@ -1474,6 +1631,7 @@ void Scene3D::RecordLate(const MaterialDesc& material, const scene3d::DynamicDra
 void Scene3D::RestoreState(const scene3d::LateState& state, const rhi::SceneViewConstants& view, const rhi::SceneEnvironmentConstants& environment) {
     if (memcmp(&mView.mCurrent, &view, sizeof(view)) != 0) {
         Edit(mView, rhi::kSceneBlockView) = view;
+        mMotionCamera                     = ~0u;
     }
     if (memcmp(&mEnvironment.mCurrent, &environment, sizeof(environment)) != 0) {
         Edit(mEnvironment, rhi::kSceneBlockEnvironment) = environment;

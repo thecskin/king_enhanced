@@ -20,7 +20,7 @@ inline bool SameLayout(const VertexLayout& a, const VertexLayout& b) {
 
 inline uint32 BlendKey(const BlendState& blend) {
     return (blend.mEnable ? 1u : 0u) | (static_cast<uint32>(blend.mSrcColor) << 1) | (static_cast<uint32>(blend.mDstColor) << 4) |
-           (static_cast<uint32>(blend.mSrcAlpha) << 7) | (static_cast<uint32>(blend.mDstAlpha) << 10) | (static_cast<uint32>(blend.mWriteMask) << 13);
+           (static_cast<uint32>(blend.mSrcAlpha) << 7) | (static_cast<uint32>(blend.mDstAlpha) << 10) | (static_cast<uint32>(blend.mWriteMask) << 13) | (blend.mAlphaToCoverage ? 1u << 17 : 0u);
 }
 
 inline uint32 DepthKey(const DepthState& depth) {
@@ -28,7 +28,7 @@ inline uint32 DepthKey(const DepthState& depth) {
 }
 
 inline bool SameRaster(const RasterState& a, const RasterState& b) {
-    return a.mCull == b.mCull && a.mDepthBias == b.mDepthBias && a.mSlopeBias == b.mSlopeBias && a.mDepthClip == b.mDepthClip;
+    return a.mCull == b.mCull && a.mDepthBias == b.mDepthBias && a.mSlopeBias == b.mSlopeBias && a.mDepthClip == b.mDepthClip && a.mMultisample == b.mMultisample;
 }
 
 inline bool SameDesc(const PipelineDesc& a, const PipelineDesc& b) {

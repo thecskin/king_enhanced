@@ -177,6 +177,14 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.licenceMovieOnce = gCareerSettings.licenceMovieOnce;
     choice.tyreSmoke        = gEffectsUserSettings.tyreSmoke;
     choice.fixedStep        = gSimulationSettings.fixedStep;
+    choice.cabFov            = gCameraSettings.cabFov;
+    choice.fpsLimit          = s.fpsLimit;
+    choice.runInBackground   = s.runInBackground;
+    choice.fitMovies         = s.fitMovies;
+    choice.cleanTextureEdges = gGraphicsQuality.cleanTextureEdges;
+    choice.antialiasing      = static_cast<int32>(gGraphicsQuality.antialiasing);
+    choice.taaSharpen        = gGraphicsQuality.taaSharpen;
+    choice.msaaSamples       = gGraphicsQuality.msaaSamples;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -213,6 +221,14 @@ bool RunDisplayDialog(const char* commandLine) {
             gCareerSettings.licenceMovieOnce = choice.licenceMovieOnce;
             gEffectsUserSettings.tyreSmoke   = choice.tyreSmoke;
             gSimulationSettings.fixedStep    = choice.fixedStep;
+            gCameraSettings.cabFov             = choice.cabFov;
+            s.fpsLimit                         = choice.fpsLimit;
+            s.runInBackground                  = choice.runInBackground;
+            s.fitMovies                        = choice.fitMovies;
+            gGraphicsQuality.cleanTextureEdges = choice.cleanTextureEdges;
+            gGraphicsQuality.antialiasing      = static_cast<DisplaySettings::Antialiasing>(choice.antialiasing);
+            gGraphicsQuality.taaSharpen        = choice.taaSharpen;
+            gGraphicsQuality.msaaSamples       = choice.msaaSamples;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

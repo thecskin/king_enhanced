@@ -17,6 +17,8 @@ uint64 PerfFrequency();
 uint32 CoarseTicksMs();
 platform::ClockTrack SetClockTrack(platform::ClockTrack track);
 platform::ClockTrack CurrentClockTrack();
+// Часы прогона идут по настоящему времени (замер, KING_HARNESS_REALTIME после начала игры)
+bool ClockIsReal();
 
 // Кадр собран и сейчас уйдёт в окно
 void OnPresent();

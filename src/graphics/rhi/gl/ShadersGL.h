@@ -10,9 +10,13 @@ struct ShaderSourceGL {
     const char* mFragment {};
     // Scene3D: пиксельная стадия с discard, под цветовой ключ или альфа-тест
     const char* mFragmentDiscard {};
+    // Прямые Scene3D* без вектора движения: цветовой ключ и альфа-тест долей
+    // выборок (rhi::kSceneAlphaCoverage)
+    const char* mFragmentCoverage {};
 };
 
 // nullptr в полях - такого файла нет в exe
 ShaderSourceGL GetShaderSourceGL(rhi::ProgramId id, bool es);
-// Программа Scene3D* с пиксельной стадией варианта поверхности
-ShaderSourceGL GetSceneShaderSourceGL(rhi::ProgramId id, rhi::SceneSurface surface, bool es);
+// Программа Scene3D* с пиксельной стадией варианта поверхности; motion - вариант с
+// вектором движения
+ShaderSourceGL GetSceneShaderSourceGL(rhi::ProgramId id, rhi::SceneSurface surface, bool es, bool motion);

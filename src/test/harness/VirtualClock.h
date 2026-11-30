@@ -21,6 +21,7 @@ public:
     platform::ClockTrack GetTrack() const;
     // Дальше часы идут по настоящему времени от текущего показания
     void SwitchToRealTime();
+    bool IsRealTime() const { return mRealTime.load(); }
     // Вызовы из других потоков с прошлого кадра
     uint32 TakeOtherThreadCalls() { return mOtherCalls.exchange(0); }
 

@@ -22,9 +22,10 @@ struct MaterialSlot {
     uint32 mPresent {};
     bool mAlphaMirror {};
     // Ключ программы без тумана и блика; программы по туману (бит 0), блику (бит 1),
-    // G-проходу (бит 2), лужам (бит 3) и воде с кубом (бит 4)
+    // G-проходу (бит 2), лужам (бит 3), воде с кубом (бит 4), вектору движения (бит 5)
+    // и доле выборок (бит 6)
     rhi::SceneShaderKey mKey {};
-    rhi::Program mPrograms[32] {};
+    rhi::Program mPrograms[128] {};
 };
 
 } // namespace scene3d

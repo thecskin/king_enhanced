@@ -15,6 +15,16 @@
 struct GraphicsQualitySettings : config::Section<GraphicsQualitySettings, config::Scope::User> {
     // "Улучшенная графика" - отложенное освещение; действует со следующего запуска
     CONFIG_FIELD(DisplaySettings::Lighting, lighting, DisplaySettings::Lighting::Deferred, {.label = "Освещение", .names = DisplaySettings::kLightingNames})
+    // Цвет под прозрачными текселями текстур 4444 - от соседних видимых, как у ключевых и 8888;
+    // действует с загрузки текстуры
+    CONFIG_FIELD(bool, cleanTextureEdges, true, {.label = "Чистые края полупрозрачных текстур"})
+    // Сглаживание краёв трёхмерной сцены; действует со следующего кадра
+    CONFIG_FIELD(DisplaySettings::Antialiasing, antialiasing, DisplaySettings::Antialiasing::Off, {.label = "Сглаживание", .names = DisplaySettings::kAntialiasingNames})
+    // Сила повышения резкости после сглаживания по кадрам (taa): 0 - без него
+    CONFIG_FIELD(float, taaSharpen, 0.25f, {.min = 0.0, .max = 1.0, .label = "Резкость TAA", .format = "%.2f"})
+    // Выборок на пиксель при сглаживании msaa: 2, 4 или 8, не больше, чем умеет
+    // видеокарта; действует со следующего кадра
+    CONFIG_FIELD(int32, msaaSamples, 4, {.min = 2, .max = 8, .label = "Число выборок MSAA"})
 };
 
 // Графика: группа graphics

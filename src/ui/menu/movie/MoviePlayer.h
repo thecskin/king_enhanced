@@ -41,6 +41,8 @@ public:
 
     int32 mFrameIndex = 0; // ScreenElementMovie::Play сбрасывает в 0
     int32 mMode       = 0; // kMode*
+    // Ролик посреди игры: итоги и ролик с возвратом в игру, не меню и не заставка
+    bool IsInGame() const { return mMode >= kModeGameOver && mMode <= kModeInGameClip; }
 
     MoviePlayer() = default;
     ~MoviePlayer() { Close(); }
@@ -61,6 +63,9 @@ public:
     // Догнать кадр по времени и вывести его в кадр игры. Возврат 2 - плеер
     // закрыт, 1 - ролик кончился, 0 - кадр выведен.
     int32 DecodeFrame(int32 x, int32 y, uint32 width, uint32 height);
+    // Размер кадра открытого ролика; 0 - ролик не открыт
+    uint32 GetFrameWidth() const { return mFrameWidth; }
+    uint32 GetFrameHeight() const { return mFrameHeight; }
 
 private:
     // Прочитать кадр index и распаковать. Возврат 0 - успех, 1 - сбой.

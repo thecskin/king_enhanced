@@ -7,6 +7,7 @@
 #include "third_party/imgui/imgui_impl_sdl3.h"
 #include "ui/DisplayOptions.h"
 #include "ui/EmbeddedFonts.h"
+#include "ui/GraphicsOptions.h"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -46,6 +47,7 @@ struct DialogState {
     bool mSsr              = true;
     bool mPaint            = true;
     bool mNoLod            = true;
+    GraphicsOptionValues mOptions;
     GameplayValues mGameplay;
     bool mHide            = false;
     float mGraphicsHeight = 0.0f;
@@ -94,35 +96,44 @@ void InitState(DialogState& state) {
     state.mPaint           = state.mInitial.paintReflections;
     state.mNoLod           = state.mInitial.noLod;
     state.mHide            = !state.mInitial.showDialog;
+    state.mOptions         = {state.mInitial.cabFov, state.mInitial.fpsLimit, state.mInitial.runInBackground, state.mInitial.fitMovies, state.mInitial.cleanTextureEdges, state.mInitial.antialiasing, state.mInitial.taaSharpen, state.mInitial.msaaSamples};
     state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce, state.mInitial.tyreSmoke, state.mInitial.fixedStep};
 }
 
 void ReadState(const DialogState& state, DisplayChoice& choice) {
-    choice.monitor          = state.mMonitor;
-    choice.windowed         = state.mWindowed;
-    choice.vsync            = state.mVsync;
-    choice.deferredLighting = state.mInitial.lightingChoice && state.mDeferred;
-    choice.shadowLevel      = state.mShadowLevel;
-    choice.reflectionLevel  = state.mReflectionLevel;
-    choice.ssr              = state.mSsr;
-    choice.paintReflections = state.mPaint;
-    choice.noLod            = state.mNoLod;
-    choice.chaseSmoothing   = state.mGameplay.chaseSmoothing;
-    choice.chaseRotateSpeed = state.mGameplay.chaseRotateSpeed;
-    choice.highCabinEye     = state.mGameplay.highCabinEye;
-    choice.cabZoom          = state.mGameplay.cabZoom;
-    choice.earlyTraffic     = state.mGameplay.earlyTraffic;
-    choice.trailerFraming   = state.mGameplay.trailerFraming;
-    choice.trafficDensity   = state.mGameplay.trafficDensity;
-    choice.licenceMovieOnce = state.mGameplay.licenceMovieOnce;
-    choice.tyreSmoke        = state.mGameplay.tyreSmoke;
-    choice.fixedStep        = state.mGameplay.fixedStep;
-    choice.showDialog       = !state.mHide;
+    choice.monitor           = state.mMonitor;
+    choice.windowed          = state.mWindowed;
+    choice.vsync             = state.mVsync;
+    choice.deferredLighting  = state.mInitial.lightingChoice && state.mDeferred;
+    choice.shadowLevel       = state.mShadowLevel;
+    choice.reflectionLevel   = state.mReflectionLevel;
+    choice.ssr               = state.mSsr;
+    choice.paintReflections  = state.mPaint;
+    choice.noLod             = state.mNoLod;
+    choice.cabFov            = state.mOptions.cabFov;
+    choice.fpsLimit          = state.mOptions.fpsLimit;
+    choice.runInBackground   = state.mOptions.runInBackground;
+    choice.fitMovies         = state.mOptions.fitMovies;
+    choice.cleanTextureEdges = state.mOptions.cleanTextureEdges;
+    choice.antialiasing      = state.mOptions.antialiasing;
+    choice.taaSharpen        = state.mOptions.taaSharpen;
+    choice.msaaSamples       = state.mOptions.msaaSamples;
+    choice.chaseSmoothing    = state.mGameplay.chaseSmoothing;
+    choice.chaseRotateSpeed  = state.mGameplay.chaseRotateSpeed;
+    choice.highCabinEye      = state.mGameplay.highCabinEye;
+    choice.cabZoom           = state.mGameplay.cabZoom;
+    choice.earlyTraffic      = state.mGameplay.earlyTraffic;
+    choice.trailerFraming    = state.mGameplay.trailerFraming;
+    choice.trafficDensity    = state.mGameplay.trafficDensity;
+    choice.licenceMovieOnce  = state.mGameplay.licenceMovieOnce;
+    choice.tyreSmoke         = state.mGameplay.tyreSmoke;
+    choice.fixedStep         = state.mGameplay.fixedStep;
+    choice.showDialog        = !state.mHide;
     ReadDisplayMode(state.mModes, state.mMode, choice.frameSize, choice.width, choice.height);
 }
 
 // Вкладка "Графика": монитор, разрешение, окно, улучшенная графика
-void DrawGraphicsTab(DialogState& state, float fieldX, float comboWidth) {
+void DrawGraphicsTab(DialogState& state, float fieldX, float comboWidth, float optionsWidth) {
     const DisplayLabels& labels = *state.mLabels;
     const ImGuiStyle& style     = ImGui::GetStyle();
     ImGui::AlignTextToFramePadding();
@@ -172,6 +183,10 @@ void DrawGraphicsTab(DialogState& state, float fieldX, float comboWidth) {
     }
     ImGui::SetCursorPosX(fieldX);
     ImGui::Checkbox(labels.mNoLod, &state.mNoLod);
+    ImGui::Spacing();
+    ImGui::SetCursorPosX(fieldX);
+    state.mOptions.deferredLighting = state.mInitial.lightingChoice && state.mDeferred;
+    DrawGraphicsOptions(GraphicsOptionLabelsFor(labels), state.mOptions, optionsWidth, [](const char* text) { ImGui::TextUnformatted(text); });
 }
 
 // Окно imgui на всю клиентскую область; contentSize - размер, под который
@@ -192,13 +207,14 @@ Outcome DrawDialog(DialogState& state, Size& contentSize) {
     const float deferredWidth = state.mInitial.lightingChoice ? fieldX + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(labels.mDeferred).x : 0.0f;
     const float noLodWidth    = fieldX + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(labels.mNoLod).x;
     const float gameplayWidth = style.WindowPadding.x + GameplayOptionsWidth(labels, ImGui::GetFontSize() * 10.0f);
-    const float right         = std::fmax(std::fmax(std::fmax(fieldX + comboWidth, style.WindowPadding.x + hideWidth), std::fmax(deferredWidth, noLodWidth)), gameplayWidth);
+    const float optionsWidth  = fieldX + GraphicsOptionsWidth(GraphicsOptionLabelsFor(labels), ImGui::GetFontSize() * 8.0f);
+    const float right         = std::fmax(std::fmax(std::fmax(fieldX + comboWidth, style.WindowPadding.x + hideWidth), std::fmax(deferredWidth, noLodWidth)), std::fmax(gameplayWidth, optionsWidth));
 
     // Высота окна - по вкладке графики, она выше: окно не прыгает при смене вкладки
     const float tabsTop = ImGui::GetCursorPosY();
     if (ImGui::BeginTabBar("##tabs")) {
         if (ImGui::BeginTabItem(labels.mGraphicsTab)) {
-            DrawGraphicsTab(state, fieldX, comboWidth);
+            DrawGraphicsTab(state, fieldX, comboWidth, right - fieldX);
             state.mGraphicsHeight = ImGui::GetCursorPosY() - tabsTop;
             ImGui::EndTabItem();
         }

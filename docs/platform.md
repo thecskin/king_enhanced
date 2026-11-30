@@ -32,7 +32,7 @@
 
 `PrepareProcess`: на Windows - DPI per monitor v2 (размеры окна и мониторов в физических пикселях) и подавление системных окон ошибок; на Android и iOS - вход в каталог данных и альбомная ориентация.
 
-Главный цикл `GameMain`: пока очередь событий пуста (`platform::HasPendingEvents`), гонятся кадры (`GameApp::OnIdle` -> `ProcessFrame` -> `DrawFrame`), после каждого обрабатываются колбэки Steam и сбрасывается журнал отладки; затем `platform::DispatchEvents` разбирает очередь. Запрос завершения прерывает цикл, дальше `GameApp::DestroyGameLevel` и код выхода. Ограничителя частоты нет: темп задаёт вертикальная синхронизация (`display.vsync`). Без фокуса окна кадры не гонятся (`mFrameEnabled` снят событием `Activate`), звук глушится, цикл спит до события или тика таймера окна (20 мс).
+Главный цикл `GameMain`: пока очередь событий пуста (`platform::HasPendingEvents`), гонятся кадры (`GameApp::OnIdle` -> `ProcessFrame` -> `DrawFrame`), после каждого обрабатываются колбэки Steam и сбрасывается журнал отладки; затем `platform::DispatchEvents` разбирает очередь. Запрос завершения прерывает цикл, дальше `GameApp::DestroyGameLevel` и код выхода. Темп задаёт вертикальная синхронизация (`display.vsync`); без неё `GraphicsDevice::PresentFrame` выводит кадр не раньше срока по пределу `display.fpsLimit` (сон, последняя миллисекунда - ожиданием по часам; кадр, опоздавший больше чем на период, начинает сроки заново). Загрузка игры (`SetPresentVsync(false)`) идёт без предела. Без фокуса окна кадры не гонятся (`mFrameEnabled` снят событием `Activate`; при `display.runInBackground` потеря фокуса пропускается и игра идёт дальше), звук глушится, цикл спит до события или тика таймера окна (20 мс).
 
 ## Окно и события
 
@@ -88,7 +88,7 @@
 
 ## Ролики
 
-`MoviePlayer` (`ui/menu/movie`, поле экрана `ScreenElementMovie`) читает AVI 1.0 (`io/AviFile`, без OpenDML), распаковывает кадры `platform::VideoDecoder` в BGR 24 и выводит их в кадр игры (`FrameAccess::Write`); звук ролика - очередь PCM `platform::AudioStream`, её пополняет свой поток подкачки. Распаковщик на Windows - установленный в системе кодек Video for Windows (ICM, ролики игры сжаты Indeo); на остальных ОС распаковщика нет (`NullVideoDecoder`), и ролики пропускаются.
+`MoviePlayer` (`ui/menu/movie`, поле экрана `ScreenElementMovie`) читает AVI 1.0 (`io/AviFile`, без OpenDML), распаковывает кадры `platform::VideoDecoder` в BGR 24 и выводит их в кадр игры (`FrameAccess::Write`); звук ролика - очередь PCM `platform::AudioStream`, её пополняет свой поток подкачки. Распаковщик на Windows - установленный в системе кодек Video for Windows (ICM, ролики игры сжаты Indeo); на остальных ОС распаковщика нет (`NullVideoDecoder`), и ролики пропускаются. Ролик посреди игры на кадре шире 800 (`ScreenElementMovie::ProcessRender`) вписывается в кадр по форме ролика, по центру, с чёрными полями (`display.fitMovies`); при `fitMovies=false` - как в оригинале, окно 800x600 по центру кадра.
 
 ## Время
 

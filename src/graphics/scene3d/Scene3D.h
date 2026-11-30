@@ -183,6 +183,19 @@ struct ViewBase {
 
 class LateDrawList;
 struct LateState;
+class MotionTracker;
+
+// Вид отрисовок для сглаживания по кадрам
+enum class MotionView : uint8 {
+    // Без вектора движения и сдвига проекции: сглаживание выключено, виды вне кадра,
+    // зеркало в своей цели
+    None,
+    // Виды кадра со сдвигом проекции и вектором движения
+    Main,
+    Cab,
+    // Вид без прошлого кадра (боковые зеркала в цели сцены): история в его точках не годится
+    Reject,
+};
 
 // Ключ сэмплера стадии: адрес, фильтры увеличения и уменьшения, мипы
 struct SamplerKey {
@@ -311,6 +324,21 @@ public:
     void SaveState();
     void RestoreSavedState();
 
+    // --- сглаживание по кадрам
+    // Вид следующих отрисовок
+    void SetMotionView(scene3d::MotionView view);
+    scene3d::MotionView GetMotionView() const { return mMotionView; }
+    // Сдвиг проекции видов Main и Cab в пикселях цели: scaleX, scaleY - пикселей цели
+    // на единицу координат кадра, frameWidth x frameHeight - кадр (вьюпорт по умолчанию)
+    void SetJitter(float x, float y, float scaleX, float scaleY, uint32 frameWidth, uint32 frameHeight);
+    // Матрицы отрисовок этого и прошлого кадра
+    scene3d::MotionTracker& GetMotionTracker() { return *mMotion; }
+
+    // --- сглаживание по выборкам
+    // Следующие отрисовки идут в цель с выборками: растеризация по выборкам,
+    // непрозрачное с цветовым ключом или альфа-тестом - долей выборок вместо discard
+    void SetMultisampled(bool multisampled);
+
 private:
     template <typename T>
     struct BlockState {
@@ -365,6 +393,7 @@ private:
         int32 mGBufferFlags {};
         int32 mUvCount {};
         int32 mMeshFlags {};
+        float mMotionWeight {};
     };
 
     rhi::SceneMaterialConstants& EditMaterial() { return Edit(mMaterial, rhi::kSceneBlockMaterial); }
@@ -384,13 +413,18 @@ private:
         Add,
     };
 
-    // Блок объекта: текущая мировая матрица и флаги отрисовки
-    void PrepareObject(bool normal, int32 uvCount = 0, int32 meshFlags = 0, int32 gbufferFlags = 0) { WriteObject(mWorld, normal, uvCount, meshFlags, gbufferFlags); }
+    // Блок объекта: текущая мировая матрица, флаги отрисовки и вектор движения
+    // (motionKey - меш или вершины отрисовки, motionWeight - MotionWeight смешивания)
+    void PrepareObject(uint64 motionKey, float motionWeight, bool normal, int32 uvCount = 0, int32 meshFlags = 0, int32 gbufferFlags = 0) { WriteObject(mWorld, motionKey, motionWeight, normal, uvCount, meshFlags, gbufferFlags); }
     const Rect* GetViewport() const { return mViewportSet ? &mViewport : nullptr; }
     rhi::Sampler GetSampler(const scene3d::SamplerKey& key);
-    // Программа варианта; повторный запрос того же ключа не идёт в устройство
-    rhi::Program GetProgram(const rhi::SceneShaderKey& key);
-    rhi::Pipeline GetPipeline(rhi::Program program, const rhi::VertexLayout& layout, uint32 layoutId, BlendMode blend, bool depthTest, bool depthWrite, rhi::CompareFunc func, rhi::CullMode cull, rhi::Topology topology);
+    // Программа варианта; повторный запрос того же ключа не идёт в устройство.
+    // coverage - UsesCoverage
+    rhi::Program GetProgram(const rhi::SceneShaderKey& key, bool coverage);
+    rhi::Pipeline GetPipeline(rhi::Program program, const rhi::VertexLayout& layout, uint32 layoutId, BlendMode blend, bool depthTest, bool depthWrite, rhi::CompareFunc func, rhi::CullMode cull, rhi::Topology topology, bool coverage);
+    // Цветовой ключ и альфа-тест прямой программы непрозрачного в цели с выборками -
+    // долей выборок: смешивание иначе читает альфу как прозрачность
+    bool UsesCoverage(const rhi::SceneShaderKey& key, BlendMode blend) const;
     // Изменённые блоки - одной записью в кольцо, привязка всех блоков к обеим
     // стадиям. false - бэкенд отказал в записи
     bool BindConstants(rhi::Buffer materialBuffer = {}, uint32 materialOffset = 0);
@@ -435,7 +469,12 @@ private:
     // Текстуры и сэмплеры стадий материала. false - текстура есть, но не готова
     bool PrepareStages(const scene3d::MaterialDesc& material, rhi::Texture* textures, rhi::Sampler* samplers, uint8* present, int32* gbufferFlags);
     static void ResolveDepth(scene3d::DepthMode mode, bool* test, bool* write, rhi::CompareFunc* func);
-    void WriteObject(const RenderMatrix& world, bool normal, int32 uvCount, int32 meshFlags, int32 gbufferFlags);
+    void WriteObject(const RenderMatrix& world, uint64 motionKey, float motionWeight, bool normal, int32 uvCount, int32 meshFlags, int32 gbufferFlags);
+    // Вес записи вектора движения: прибавляемое его не трогает
+    static float MotionWeight(BlendMode blend) { return blend == BlendMode::Add ? 0.0f : 1.0f; }
+    // Проекция вида (со сдвигом при векторах движения), прошлая камера и признак вида
+    // в блок вида
+    void WriteViewMotion();
     bool SameBatchState(const rhi::SceneMaterialConstants& material, rhi::Pipeline pipeline, const rhi::Texture* textures, const rhi::Sampler* samplers) const;
 
     rhi::Device* mDevice {};
@@ -458,6 +497,16 @@ private:
     Rect mViewport {};
     bool mViewportSet {};
     rhi::CullMode mCull {rhi::CullMode::Back};
+    // Проекция вида без сдвига сглаживания
+    RenderMatrix mProjection {};
+    scene3d::MotionView mMotionView {};
+    bool mMultisampled {};
+    float mJitter[2] {};
+    float mJitterScale[2] {1.0f, 1.0f};
+    uint32 mJitterFrame[2] {};
+    // Камера вида в записях MotionTracker; ~0 - вид или проекция сменились после записи
+    uint32 mMotionCamera {~0u};
+    std::unique_ptr<scene3d::MotionTracker> mMotion;
 
     std::unordered_map<uint64, rhi::Pipeline> mPipelines;
     rhi::Sampler mSamplers[64];
