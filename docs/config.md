@@ -48,6 +48,7 @@
 | `dev/tyreSmoke.json` | `TyreSmokeSettings` (`game/effects/TyreSmokeSettings.h`) | ниже |
 | `dev/ghosts.json` | `GhostOverlapSettings` (`game/ai/GhostOverlapSettings.h`) | ниже |
 | `dev/farlane.json` | `FarLaneSettings` (`game/vehicle/FarLaneSettings.h`) | ниже |
+| `dev/blockedbrake.json` | `BlockedBrakeSettings` (`game/vehicle/carv/BlockedBrakeSettings.h`) | ниже |
 
 В файлах лежат только значения, отличные от умолчаний, поэтому у свежей установки `settings.json` почти пуст, а файлов `dev` нет. Пример:
 
@@ -81,6 +82,8 @@
 
 `tyreSmoke.json`: пороги дыма из-под шин - `minSlip`, `fullSlip` (проскальзывание, м/с), `puffsPerSecond` (клубов на колесо в секунду), `holdTime` (выдержка, с); правятся в разделе "Эффекты" отладочной панели.
 `ghosts.json`: машины трафика - расстояние, ближе которого новая машина не появляется, порог и возраст наложенной пары, дальность сноса вне видимости. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
+
+`blockedbrake.json`: торможение машины трафика, у которой занята полоса и нельзя объехать: по расстоянию до занявшей слот машины или сразу, как в оригинале.
 
 `farlane.json`: далёкие машины трафика - сход тела к центру полосы, устаревание прогона, предел скорости и телепорт. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
 
