@@ -1,5 +1,6 @@
 #include "BlockSound.h"
 
+#include "audio/AudioSettings.h"
 #include "audio/Sound.h"
 #include "game/world/NamedResourceStorage.h"
 #include "io/GameFile.h"
@@ -7,6 +8,83 @@
 #include "math/Matrix.h"
 
 #include <cmath>
+#include <memory>
+#include <vector>
+
+namespace {
+
+// Голос блока у одной машины: копия звука блока (тот же файл и петля) и уровни последнего кадра
+struct OwnedVoice {
+    const BlockSound* mBlock;
+    const void* mOwner;
+    std::unique_ptr<Sound> mSound;
+    bool mLevelled;
+    float mVolL;
+    float mVolR;
+    int mMix;
+    // Доля громкости при затухании: 1 - машина обновила голос в этом кадре
+    float mFade;
+};
+
+std::vector<OwnedVoice> gOwnedVoices;
+const void* gSoundOwner = nullptr;
+
+void LevelOwnedVoice(const BlockSound* block, Sound* source, float volL, float volR, int mix) {
+    OwnedVoice* voice = nullptr;
+    for (OwnedVoice& v : gOwnedVoices) {
+        if (v.mBlock == block && v.mOwner == gSoundOwner) {
+            voice = &v;
+            break;
+        }
+    }
+    if (!voice) {
+        gOwnedVoices.push_back({block, gSoundOwner, std::make_unique<Sound>(source->mName, source->m_dFileId, source->mFlags), false, 0.0f, 0.0f, 0, 1.0f});
+        voice = &gOwnedVoices.back();
+    }
+    voice->mSound->UpdateSoundVoice(volL, volR, mix);
+    voice->mLevelled = true;
+    voice->mVolL     = volL;
+    voice->mVolR     = volR;
+    voice->mMix      = mix;
+    voice->mFade     = 1.0f;
+}
+
+} // namespace
+
+const void* BlockSound::SetSoundOwner(const void* owner) {
+    const void* const previous = gSoundOwner;
+    gSoundOwner                = owner;
+    return previous;
+}
+
+void BlockSound::FlushOwnedVoices(double frameDt) {
+    const double fadeTime = gAudioSettings.sirenFade;
+    const float fadeStep  = fadeTime > 0.0 ? static_cast<float>(frameDt / fadeTime) : 1.0f;
+    for (size_t i = 0; i < gOwnedVoices.size();) {
+        OwnedVoice& voice = gOwnedVoices[i];
+        if (voice.mLevelled) {
+            voice.mLevelled = false;
+            ++i;
+            continue;
+        }
+        // Линейное затухание на месте, где машина звучала последний раз
+        voice.mFade -= fadeStep;
+        if (voice.mFade > 0.0f) {
+            voice.mSound->UpdateSoundVoice(voice.mVolL * voice.mFade, voice.mVolR * voice.mFade, voice.mMix);
+            ++i;
+            continue;
+        }
+        voice.mSound->StopVoice();
+        gOwnedVoices.erase(gOwnedVoices.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+}
+
+void BlockSound::ClearOwnedVoices() {
+    for (OwnedVoice& voice : gOwnedVoices) {
+        voice.mSound->StopVoice();
+    }
+    gOwnedVoices.clear();
+}
 
 BlockSound::BlockSound(const char* name)
     : BlockBase(name, BlockType::Sound) {
@@ -167,7 +245,11 @@ int BlockSound::PreRender(int renderFlags, Matrix* nodeMatrix, Matrix* viewMatri
 
     if (mSound) {
         int mix = (int)((double)(volL + volR) * mFrequency * 0.5);
-        UpdateSoundVoice(mSound, volL, volR, mix);
+        if (gSoundOwner && gAudioSettings.sirenPerCar) {
+            LevelOwnedVoice(this, static_cast<Sound*>(mSound), volL, volR, mix);
+        } else {
+            UpdateSoundVoice(mSound, volL, volR, mix);
+        }
     }
     return 1;
 }

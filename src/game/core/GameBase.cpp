@@ -9,6 +9,7 @@
 #include "game/blocks/BlockLamp.h"
 #include "game/blocks/BlockRef.h"
 #include "game/blocks/BlockRoom.h"
+#include "game/blocks/BlockSound.h"
 #include "game/blocks/BlockSpace.h"
 #include "game/blocks/collision/BlockCollisionShape.h"
 #include "game/blocks/collision/ColPoint.h"
@@ -1405,6 +1406,7 @@ void GameBase::EndFrame() {
     // Голос живёт, пока его обновляют между утилизациями. Звуки мира обновляет обход комнат
     // раз за кадр, поэтому с фиксированным шагом утилизирует только первый проход кадра
     if (gGameApp.mSoundEnabled && (!mDrawDeferred || mFramePasses == 0)) {
+        BlockSound::FlushOwnedVoices(mGlobalRate);
         gGameApp.ReapStaleVoices();
     }
 

@@ -57,6 +57,8 @@ public:
     double mAiBlockerDist {1000.0}; // до ближайшей машины, занявшей слот полосы (LaneDecision); 1000 - слоты свободны
     double mAiLateralOffset {};     // IsVehicleNearPlayer: |v| <= 0.5 для выхода из ближнего режима
     Vehicle* mOwnerVehicle {};      // владелец (читает CalcShadowStep)
+    double mHornHeldAt {-1.0};   // игровое время, когда машина упиралась в последний раз, с
+    bool mHornSounding {};       // гудок звучит (упирается или доигрывает хвост)
 
     // 0x4D2810 - полный конструктор: базовый ctor и инициализация хвоста; порядок аргументов другой, чем у базы
     Car_V(int32 techId, BlockBase* room, Matrix pose);
@@ -81,6 +83,8 @@ public:
     // Дистанция торможения при занятой полосе (mAiStopDistance в kAiStateDrive)
     double BlockedStopDistance() const;
     double TrafficAheadLimiter(int lane, double halfLane, double sideMarginScaled, uint8 roadFlags, float lateralOffset);
+    // Гудок машины, упёршейся в затор (held), и его хвост после освобождения пути (hornTail); зовётся каждый кадр
+    void UpdateHorn(bool held);
     // 0x4D6590 (слот 0) - покадровый драйвер машины: ветка локального игрока (RoadLateralOffset -> gPlayerLaneExcess),
     // ветка ручного газа (флаг игрока 4), AI-вождение (замеры дороги, стейт-машина 0-3 в mAiState, руление и газ,
     // стоп по флагу 0x8000000, застревание -> реверс); все выходы через RunPhysicsSubsteps

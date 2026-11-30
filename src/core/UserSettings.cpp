@@ -10,6 +10,7 @@ TrafficSettings& gTrafficSettings               = gUserSettings.traffic;
 CareerSettings& gCareerSettings                 = gUserSettings.career;
 EffectsUserSettings& gEffectsUserSettings       = gUserSettings.effects;
 SimulationSettings& gSimulationSettings         = gUserSettings.simulation;
+AudioSettings& gAudioSettings                   = gUserSettings.audio;
 ControlsSettings& gControlsSettings             = gUserSettings.controls;
 NetSettings& gNetSettings                       = gUserSettings.net;
 

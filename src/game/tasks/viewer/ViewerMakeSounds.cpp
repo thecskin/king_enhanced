@@ -1,5 +1,7 @@
 #include "game/tasks/viewer/Viewer.h"
 
+#include "audio/AudioSettings.h"
+#include "audio/Doppler.h"
 #include "audio/Sound.h"
 #include "core/GameClock.h"
 #include "core/KingRand.h"
@@ -8,6 +10,7 @@
 #include "game/blocks/collision/BlockCollisionShape.h"
 #include "game/core/TheGame.h"
 #include "game/items/MovingBox.h"
+#include "game/tasks/viewer/ListenerSpace.h"
 #include "game/tasks/viewer/ViewerSounds.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleGlobals.h"
@@ -18,6 +21,7 @@
 #include "io/GamepadRumble.h"
 #include "math/EngineAxes.h"
 
+#include <algorithm>
 #include <cmath>
 
 // 0x678780 - задержка повтора шипения pss2 после остановки
@@ -25,6 +29,7 @@ static const float gAirBrakeRepeatDelay = 1.0f;
 
 void Viewer::MakeSounds() {
     Vehicle* const veh = mAttachedVehicle;
+    gListenerSpace.Update(veh, mGameInstance->mGlobalRate);
     if (!veh) {
         return;
     }
@@ -208,6 +213,7 @@ void Viewer::PlayNeighbourSounds(Vehicle* veh) {
                 owners[k] = voiced[i].car;
                 placed[i] = true;
                 UpdateSoundEffectAt(voices[k], 5.0f, 1.0f, &voiced[i].pos);
+                UpdateExtCarPitch(k, veh, voiced[i].car, voiced[i].pos, false);
             }
         }
     }
@@ -217,10 +223,38 @@ void Viewer::PlayNeighbourSounds(Vehicle* veh) {
             owners[k] = voiced[i].car;
             placed[i] = true;
             UpdateSoundEffectAt(voices[k], 5.0f, 1.0f, &voiced[i].pos);
+            UpdateExtCarPitch(k, veh, voiced[i].car, voiced[i].pos, true);
         }
     }
     mExtCarVoiceOwners[0] = owners[0];
     mExtCarVoiceOwners[1] = owners[1];
+}
+
+// Постоянная сглаживания множителя, с: скорость машины от кадра к кадру скачет на ударах
+static const double kDopplerSmoothing = 0.1;
+
+void Viewer::UpdateExtCarPitch(int32 k, Vehicle* veh, const Vehicle* car, const Vector3& pos, bool fresh) {
+    Sound* const voice = k == 0 ? gViewerSounds.mExtCar : gViewerSounds.mExtCarSecond.get();
+    if (!voice) {
+        return;
+    }
+    if (!gAudioSettings.doppler) {
+        // Без эффекта голос на частоте оригинала и частота не трогается
+        if (mExtCarVoicePitch[k] != 1.0f) {
+            voice->SetFrequencyScale(1.0f);
+            mExtCarVoicePitch[k] = 1.0f;
+        }
+        return;
+    }
+    const Vector3 velocity = mCameraWorldMatrixInv.TransformDir(car->mVelocity - veh->mVelocity);
+    const double target    = DopplerPitch(DopplerAway(pos, velocity));
+    double pitch           = target;
+    if (!fresh) {
+        const double blend = std::min(1.0, mGameInstance->mGlobalRate / kDopplerSmoothing);
+        pitch              = mExtCarVoicePitch[k] + (target - mExtCarVoicePitch[k]) * blend;
+    }
+    mExtCarVoicePitch[k] = static_cast<float>(pitch);
+    voice->SetFrequencyScale(mExtCarVoicePitch[k]);
 }
 
 // mDashEngineState - состояние двигателя (запуск, работает, глушится).
