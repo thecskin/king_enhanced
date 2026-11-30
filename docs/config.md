@@ -61,6 +61,7 @@
 | `dev/oncoming.json` | `OncomingSettings` (`game/vehicle/carv/OncomingSettings.h`) | ниже |
 | `dev/blockedbrake.json` | `BlockedBrakeSettings` (`game/vehicle/carv/BlockedBrakeSettings.h`) | ниже |
 | `dev/cab.json` | `CabLightSettings` (`game/core/CabLightSettings.h`) | [graphics.md](graphics.md#свет-кабины) |
+| `dev/cartuning.json` | `CarTuningSettings` (`game/vehicle/CarTuningSettings.h`) | [objects.md](objects.md#колёса-и-сцепление-машины-игрока) |
 
 В файлах лежат только значения, отличные от умолчаний, поэтому у свежей установки `settings.json` почти пуст, а файлов `dev` нет. Пример:
 

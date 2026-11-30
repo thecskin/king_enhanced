@@ -107,7 +107,7 @@ void InitState(DialogState& state) {
     state.mWallLight       = state.mInitial.wallLight;
     state.mHide            = !state.mInitial.showDialog;
     state.mOptions         = {state.mInitial.cabFov, state.mInitial.fpsLimit, state.mInitial.runInBackground, state.mInitial.fitMovies, state.mInitial.cleanTextureEdges, state.mInitial.antialiasing, state.mInitial.taaSharpen, state.mInitial.msaaSamples};
-    state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce, state.mInitial.tyreSmoke, state.mInitial.fixedStep};
+    state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce, state.mInitial.tyreSmoke, state.mInitial.fixedStep, state.mInitial.looseWheels, state.mInitial.bmwTuning};
     state.mAudio           = ReadAudioValues();
 }
 
@@ -143,6 +143,8 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.licenceMovieOnce  = state.mGameplay.licenceMovieOnce;
     choice.tyreSmoke         = state.mGameplay.tyreSmoke;
     choice.fixedStep         = state.mGameplay.fixedStep;
+    choice.looseWheels      = state.mGameplay.looseWheels;
+    choice.bmwTuning        = state.mGameplay.bmwTuning;
     choice.showDialog        = !state.mHide;
     ReadDisplayMode(state.mModes, state.mMode, choice.frameSize, choice.width, choice.height);
 }

@@ -15,6 +15,7 @@
 #include "game/vehicle/FarLaneSettings.h"
 #include "game/vehicle/carv/BlockedBrakeSettings.h"
 #include "game/vehicle/carv/OncomingSettings.h"
+#include "game/vehicle/CarTuningSettings.h"
 #include "game/weather/WeatherSettings.h"
 #include "graphics/RenderSettings.h"
 #include "graphics/frame/HeadlightSettings.h"
@@ -54,6 +55,7 @@ void RegisterSections() {
     Registry::AddDev("oncoming", gOncomingSettings);
     Registry::AddDev("blockedbrake", gBlockedBrakeSettings);
     Registry::AddDev("cab", gCabLightSettings);
+    Registry::AddDev("cartuning", gCarTuningSettings);
 }
 
 } // namespace

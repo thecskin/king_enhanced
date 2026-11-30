@@ -189,6 +189,8 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.dashBacklight    = gGraphicsQuality.dashBacklight;
     choice.cabWorldLight    = gGraphicsQuality.cabWorldLight;
     choice.wallLight        = gGraphicsQuality.wallLight;
+    choice.looseWheels      = gCarUserSettings.looseWheels;
+    choice.bmwTuning        = gCarUserSettings.bmwTuning;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -237,6 +239,8 @@ bool RunDisplayDialog(const char* commandLine) {
             gGraphicsQuality.dashBacklight   = choice.dashBacklight;
             gGraphicsQuality.cabWorldLight   = choice.cabWorldLight;
             gGraphicsQuality.wallLight       = choice.wallLight;
+            gCarUserSettings.looseWheels     = choice.looseWheels;
+            gCarUserSettings.bmwTuning       = choice.bmwTuning;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:
