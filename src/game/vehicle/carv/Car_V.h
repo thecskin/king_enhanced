@@ -101,8 +101,9 @@ int ShadowIndexFromParity(int a);
 double DesiredSpeed(PlayerId player, int reduceFlag, double speedLimit, double roadAngle, double upAlignment, double lateralOffset, int invert, double refSpeed, double brakeDist);
 
 // 0x4D4B10 - скан трафика впереди: int-маска 9 бит (0..8) занятых продольных слотов (шаг spacing*0.5);
-// outFollowDist/outNearestDist пишутся при находках (вызыватель задаёт дефолты -1.0/1000.0). Вызыватель - LaneDecision
-int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset);
+// outFollowDist/outNearestDist пишутся при находках (вызыватель задаёт дефолты -1.0/1000.0). lane - своя полоса
+// как у LaneDecision: лидер следования отбирается среди машин её пары слотов. Вызыватель - LaneDecision
+int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset, int lane);
 // 0x4D5840 - выбор полосы по маске Scan: *ioFlags бит 2 - commit смены (ставится, когда занята своя пара слотов
 // lane+4/lane+5), бит 8 - "упёрся" (все кандидаты заняты / follow > 5 при reduceFlag / бит 0x10); каскады
 // кандидатов *outLane: вниз lane-1..lane-4 (свободна пара ниже), вверх lane+1..lane+4 (гейты (lane+3+k)*spacing*0.5

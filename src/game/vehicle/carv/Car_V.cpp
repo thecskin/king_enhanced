@@ -267,7 +267,7 @@ constexpr double kBlockedStopDistance = 9.0;
 } // namespace
 
 // 0x4D4B10 - скан трафика впереди по полосам
-int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset) {
+int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset, int lane) {
     int mask              = 0;
     const PlayerId player = veh->mPlayerId;
     double myHalfLen      = gTechData[veh->mTechId].mBodyHalfLength;
@@ -358,9 +358,22 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                 double window   = relSpeed * relSpeed * 0.1 + avgHalf + 10.0;
                 double alongRel = rel.Dot(tan);
 
-                // Блок follow-скорости лидера (только reduceFlag)
+                // Слоты, которые занимает чужой кузов. |cos| угла курса чужой машины к касательной
+                // проекции: dot(M * gWorldFront, ptan), суммы в порядке z, y, x
+                const double hz       = (double)gWorldFront.z * om.up.z + (double)gWorldFront.y * om.front.z + (double)gWorldFront.x * om.right.z;
+                const double hy       = (double)gWorldFront.z * om.up.y + (double)gWorldFront.y * om.front.y + (double)gWorldFront.x * om.right.y;
+                const double hx       = (double)gWorldFront.z * om.up.x + (double)gWorldFront.y * om.front.x + (double)gWorldFront.x * om.right.x;
+                const double c        = std::fabs(hz * (double)ptan.z + hy * (double)ptan.y + hx * (double)ptan.x);
+                const double laneHalf = spacing * 0.5;
+                // Центр слота усекается во float, полуширина - в double
+                const float center    = (float)(side / laneHalf + 4.0);
+                const double bodyHalf = (std::sqrt(1.0 - c * c) * otHalfLen + c * otHalfWid) / laneHalf * 0.5;
+
+                // Блок follow-скорости лидера (только reduceFlag). Лидер - машина своей пары слотов: машина
+                // соседней полосы в той же половине дороги не держит ни скорость, ни выбор полосы
+                const bool sharesOwnSlots = (int)((double)center - bodyHalf) <= lane + 5 && (int)(bodyHalf + (double)center) >= lane + 4;
                 if (side > 0.0 && !(side >= halfLane)) {
-                    if (reduceFlag) {
+                    if (reduceFlag && (sharesOwnSlots || !gBlockedBrakeSettings.followOwnLane)) {
                         double otSpeed = otVel.Length();
                         if (otSpeed > 5.0 && !(dist >= nearestFollow) && dist > avgHalf && alongRel > 0.0) {
                             nearestFollow = dist;
@@ -403,20 +416,11 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                     const bool oncoming    = om.TransformDir(gWorldFront).Dot(tan) < -gOncomingSettings.cos && otVel.Dot(tan) < -gOncomingSettings.minSpeed && !ownLane;
                     const bool farOncoming = oncoming && dist > gOncomingSettings.obstacleDist;
                     if (!(dist > window) && !farOncoming) { // NaN входит
-                        // |cos| угла курса чужой машины к касательной проекции:
-                        // dot(M * gWorldFront, ptan), суммы в порядке z, y, x
-                        double hz       = (double)gWorldFront.z * om.up.z + (double)gWorldFront.y * om.front.z + (double)gWorldFront.x * om.right.z;
-                        double hy       = (double)gWorldFront.z * om.up.y + (double)gWorldFront.y * om.front.y + (double)gWorldFront.x * om.right.y;
-                        double hx       = (double)gWorldFront.z * om.up.x + (double)gWorldFront.y * om.front.x + (double)gWorldFront.x * om.right.x;
-                        double c        = std::fabs(hz * (double)ptan.z + hy * (double)ptan.y + hx * (double)ptan.x);
-                        double laneHalf = spacing * 0.5;
-                        // Центр слота усекается во float, полуширина - в double
-                        float center = (float)(side / laneHalf + 4.0);
-                        double half  = (std::sqrt(1.0 - c * c) * otHalfLen + c * otHalfWid) / laneHalf * 0.5;
                         // Встречная занимает слот, только если перекрывает его больше чем на
                         // половину: иначе встречная, задевшая осевую на сантиметры, закрывает
                         // соседнюю полосу, и на двухполосной дороге AI встаёт; перекрытие
                         // меньше половины не закрывает ничего
+                        double half = bodyHalf;
                         if (oncoming) {
                             half -= gOncomingSettings.slotOverlap;
                         }
@@ -455,7 +459,7 @@ double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginSc
     *ioFlags &= ~Car_V::kAiBlocked;
     double nearest = 1000.0;
     *outFollowDist = kNoLeader;
-    int mask       = ScanTrafficAheadLaneMask(veh, speed, invert, reduceFlag, halfLane, spacing, outFollowDist, &nearest, lateralOffset);
+    int mask       = ScanTrafficAheadLaneMask(veh, speed, invert, reduceFlag, halfLane, spacing, outFollowDist, &nearest, lateralOffset, lane);
     *outMask       = mask;
     if ((*ioFlags & Car_V::kAiLaneChangeCommitted) == 0 && (mask & (3 << (lane + 4))) != 0) {
         *ioFlags |= Car_V::kAiLaneChangeCommitted; // занята своя пара слотов -> commit
