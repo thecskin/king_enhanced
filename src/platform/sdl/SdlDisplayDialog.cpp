@@ -94,7 +94,7 @@ void InitState(DialogState& state) {
     state.mPaint           = state.mInitial.paintReflections;
     state.mNoLod           = state.mInitial.noLod;
     state.mHide            = !state.mInitial.showDialog;
-    state.mGameplay        = state.mInitial.gameplay;
+    state.mGameplay        = *state.mInitial.gameplay;
 }
 
 void ReadState(const DialogState& state, DisplayChoice& choice) {
@@ -107,7 +107,7 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.ssr              = state.mSsr;
     choice.paintReflections = state.mPaint;
     choice.noLod            = state.mNoLod;
-    choice.gameplay         = state.mGameplay;
+    *choice.gameplay        = state.mGameplay;
     choice.showDialog       = !state.mHide;
     ReadDisplayMode(state.mModes, state.mMode, choice.frameSize, choice.width, choice.height);
 }

@@ -1,12 +1,13 @@
 #pragma once
 
-#include "core/GameplayValues.h"
 #include "core/IntTypes.h"
 #include "math/Rect.h"
 #include "math/Size.h"
 #include "platform/Events.h"
 
 #include <vector>
+
+struct GameplayValues;
 
 // Главное окно игры (оно единственное), его события, курсор и мониторы.
 // Все размеры и координаты - в физических пикселях.
@@ -191,7 +192,8 @@ struct DisplayChoice {
     bool ssr              = true;
     bool paintReflections = true;
     // Вкладка "Геймплей"
-    GameplayValues gameplay;
+    // Копии настроек вкладки: ими владеет вызывающий, окно читает и пишет их по указателю
+    GameplayValues* gameplay = nullptr;
 };
 
 enum class DisplayDialogResult : uint8 {

@@ -1,5 +1,6 @@
 #include "core/DisplaySettings.h"
 
+#include "core/GameplayValues.h"
 #include "core/Settings.h"
 #include "core/StringCompare.h"
 #include "core/UserSettings.h"
@@ -167,7 +168,8 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.reflectionLevel  = GetReflectionLevel();
     choice.ssr              = gReflectionUserSettings.ssr;
     choice.paintReflections = gReflectionUserSettings.paint;
-    choice.gameplay         = GameplayValues::Current();
+    GameplayValues gameplay = GameplayValues::Current();
+    choice.gameplay         = &gameplay;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -194,7 +196,7 @@ bool RunDisplayDialog(const char* commandLine) {
                     }
                 }
             }
-            choice.gameplay.Apply();
+            gameplay.Apply();
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:
