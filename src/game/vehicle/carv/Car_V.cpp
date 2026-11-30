@@ -20,6 +20,7 @@
 #include "game/vehicle/VehicleGlobals.h"
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/VehicleRunTrace.h"
+#include "game/vehicle/carv/BlockedBrakeSettings.h"
 #include "game/vehicle/carv/OncomingSettings.h"
 #include "game/vehicle/tech/TechData.h"
 #include "game/vrstate/ModuleRegistry.h"
@@ -260,6 +261,8 @@ constexpr double kCloseLeaderSlowdown = 10.0;
 // Нижний предел скорости следования за медленным близким лидером: 5 м/с = 18 км/ч, машина
 // не встаёт за ним, а ползёт
 constexpr double kMinFollowSpeed = 5.0;
+// Дистанция торможения DesiredSpeed, меньше которой скорость нулевая: занятая полоса держит машину на месте
+constexpr double kBlockedStopDistance = 9.0;
 
 } // namespace
 
@@ -550,12 +553,20 @@ double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginSc
     return nearest;
 }
 
+// Расстояние торможения занятой полосы: до слота, занятого дальше kBlockedStopDistance, машина
+// подходит по профилю DesiredSpeed и встаёт у него, а не мгновенно, как только слот занят
+double Car_V::BlockedStopDistance() const {
+    if (!gBlockedBrakeSettings.brakeByDistance || mAiBlockerDist <= kBlockedStopDistance) {
+        return kBlockedStopDistance;
+    }
+    return mAiBlockerDist;
+}
+
 // 0x4D63C0 - лимитер дистанции до трафика и гудок
 double Car_V::TrafficAheadLimiter(int lane, double halfLane, double sideMarginScaled, uint8 roadFlags, float lateralOffset) {
     mAiStepCount      = (int)((halfLane + sideMarginScaled) / (mShadowStep * 0.5));
     double followDist = kNoLeader;
-    // Возврат LaneDecision не нужен
-    LaneDecision(mOwnerVehicle, lane, halfLane, sideMarginScaled, mShadowStep, roadFlags, mAiStopDistance, mCurrentPlanarSpeed, mAiAgainstRoad, mAiObeysTraffic, &followDist, &mAiLaneFlags, &mAiTrafficMask, &mAiLaneSlot, lateralOffset);
+    mAiBlockerDist    = LaneDecision(mOwnerVehicle, lane, halfLane, sideMarginScaled, mShadowStep, roadFlags, mAiStopDistance, mCurrentPlanarSpeed, mAiAgainstRoad, mAiObeysTraffic, &followDist, &mAiLaneFlags, &mAiTrafficMask, &mAiLaneSlot, lateralOffset);
     if ((mAiLaneFlags & kAiBlocked) != 0 && !(mAiStopDistance >= 0.0)) { // "упёрся" и нет follow-опоры -> гудок
         // Наша позиция в пространстве машины камеры
         const Matrix camPose = gViewerInstance->mAttachedVehicle->GetTaskPosMatrix();
@@ -856,7 +867,7 @@ void Car_V::Run() {
         case kAiStateDrive: {
             if ((mAiLaneFlags & kAiLaneChangeCommitted) != 0 && (mAiLaneFlags & kAiBlocked) != 0 &&
                 (GetPlayerFlags(veh->mPlayerId) & AI_Player::kFlagRacing) == 0) {
-                mAiStopDistance = 9.0;
+                mAiStopDistance = BlockedStopDistance();
             }
             // Обгон и объезд: вылет за полосу больше половины шага тени плюс
             // полуполосы (NaN уходит в обгонную ветку)
