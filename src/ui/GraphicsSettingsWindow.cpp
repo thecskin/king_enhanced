@@ -70,6 +70,11 @@ struct WindowState {
     int32 mReflectionLevel = 3;
     bool mSsr              = true;
     bool mPaint            = true;
+    bool mTunnelLamps      = true;
+    bool mCabLight         = true;
+    bool mDashBacklight    = true;
+    bool mCabWorldLight    = true;
+    bool mWallLight        = true;
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
@@ -171,6 +176,11 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mPaint           = gReflectionUserSettings.paint;
     state.mOptions         = {gCameraSettings.cabFov, gDisplaySettings.fpsLimit, gDisplaySettings.runInBackground, gDisplaySettings.fitMovies, gGraphicsQuality.cleanTextureEdges, static_cast<int32>(gGraphicsQuality.antialiasing), gGraphicsQuality.taaSharpen, gGraphicsQuality.msaaSamples, static_cast<int32>(gFrameRenderer.GetMaxSamples())};
     state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke, gSimulationSettings.fixedStep};
+    state.mTunnelLamps     = gGraphicsQuality.tunnelLamps;
+    state.mCabLight        = gGraphicsQuality.cabLight;
+    state.mDashBacklight   = gGraphicsQuality.dashBacklight;
+    state.mCabWorldLight   = gGraphicsQuality.cabWorldLight;
+    state.mWallLight       = gGraphicsQuality.wallLight;
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -306,6 +316,22 @@ void DrawGraphicsTab(float width) {
         if (DisplayCombo("##reflections", state.mLevelItems, state.mReflectionLevel)) {
             sPending.mReflections = true;
         }
+        if (ShadowCheckbox(labels.mTunnelLamps, "##tunnellamps", &state.mTunnelLamps, labels.mTunnelLampsTip)) {
+            sPending.mSaveDisplay = true;
+        }
+        if (ShadowCheckbox(labels.mCabWorldLight, "##cabworldlight", &state.mCabWorldLight, labels.mCabWorldLightTip)) {
+            sPending.mSaveDisplay = true;
+        }
+        if (ShadowCheckbox(labels.mWallLight, "##walllight", &state.mWallLight, labels.mWallLightTip)) {
+            sPending.mSaveDisplay = true;
+        }
+    }
+    if (ShadowCheckbox(labels.mCabLight, "##cablight", &state.mCabLight, labels.mCabLightTip)) {
+        sPending.mSaveDisplay = true;
+    }
+    ImGui::SameLine(halfX);
+    if (ShadowCheckbox(labels.mDashBacklight, "##dashbacklight", &state.mDashBacklight, labels.mDashBacklightTip)) {
+        sPending.mSaveDisplay = true;
     }
 
     // Детализация и качество графики оригинала действуют с загрузки заезда
@@ -470,9 +496,14 @@ void ApplyGraphicsSettingsChanges() {
         ApplyDisplay();
     }
     if (pending.mDisplay || pending.mSaveDisplay) {
-        gDisplaySettings.vsync    = state.mVsync;
-        gDisplaySettings.noLod    = state.mNoLod;
-        gGraphicsQuality.lighting = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
+        gDisplaySettings.vsync         = state.mVsync;
+        gDisplaySettings.noLod         = state.mNoLod;
+        gGraphicsQuality.lighting      = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
+        gGraphicsQuality.tunnelLamps   = state.mTunnelLamps;
+        gGraphicsQuality.cabLight      = state.mCabLight;
+        gGraphicsQuality.dashBacklight = state.mDashBacklight;
+        gGraphicsQuality.cabWorldLight = state.mCabWorldLight;
+        gGraphicsQuality.wallLight     = state.mWallLight;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);

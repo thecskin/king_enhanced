@@ -18,6 +18,8 @@
 #include "game/blocks/BlockRoom.h"
 #include "game/blocks/BlockSpace.h"
 #include "game/core/CabChan.h" // gCabChan - слот 17 при завершении уровня
+#include "game/core/CabLight.h"
+#include "game/core/DashBacklight.h"
 #include "game/core/SceneElement.h"
 #include "game/core/TheGame.h"
 #include "game/economy/Merchandise.h" // GetMerchandiseProperties
@@ -77,6 +79,7 @@
 #include "game/world/CollisionQuery.h"
 #include "game/world/GameModule.h"       // FindGameModule/AddGameModule
 #include "game/world/NamedResourceStorage.h"
+#include "game/world/PaintedLamps.h"
 #include "game/world/Room.h"
 #include "game/world/RoomRenderParams.h"
 #include "graphics/DisplayState.h"
@@ -1361,6 +1364,9 @@ void TheGame::OnSessionStart() {
 // 0x4E0770 (слот 35) - конец игровой сессии
 void TheGame::OnSessionEnd() {
     gViewerInstance = nullptr;
+    gPaintedLamps.Reset();
+    gCabLight.Reset();
+    gDashBacklight.Reset();
     // Сброс списка машин и рантайм-состояния CabChan
     ShutdownGameSessionVehicles();
 

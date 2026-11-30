@@ -27,7 +27,9 @@
 // слоя - альфа текселя с долей Френеля; блок SceneWater. Комбайнер стадий в гамме
 // режет отражение до 1: остаток ярче 1 (огни куба и SSR) с весом слоя
 // прибавляется к цели света линейным. Степень блика у воды пишется как -1 -
-// степень: проход отражений не добавляет ей отражение краски
+// степень: проход отражений не добавляет ей отражение краски. Запечённое (3) -
+// статический меш без нормалей (свет оригинала в цвете вершин): альбедо для ламп
+// по цвету вершин, нормаль грани, тип 0 с битом kGBufferBaked и набором ламп
 #include "Scene3D.slang"
 #include "DeferredLighting.slang"
 
@@ -36,6 +38,7 @@
 #endif
 #define SCENE_SURFACE_PUDDLES 1
 #define SCENE_SURFACE_WATER 2
+#define SCENE_SURFACE_BAKED 3
 
 #if SCENE_SURFACE == SCENE_SURFACE_WATER
 #define ENV_DEPTH_CUBE 1
@@ -454,6 +457,14 @@ struct GStages {
 #endif
 };
 
+#if SCENE_SURFACE == SCENE_SURFACE_BAKED
+// Нормаль грани в осях вида по производным позиции, к камере
+float3 FaceNormal(float3 viewPos) {
+    float3 geometric = normalize(cross(ddx(viewPos), ddy(viewPos)));
+    return dot(geometric, viewPos) > 0.0 ? -geometric : geometric;
+}
+#endif
+
 GOut GResult(GVSOut i, GStages s, float3 normal, bool lit, bool specular) {
     GOut o;
     float3 albedo = lit ? max(SrgbToLinear(saturate(s.c1.rgb)) - SrgbToLinear(saturate(s.c0.rgb)), 0.0) : float3(0.0, 0.0, 0.0);
@@ -480,6 +491,11 @@ GOut GResult(GVSOut i, GStages s, float3 normal, bool lit, bool specular) {
     if (wet) {
         o.normal.xyz = float3(EncodeUpOctahedron(normal), kGBufferUpNormal + power);
     }
+#endif
+#if SCENE_SURFACE == SCENE_SURFACE_BAKED
+    // Запечённое: альбедо для ламп - как у освещаемого, нормаль грани, тип 0 с битом запечённого
+    o.albedo = float4(max(SrgbToLinear(saturate(s.c1.rgb)) - SrgbToLinear(saturate(s.c0.rgb)), 0.0), 0.0);
+    o.normal = float4(EncodeOctahedron(FaceNormal(i.view.xyz)), power, float(kGBufferBaked + (set << kGBufferSetShift)));
 #endif
     o.fog       = float4(gFogColor.rgb, ViewFog(i));
     o.light     = float4(SrgbToLinear(saturate(s.base.rgb)), 1.0);
@@ -562,6 +578,9 @@ GStages ShadeStages(GVSOut i, float4 litDiffuse, bool lit) {
         s.c0   = StagesFromConstants(float4(0.0, 0.0, 0.0, litDiffuse.a), t0, t1, t2, t3);
         s.base = StagesFromConstants(AmbientDiffuse(litDiffuse), t0, t1, t2, t3);
     }
+#if SCENE_SURFACE == SCENE_SURFACE_BAKED
+    s.c0 = StagesFromConstants(float4(0.0, 0.0, 0.0, i.diffuse.a), t0, t1, t2, t3);
+#endif
     if (gMatFlags.z != 0 && s.c1.a <= gAlphaRef.x) {
         discard;
     }
@@ -740,6 +759,9 @@ GStages ShadeStagesVariant(GVSOut i, float4 litDiffuse, bool lit) {
         s.c0   = VariantStages(float4(0.0, 0.0, 0.0, litDiffuse.a), t0, t1, t2, t3);
         s.base = VariantStages(AmbientDiffuse(litDiffuse), t0, t1, t2, t3);
     }
+#if SCENE_SURFACE == SCENE_SURFACE_BAKED
+    s.c0 = VariantStages(float4(0.0, 0.0, 0.0, i.diffuse.a), t0, t1, t2, t3);
+#endif
     if (ALPHA_TEST != 0) {
         if (s.c1.a <= gAlphaRef.x) {
             discard;

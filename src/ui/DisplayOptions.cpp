@@ -58,6 +58,16 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Шины дымят, когда колесо скользит по асфальту: в заносе, при развороте на месте, при пробуксовке и блокировке. Выключено - как в оригинале: дым только у передних колёс при нажатом на ходу тормозе, скользят они или нет",
     "Расчёт мира с постоянным шагом",
     "Машины, физика и события считаются с постоянной частотой при любой частоте кадров, картинка между шагами сглаживается. Выключено - как в оригинале: шаг расчёта равен кадру, и на 30 и на 144 кадрах в секунду грузовик едет по-разному",
+    "Лампы тоннелей",
+    "Лампы, нарисованные на стенах и потолке тоннелей, освещают дорогу и машины. Выключено - лампы как в оригинале: только рисунок на стене",
+    "Свет кабины",
+    "Кабина освещена слабее мира за стеклом. Выключено - кабина светится, как в оригинале",
+    "Подсветка приборов",
+    "При включённых фарах шкалы и стрелки приборов в кабине подсвечены тёплым светом. Выключено - приборы без подсветки, как в оригинале",
+    "Свет мира в кабине",
+    "Солнце, луна, фонари и фары других машин освещают капот и кабину. Выключено - кабину освещает только её собственный свет",
+    "Свет ламп на стенах",
+    "Фары, фонари и лампы тоннелей освещают стены и потолки тоннелей и другие блоки с запечённым светом. Выключено - они освещают только дорогу и машины",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -111,6 +121,16 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Tyres smoke when a wheel slides on asphalt: in a slide, a donut, wheelspin or a locked wheel. Off - as in the original: smoke only at the front wheels while braking on the move, sliding or not",
     "Fixed simulation step",
     "Vehicles, physics and events are computed at a constant rate at any frame rate, the picture is smoothed between steps. Off - as in the original: the simulation step equals the frame, and the truck drives differently at 30 and at 144 frames per second",
+    "Tunnel lamps",
+    "The lamps painted on tunnel walls and ceilings light the road and vehicles. Off - the lamps as in the original: a picture on the wall",
+    "Cab light",
+    "The cab is lit less than the world outside. Off - the cab is lit as in the original",
+    "Dashboard backlight",
+    "With the headlights on, the cab gauges' scales and needles are lit with a warm light. Off - unlit gauges as in the original",
+    "World light in the cab",
+    "The sun, the moon, street lamps and other vehicles' headlights light the hood and the cab. Off - the cab is lit by its own light only",
+    "Lamp light on walls",
+    "Headlights, street lamps and tunnel lamps light tunnel walls and ceilings and other blocks with baked light. Off - they light only the road and vehicles",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {

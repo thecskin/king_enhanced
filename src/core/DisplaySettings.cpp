@@ -185,6 +185,10 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.antialiasing      = static_cast<int32>(gGraphicsQuality.antialiasing);
     choice.taaSharpen        = gGraphicsQuality.taaSharpen;
     choice.msaaSamples       = gGraphicsQuality.msaaSamples;
+    choice.cabLight         = gGraphicsQuality.cabLight;
+    choice.dashBacklight    = gGraphicsQuality.dashBacklight;
+    choice.cabWorldLight    = gGraphicsQuality.cabWorldLight;
+    choice.wallLight        = gGraphicsQuality.wallLight;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -229,6 +233,10 @@ bool RunDisplayDialog(const char* commandLine) {
             gGraphicsQuality.antialiasing      = static_cast<DisplaySettings::Antialiasing>(choice.antialiasing);
             gGraphicsQuality.taaSharpen        = choice.taaSharpen;
             gGraphicsQuality.msaaSamples       = choice.msaaSamples;
+            gGraphicsQuality.cabLight        = choice.cabLight;
+            gGraphicsQuality.dashBacklight   = choice.dashBacklight;
+            gGraphicsQuality.cabWorldLight   = choice.cabWorldLight;
+            gGraphicsQuality.wallLight       = choice.wallLight;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

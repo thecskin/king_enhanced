@@ -19,6 +19,8 @@
 |---|---|---|---|
 | `graphics.display` | `DisplaySettings` (`core/DisplaySettings.h`) | монитор, размер кадра, окно, vsync, предел кадров, игра без фокуса, ролики на весь кадр, окно выбора при старте, бэкенд, без LOD | [graphics.md](graphics.md#вывод) |
 | `graphics.quality` | `GraphicsQualitySettings` (`core/UserSettings.h`) | `lighting` - улучшенная графика (deferred), `cleanTextureEdges` - чистые края полупрозрачных текстур, `antialiasing` - сглаживание, `taaSharpen` - резкость TAA, `msaaSamples` - число выборок MSAA | [graphics.md](graphics.md#вывод) |
+| `graphics.display` | `DisplaySettings` (`core/DisplaySettings.h`) | монитор, размер кадра, окно, vsync, окно выбора при старте, бэкенд, без LOD | [graphics.md](graphics.md#вывод) |
+| `graphics.quality` | `GraphicsQualitySettings` (`core/UserSettings.h`) | `lighting` - улучшенная графика (deferred), `tunnelLamps` - лампы тоннелей, `cabLight` - свет кабины, `dashBacklight` - подсветка приборов, `cabWorldLight` - свет мира в кабине, `wallLight` - свет ламп на стенах | [graphics.md](graphics.md#вывод) |
 | `graphics.shadows` | `ShadowUserSettings` (`graphics/frame/ShadowUserSettings.h`) | `enabled`, `quality` | [shadows.md](shadows.md#ключи) |
 | `graphics.reflections` | `ReflectionUserSettings` (`graphics/frame/ReflectionUserSettings.h`) | `enabled`, `quality`, `ssr`, `paint` | [reflections.md](reflections.md#ключи) |
 | `camera` | `CameraSettings` (`game/tasks/viewer/CameraSettings.h`) | внешняя камера, угол обзора из кабины, глаз в высокой кабине | [game-core.md](game-core.md#камера-и-ввод-игрока) |
@@ -44,6 +46,7 @@
 | `dev/reflections.json` | `ReflectionSettings` (`graphics/frame/ReflectionSettings.h`) | [reflections.md](reflections.md#ключи) |
 | `dev/net.json` | `NetDevSettings` (`net/NetDevSettings.h`) | [state-and-network.md](state-and-network.md#сетевая-игра) |
 | `dev/headlights.json` | `HeadlightSettings` (`graphics/frame/HeadlightSettings.h`) | [deferred.md](deferred.md#файл-headlightsjson-и-debug-ui) |
+| `dev/tunnelLamps.json` | `TunnelLampSettings` (`graphics/frame/TunnelLampSettings.h`) | [deferred.md](deferred.md#лампы-тоннелей) |
 | `dev/weather.json` | `WeatherSettings` (`game/weather/WeatherSettings.h`) | ниже |
 | `dev/dust.json` | `DustSettings` (`game/effects/DustSettings.h`) | ниже |
 | `dev/abs.json` | `AbsSettings` (`game/vehicle/carv/AbsSettings.h`) | ниже |
@@ -57,6 +60,7 @@
 | `dev/farlane.json` | `FarLaneSettings` (`game/vehicle/FarLaneSettings.h`) | ниже |
 | `dev/oncoming.json` | `OncomingSettings` (`game/vehicle/carv/OncomingSettings.h`) | ниже |
 | `dev/blockedbrake.json` | `BlockedBrakeSettings` (`game/vehicle/carv/BlockedBrakeSettings.h`) | ниже |
+| `dev/cab.json` | `CabLightSettings` (`game/core/CabLightSettings.h`) | [graphics.md](graphics.md#свет-кабины) |
 
 В файлах лежат только значения, отличные от умолчаний, поэтому у свежей установки `settings.json` почти пуст, а файлов `dev` нет. Пример:
 

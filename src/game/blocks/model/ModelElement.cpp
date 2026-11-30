@@ -2,6 +2,7 @@
 
 #include "core/Log.h"
 #include "game/blocks/model/StaticMeshBuilder.h"
+#include "game/core/DashBacklight.h"
 #include "graphics/DisplayState.h"
 #include "graphics/Material.h"
 #include "graphics/RenderStats.h"
@@ -165,6 +166,12 @@ int ModelElement::Render(int renderFlags, Renderer* renderer) {
     }
     if (!renderer->IsPointVisible(&mPos)) {
         return 0;
+    }
+    if (!mDashFaces.empty()) {
+        gDashBacklight.OnElementDrawn(*this, *renderer);
+    }
+    if (!mPaintedLamps.empty()) {
+        gPaintedLamps.NoteDrawn(*this, *renderer);
     }
 
     Material* mat = &renderer->mMaterials[mMaterialId];

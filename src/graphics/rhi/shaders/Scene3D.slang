@@ -23,6 +23,7 @@ struct Light {
     float4 position;
     float4 direction;
     float4 attenuation;
+    // Косинусы половин углов конуса; z - 1, если позиция и направление в осях вида
     float4 spot;
 };
 
@@ -40,6 +41,18 @@ cbuffer SceneEnvironment : register(b1) {
     float4 gFogRange;
     int4 gLightCount;
     Light gLights[8];
+    // Вид из кабины, вне его нули. x - на какую долю темнее собственный свет кабины (цвет
+    // вершин, эмиссия и фоновый свет), y - на какую долю ниже 1 потолок освещённого цвета
+    float4 gCabDimming;
+    // Подсветка приборов в виде из кабины: на циферблат центр в мировых осях вида (xyz) и радиус (w),
+    // нормаль (xyz) и полутолщина слоя вдоль неё (w); радиус 0 - циферблата нет
+    float4 gDials[6];
+    // rgb - оттенок подсветки, w - сила; 0 - подсветки нет
+    float4 gDialTint;
+    // Пиксель вида из кабины -> мировые оси вида: обратная к виду и проекции, вьюпорт в
+    // пикселях цели (x, y, ширина, высота)
+    RHI_MATRIX gDialClipToWorld;
+    float4 gDialViewport;
 };
 
 cbuffer SceneMaterial : register(b2) {
@@ -178,6 +191,9 @@ VSOut WorldVertex(float3 pos, float3 normalIn, float4 diffuseIn, float4 specular
     if (gMatFlags.x == 0) {
         o.diffuse  = diffuseIn;
         o.specular = specularIn;
+        if (gCabDimming.x != 0.0) {
+            o.diffuse.rgb *= 1.0 - gCabDimming.x;
+        }
         return o;
     }
 
@@ -199,17 +215,21 @@ VSOut WorldVertex(float3 pos, float3 normalIn, float4 diffuseIn, float4 specular
         }
         Light light = gLights[k];
         int type    = (int)light.attenuation.w;
+        // Источник мира в виде из кабины уже в осях вида
+        bool inView = light.spot.z != 0.0;
+        float3 lightDir = inView ? light.direction.xyz : MulRow(float4(light.direction.xyz, 0.0), gView).xyz;
         float3 toLight;
         float strength = 1.0;
         if (type == 3) {
-            toLight = -normalize(MulRow(float4(light.direction.xyz, 0.0), gView).xyz);
+            toLight = -normalize(lightDir);
         } else {
-            float3 delta = MulRow(float4(light.position.xyz, 1.0), gView).xyz - viewPos.xyz;
+            float3 lightPos = inView ? light.position.xyz : MulRow(float4(light.position.xyz, 1.0), gView).xyz;
+            float3 delta    = lightPos - viewPos.xyz;
             float dist   = max(length(delta), 0.000001);
             toLight      = delta / dist;
             strength     = dist > light.position.w ? 0.0 : 1.0 / max(light.attenuation.x + light.attenuation.y * dist + light.attenuation.z * dist * dist, 0.000001);
             if (type == 2) {
-                float3 axis = normalize(MulRow(float4(light.direction.xyz, 0.0), gView).xyz);
+                float3 axis = normalize(lightDir);
                 float rho   = dot(-toLight, axis);
                 if (rho <= light.spot.y) {
                     strength = 0.0;
@@ -226,13 +246,25 @@ VSOut WorldVertex(float3 pos, float3 normalIn, float4 diffuseIn, float4 specular
             specular += light.specular.rgb * pow(max(dot(normal, halfway), 0.0), max(gMatParams.x, 0.0001)) * strength;
         }
     }
-    o.diffuse.rgb = saturate(matEmissive.rgb + matAmbient.rgb * ambient + matDiffuse.rgb * diffuse);
-    o.diffuse.a   = matDiffuse.a;
+    if (gCabDimming.x == 0.0 && gCabDimming.y == 0.0) {
+        o.diffuse.rgb = saturate(matEmissive.rgb + matAmbient.rgb * ambient + matDiffuse.rgb * diffuse);
+    } else {
+        // Вид из кабины. Потолок держит освещённое не ярче самой кабины: иначе капот на
+        // солнце упирается в 1 и светится на фоне потемневшей панели
+        float3 own    = (matEmissive.rgb + matAmbient.rgb * ambient) * (1.0 - gCabDimming.x);
+        o.diffuse.rgb = min(saturate(own + matDiffuse.rgb * diffuse), 1.0 - gCabDimming.y);
+    }
+    o.diffuse.a = matDiffuse.a;
     if (fade >= 0 && gMatSources.x == 0) {
         float alpha = gMatParams.z * float(fade) * 0.0039215689;
         o.diffuse.a = alpha > 0.99 ? 1.0 : alpha;
     }
-    o.specular    = float4(saturate(matSpecular.rgb * specular), 0.0);
+    float3 gloss = saturate(matSpecular.rgb * specular);
+    if (gCabDimming.x != 0.0 || gCabDimming.y != 0.0) {
+        // Блик в кабине не выше потолка: фара чужой машины не даёт белого пятна на капоте
+        gloss = min(gloss, max(float3(1.0, 1.0, 1.0) - gCabDimming.y - o.diffuse.rgb, 0.0));
+    }
+    o.specular = float4(gloss, 0.0);
     return o;
 }
 
@@ -253,6 +285,9 @@ VSOut ColorVertex(float3 pos, float4 diffuse, bool fog) {
 #else
     o.diffuse = diffuse;
 #endif
+    if (gCabDimming.x != 0.0) {
+        o.diffuse.rgb *= 1.0 - gCabDimming.x;
+    }
     o.specular     = float4(0.0, 0.0, 0.0, 0.0);
     o.uv0          = float2(0.0, 0.0);
     o.uv1          = float2(0.0, 0.0);
@@ -559,6 +594,34 @@ float2 SelectUv(VSOut i, int index) {
     return uv;
 }
 
+// Подсветка приборов: внутри диска циферблата (и тонкого слоя вдоль его нормали, чтобы
+// обод руля перед ним остался тёмным) тексель стадии 0 светится сам с оттенком лампы.
+// Чёрное поле циферблата остаётся чёрным, светятся шкала, цифры и стрелка
+// Позиция пикселя восстанавливается по его месту в кадре и глубине: лишний выход вершинной
+// стадии меняет округление растеризации всех видов. Вид из кабины рисуется в цель сцены
+// (текстуру), где RhiPosition уже перевернул y, поэтому строка пикселя в GL та же, что в D3D
+float3 DialWorldPosition(float4 fragment) {
+    float2 ndc   = float2((fragment.x - gDialViewport.x) / gDialViewport.z * 2.0 - 1.0, 1.0 - (fragment.y - gDialViewport.y) / gDialViewport.w * 2.0);
+    float4 world = MulRow(float4(ndc, fragment.z, 1.0), gDialClipToWorld);
+    return world.xyz / world.w;
+}
+
+float3 DialBacklight(VSOut i, float3 color, float3 texel) {
+    float3 position = DialWorldPosition(i.pos);
+    float lit       = 0.0;
+    for (int k = 0; k < 3; k++) {
+        float4 center = gDials[2 * k];
+        float4 normal = gDials[2 * k + 1];
+        if (center.w > 0.0) {
+            float3 d     = position - center.xyz;
+            float along  = dot(d, normal.xyz);
+            float radius = length(d - along * normal.xyz);
+            lit          = max(lit, (1.0 - smoothstep(center.w * 0.8, center.w, radius)) * (1.0 - smoothstep(normal.w * 0.6, normal.w, abs(along))));
+        }
+    }
+    return lerp(color, max(color, texel * gDialTint.rgb), saturate(lit * gDialTint.w));
+}
+
 // Сдвиг координат следующей стадии по карте смещений этой стадии
 float2 BumpOffset(float4 m, float4 texel) {
     float2 d = (texel.rg * 255.0 - 128.0) / 128.0;
@@ -665,6 +728,9 @@ SCENE_OUT PSMain(VSOut i) SCENE_TARGET {
 #endif
     current.rgb = saturate(current.rgb + i.specular.rgb);
     current.rgb = lerp(gFogColor.rgb, current.rgb, i.fog);
+    if (gDialTint.w > 0.0 && gStageArg[0].w != 0) {
+        current.rgb = DialBacklight(i, current.rgb, t0.rgb);
+    }
     return SceneResult(i, current);
 }
 
@@ -883,6 +949,13 @@ SCENE_OUT PSVariant(VSOut i) SCENE_TARGET {
     if (FOG != 0) {
         float3 fogColor = Relaxed(gFogColor.rgb);
         current.rgb     = lerp(fogColor, current.rgb, i.fog);
+    }
+    if (STAGES > 0) {
+        if (S0_TEX != 0) {
+            if (gDialTint.w > 0.0) {
+                current.rgb = DialBacklight(i, current.rgb, t0.rgb);
+            }
+        }
     }
     return SceneResult(i, current);
 }

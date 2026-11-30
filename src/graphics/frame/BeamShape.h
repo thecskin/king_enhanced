@@ -10,6 +10,10 @@ struct BeamShape {
     float mIntensity {};
     float mColor[3] {};
     float mRange {};
+    // Второй член знаменателя затухания: 1 / (1 + mAttenuation2 d^2)
+    float mAttenuation2 {};
+    // Расстояние, на котором середина луча ложится на дорогу, м
+    float mAim {};
     // Начало света вдоль оси и участок нарастания за ним
     float mStart {};
     float mStartFade {};
@@ -28,6 +32,9 @@ struct BeamShape {
     float mHotWidth {};
     // Доля силы вне горячей полосы
     float mOutsideHot {};
+    // Гало вокруг луча: сила в долях силы луча и тангенс полуугла
+    float mSpill {};
+    float mSpillWidth {};
     bool mCutTop {};
 
     static BeamShape From(const BeamSettings& beam);

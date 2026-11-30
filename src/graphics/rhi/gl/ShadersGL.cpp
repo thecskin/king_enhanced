@@ -16,7 +16,7 @@ namespace {
 static_assert(sizeof(rhi::SceneViewConstants) == 208);
 static_assert(offsetof(rhi::SceneEnvironmentConstants, lights) == 64);
 static_assert(sizeof(rhi::LightConstants) == 112);
-static_assert(sizeof(rhi::SceneEnvironmentConstants) == 960);
+static_assert(sizeof(rhi::SceneEnvironmentConstants) == 1168);
 static_assert(offsetof(rhi::SceneMaterialConstants, stageOp) == 32);
 static_assert(offsetof(rhi::SceneMaterialConstants, diffuse) == 224);
 static_assert(sizeof(rhi::SceneMaterialConstants) == 480);
@@ -24,7 +24,7 @@ static_assert(offsetof(rhi::SceneObjectConstants, flags) == 64);
 static_assert(offsetof(rhi::SceneObjectConstants, prevWorld) == 160);
 static_assert(sizeof(rhi::SceneObjectConstants) == 240);
 static_assert(sizeof(rhi::SceneFrameConstants) == 16);
-static_assert(sizeof(rhi::DeferredLightConstants) == 144);
+static_assert(sizeof(rhi::DeferredLightConstants) == 160);
 static_assert(sizeof(rhi::DeferredConstants) == 160);
 static_assert(sizeof(rhi::SsrConstants) == 128);
 static_assert(sizeof(rhi::DeferredReflectConstants) == 400);
@@ -33,7 +33,7 @@ static_assert(sizeof(rhi::EnvReflectLightConstants) == 1040);
 static_assert(sizeof(rhi::SceneWaterConstants) == 1264);
 static_assert(sizeof(rhi::ScenePuddleConstants) == 32);
 static_assert(offsetof(rhi::SceneLightsConstants, lights) == 32);
-static_assert(sizeof(rhi::SceneLightsConstants) == 1472);
+static_assert(sizeof(rhi::SceneLightsConstants) == 1632);
 static_assert(sizeof(rhi::ShadowConstants) == 1696);
 static_assert(offsetof(rhi::ShadowConstants, cascadeMatrix) == 1296);
 static_assert(offsetof(rhi::ShadowConstants, rect) == 1024);
@@ -62,6 +62,9 @@ const char* SurfacePixelFile(rhi::ProgramId id, rhi::SceneSurface surface) {
     }
     if (surface == rhi::SceneSurface::Puddles && gbuffer) {
         return "gbuf_puddles_variant_ps";
+    }
+    if (surface == rhi::SceneSurface::Baked && gbuffer) {
+        return "gbuf_baked_variant_ps";
     }
     return nullptr;
 }

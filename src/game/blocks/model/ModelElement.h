@@ -2,6 +2,8 @@
 #include "game/blocks/BlockBase.h"
 #include "game/blocks/model/Face.h"
 #include "game/blocks/model/MeshData.h"
+#include "game/core/DashFaces.h"
+#include "game/world/PaintedLamps.h"
 
 #include <vector>
 
@@ -52,6 +54,10 @@ public:
         uint32 mStripTriangles {};
     };
     std::vector<FaceRun> mFaceRuns;
+    // Лампы, нарисованные на текстуре граней (PaintedLamps::Scan), в осях модели
+    std::vector<PaintedLampPoint> mPaintedLamps;
+    // Текстурированные треугольники элемента модуля кабин (DashFaces::Scan), в осях модели
+    std::vector<DashFaceTriangle> mDashFaces;
 
     ModelElement(const char* name, int16 renderFlag);             // 0x5F14F0
     ~ModelElement() override;                                     // 0x5F14D0

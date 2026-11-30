@@ -99,10 +99,16 @@ bool DrawBeam(Beam& b, float* kelvin) {
     bool c = b.DrawField(b.brightness);
     c |= ColorAndTemperature(b, kelvin);
     c |= b.DrawField(b.range);
+    c |= b.DrawField(b.falloff);
+    c |= b.DrawField(b.aim);
+    c |= b.DrawField(b.hotWidth);
+    c |= b.DrawField(b.hotStrength);
     c |= b.DrawField(b.width);
     c |= b.DrawField(b.height);
     c |= b.DrawField(b.tilt);
     c |= b.DrawField(b.start);
+    c |= b.DrawField(b.spill);
+    c |= b.DrawField(b.spillWidth);
     return c;
 }
 

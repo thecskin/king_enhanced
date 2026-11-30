@@ -92,7 +92,8 @@ DeferredLight FetchLight(int k) {
     light.up          = RHI_FETCH(tex4, 5, k);
     light.beam        = RHI_FETCH(tex4, 6, k);
     light.shape       = RHI_FETCH(tex4, 7, k);
-    light.shadow      = RHI_FETCH(tex4, 8, k);
+    light.halo        = RHI_FETCH(tex4, 8, k);
+    light.shadow      = RHI_FETCH(tex4, 9, k);
     return light;
 }
 
@@ -123,7 +124,8 @@ float4 PSLight(VSOut i) : SV_Target {
     float4 g2   = RHI_SAMPLE(tex2, i.uv);
     float fog   = g2.a;
     float3 lit  = float3(0.0, 0.0, 0.0);
-    if ((kind & kGBufferLit) != 0) {
+    bool baked  = kind == 0 && (encoded & kGBufferBaked) != 0;
+    if ((kind & kGBufferLit) != 0 || baked) {
         float wrap      = kind == kGBufferFoliage ? kFoliageWrap : 0.0;
         float4 g0       = RHI_SAMPLE(tex0, i.uv);
         float3 normal   = GBufferNormal(g1);
@@ -143,7 +145,7 @@ float4 PSLight(VSOut i) : SV_Target {
         int total       = directional + int(header & kClusterCountMask);
         // Направленные и источники кластера - одним циклом: тень источника в шейдере
         // одна, второй её экземпляр удваивает время и память сборки шейдера в GL
-        for (int n = 0; n < total; n++) {
+        for (int n = baked ? directional : 0; n < total; n++) {
             int k;
             if (n < directional) {
                 k = gDirectional[n >> 2][n & 3];
@@ -155,6 +157,10 @@ float4 PSLight(VSOut i) : SV_Target {
             if (light.spot.z != 0.0 && !InLightSet(set, k)) {
                 continue;
             }
+            int type = int(light.color.w);
+            if (baked && type != kLightBeam && light.position.w > kBakedLampReach) {
+                continue;
+            }
             float visibility = 1.0;
             if (light.shadow.x > 0.5) {
                 visibility = ShadowVisibility(light, pos, normal, i.pos.xy);
@@ -163,6 +169,9 @@ float4 PSLight(VSOut i) : SV_Target {
                 }
             }
             AccumulateLight(light, pos, normal, toEye, power, visibility, wrap, diffuse, specular);
+        }
+        if (baked) {
+            diffuse *= gTonemap.y;
         }
         // Свет вершин D3D7 насыщался на 1, здесь - прямой свет и блик по отдельности
         lit = g0.rgb * min(diffuse, 1.0) + min(g0.a * specular, 1.0);

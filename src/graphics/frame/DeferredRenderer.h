@@ -11,6 +11,8 @@ struct VehicleLight;
 
 // Ключ [RENDER] exposure: множитель света перед тонмаппингом отложенного освещения
 inline float gDeferredExposure = 1.0f;
+// Доля света ламп и фар на запечённом (render.bakedLight)
+inline float gDeferredBakedLight = 0.3f;
 // Ключ [RENDER] lamps=global: лампа поддерева светит всем пикселям в своей
 // дальности. По умолчанию - только своему поддереву, как в forward
 inline bool gDeferredGlobalLamps = true;
@@ -32,6 +34,14 @@ inline bool gDeferredHeadlightCones = true;
 
 // Сетка плиток просмотра G-буфера в долях кадра сцены: плитки квадратные в
 // долях, то есть с пропорциями кадра, сетка по центру
+// Доли света мира в кабине: солнце и луна, свои фары, фонари и лампы, фары чужих машин
+struct CabLightShares {
+    float directional = 1.0f;
+    float ownBeam     = 1.0f;
+    float lamp        = 1.0f;
+    float otherBeam   = 1.0f;
+};
+
 struct GBufferViewLayout {
     float mX {};
     float mY {};
@@ -103,6 +113,13 @@ public:
     // берутся источники с наибольшим вкладом в ближайшей к источнику точке сферы.
     // Пишет число и источники out; false - кандидатов больше предела
     bool SelectObjectLights(const float* sphere, uint32 set, const RenderMatrix& view, rhi::SceneLightsConstants& out);
+    // Источники мира для вида из кабины в осях вида главной камеры (spot[2] = 1), цвет в
+    // гамме, как у источников D3D7: направленные с долей directional (солнце в тени),
+    // затем глобальные, чья дальность задевает кабину у глаза, по убыванию вклада у глаза.
+    // Лучи фар - конусы D3D7; фары внутри кабины - свои, с долей ownBeam,
+    // чужие - otherBeam, остальные лампы - lamp; у источника с лучом - ещё его вид из глаза.
+    // Пишет не больше capacity, возвращает число
+    uint32 SelectCabLights(const CabLightShares& shares, rhi::LightConstants* out, uint32 capacity);
 
     // Проходы; цель открыта вызывающим, вьюпорт - вся цель
     void DrawImport(rhi::Texture sceneColor);

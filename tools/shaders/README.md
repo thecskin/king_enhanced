@@ -110,8 +110,9 @@ spirv-cross выводит их как `SPIRV_CROSS_CONSTANT_ID_N`, и `DeviceGL
 с `SCENE_SURFACE` (`rhi::SceneSurface`): 0 - общий вариант (`gbuf_ps`, `hdr_ps`, в GL
 `gbuf_variant_ps`, `hdr_variant_ps`), 1 - лужи на мокром (`gbuf_puddles_ps`,
 `gbuf_puddles_variant_ps`), 2 - вода с кубом окружения (`gbuf_water_ps`, `hdr_water_ps`,
-`gbuf_water_variant_ps`, `hdr_water_variant_ps`). Вариант выбирают биты ключа
-`kScenePuddles`/`kSceneWater` (Scene3D ставит их по флагам объекта); вершинные стадии общие.
+`gbuf_water_variant_ps`, `hdr_water_variant_ps`), 3 - запечённое, которое освещают лампы
+(`gbuf_baked_ps`, `gbuf_baked_variant_ps`). Вариант выбирают биты ключа
+`kScenePuddles`/`kSceneWater`/`kSceneBaked` (Scene3D ставит их по флагам объекта); вершинные стадии общие.
 Код вариантов закрыт `#if SCENE_SURFACE`, поэтому общий вариант от него не меняется: так же
 под `#if` лежит и поле `GStages::excess` варианта воды (остаток отражения ярче 1, который
 комбайнер стадий в гамме срезал бы). Вариант луж пишет у мокрого нормаль знаковым октаэдром с

@@ -122,8 +122,10 @@ LightClusters::Bounds LightClusters::BoundsOf(const rhi::DeferredLightConstants&
         halfAngle = std::acos(std::clamp(light.spot[1], -1.0f, 1.0f));
         cone      = halfAngle < kHalfPi;
     } else if (type == rhi::kDeferredLightBeam) {
-        const float vertical = std::max(light.beam[2], std::fabs(light.beam[1]) + std::fabs(light.beam[3]) + light.spot[3]);
-        halfAngle            = std::atan(std::sqrt(light.beam[0] * light.beam[0] + vertical * vertical));
+        const float spill    = light.halo[0] > 0.0f ? light.halo[1] : 0.0f;
+        const float vertical = std::max({light.beam[2], spill, std::fabs(light.beam[1]) + std::fabs(light.beam[3]) + light.spot[3]});
+        const float side     = std::max(light.beam[0], spill);
+        halfAngle            = std::atan(std::sqrt(side * side + vertical * vertical));
         cone                 = halfAngle < kHalfPi;
     }
     for (uint32 i = 0; i < 3; ++i) {

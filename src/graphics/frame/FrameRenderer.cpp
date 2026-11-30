@@ -548,6 +548,9 @@ bool FrameRenderer::BindTarget(rhi::RenderTarget target, const Rect* viewport) {
         out.mHeight = static_cast<float>(height);
     }
     mDevice->SetViewport(out);
+    if (mView == FrameView::Cab) {
+        mCabViewport = out;
+    }
     return true;
 }
 
@@ -874,6 +877,7 @@ void FrameRenderer::BeginLitScene() {
     gScene3D.SetWaterReflections(gReflectionSettings.WaterActive() && gEnvProbe.IsReady());
     gPuddles.Update();
     gScene3D.SetPuddles(gReflectionSettings.PuddlesActive() && gEnvProbe.IsReady());
+    gScene3D.SetBakedLight(gGraphicsQuality.wallLight);
     gDeferredRenderer.BeginWaterReflections();
 }
 

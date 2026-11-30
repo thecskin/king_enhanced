@@ -6,6 +6,7 @@
 #include "core/GameApp.h"
 #include "core/GameClock.h"
 #include "core/Log.h"
+#include "core/StringCompare.h"
 #include "game/ai/Player.h" // gStateDumpFile
 #include "game/blocks/BlockAnmObj.h"
 #include "game/blocks/BlockBase.h"
@@ -19,6 +20,7 @@
 #include "game/blocks/model/ModelElement.h"
 #include "game/blocks/model/StaticMeshBuilder.h"
 #include "game/core/CabChan.h"
+#include "game/core/DashFaces.h"
 #include "game/core/GameBase.h" // GetFullPath (mGamePath - поле уровня GameBase)
 #include "game/core/ModuleLoadContext.h"
 #include "game/core/TheGame.h"
@@ -28,6 +30,7 @@
 #include "game/world/NamedResourceStorage.h"
 #include "game/world/OffscreenLamps.h"
 #include "game/world/OverlayModule.h"
+#include "game/world/PaintedLamps.h"
 #include "game/world/Room.h"
 #include "game/world/RoomRenderParams.h"
 #include "graphics/DisplayState.h"
@@ -359,6 +362,7 @@ static int UnlinkRoomDescCallback(BlockBase* block, void* context) {
 void SceneElement::UnloadModule(GameModule* module) {
     // Модуль удаляется и в потоке загрузки: список ламп забывает его здесь, в главном
     OffscreenLamps::Invalidate();
+    gPaintedLamps.ForgetModule(module);
     GameModule* baseModule = mGameModules;
     if (baseModule == module) {
         return;
@@ -698,6 +702,10 @@ static int BuildRenderDataCallback(BlockBase* block, void* context) {
     RenderBuildContext* ctx = static_cast<RenderBuildContext*>(context);
     switch (block->mType) {
         case BlockType::ModelElement: {
+            PaintedLamps::Scan(*(ModelElement*)block, ctx->mMaterials);
+            if (ctx->mKeepDashFaces) {
+                dashfaces::Scan(*(ModelElement*)block, ctx->mMaterials);
+            }
             ((ModelElement*)block)->BuildRenderData(ctx);
             break;
         }
@@ -836,8 +844,9 @@ GameModule* SceneElement::LoadGameModule(char* modulePath, char* b3dName, char* 
     GraphicsPalette* basePalette = *mGameModules->mPaletteTextures;
 
     RenderBuildContext context;
-    context.mMaterials   = module->mMaterials;
-    context.mBasePalette = basePalette->mColors;
+    context.mMaterials     = module->mMaterials;
+    context.mBasePalette   = basePalette->mColors;
+    context.mKeepDashFaces = CompareNoCase(module->mModuleName, "cabines") == 0 || CompareNoCase(module->mModuleName, "trucks") == 0;
     module->TraverseTree(BuildRenderDataCallback, &context);
     BuildModuleStaticMeshes(module);
 

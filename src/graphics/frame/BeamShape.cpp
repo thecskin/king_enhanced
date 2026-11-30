@@ -19,10 +19,7 @@ constexpr float kUncutSoftnessShare = 1.0f / 3.0f;
 constexpr float kCutSoftness    = 1.15f;
 constexpr float kRightStepRaise = 1.5f;
 constexpr float kRightStepWidth = 7.4f;
-// Горячая полоса: полуширина в градусах и во сколько раз она ярче остального луча
-constexpr float kHotWidth    = 1.5f;
-constexpr float kHotStrength = 20.0f;
-constexpr float kBeamWrap    = 0.5f;
+constexpr float kBeamWrap       = 0.5f;
 
 float TanDeg(float degrees) {
     return tanf(degrees * kDegToRad);
@@ -40,6 +37,7 @@ BeamShape MakeShape(const BeamSettings& beam, float cutoff, float softness, floa
         s.mColor[i] = beam.color[i];
     }
     s.mRange           = beam.range;
+    s.mAttenuation2    = kBeamAttenuation2 / (beam.falloff * beam.falloff);
     s.mStart           = beam.start;
     s.mStartFade       = sqrtf(s.mStart * kBeamStartFadeScale);
     s.mWrap            = kBeamWrap;
@@ -53,10 +51,13 @@ BeamShape MakeShape(const BeamSettings& beam, float cutoff, float softness, floa
     s.mRightRaise      = TanDeg(raise);
     s.mRightRaiseWidth = TanDeg(kRightStepWidth);
     // Середина луча - на дорогу на доле дальности, но не выше нижнего края верха
-    const float aim = -atanf(kBeamAimHeight / (kBeamAimShare * beam.range)) * kRadToDeg;
+    s.mAim          = beam.aim > 0.0f ? beam.aim : kBeamAimShare * beam.range;
+    const float aim = -atanf(kBeamAimHeight / s.mAim) * kRadToDeg;
     s.mHotPosition  = TanDeg(std::min(aim, cutoff - softness));
-    s.mHotWidth     = TanDeg(kHotWidth);
-    s.mOutsideHot   = 1.0f / kHotStrength;
+    s.mHotWidth     = TanDeg(beam.hotWidth);
+    s.mOutsideHot   = 1.0f / beam.hotStrength;
+    s.mSpill        = beam.spill;
+    s.mSpillWidth   = TanDeg(beam.spillWidth);
     return s;
 }
 
@@ -85,7 +86,10 @@ float BeamShape::Profile(float h, float v) const {
     const float top    = 1.0f - SmoothStep(cutoff - mCutoffSoftness, cutoff + mCutoffSoftness, v);
     const float bottom = 1.0f - SmoothStep(mBottomInner, mBottomOuter, -v);
     const float hot    = mHotWidth / std::max(std::fabs(v - mHotPosition), mHotWidth);
-    return side * top * bottom * (mOutsideHot + (1.0f - mOutsideHot) * hot * hot);
+    const float core   = side * top * bottom * (mOutsideHot + (1.0f - mOutsideHot) * hot * hot);
+    // Гало: плавный спад от оси до mSpillWidth в стороны и вниз, верх - тот же срез, что у луча
+    const float halo = (1.0f - SmoothStep(0.0f, mSpillWidth, std::fabs(h))) * (1.0f - SmoothStep(0.0f, mSpillWidth, -v)) * top;
+    return std::max(core, mSpill * halo);
 }
 
 float BeamShape::Onset(float along) const {
@@ -101,5 +105,5 @@ float BeamShape::Falloff(float dist) const {
     }
     const float ratio  = dist / mRange;
     const float window = std::clamp(1.0f - ratio * ratio * ratio * ratio, 0.0f, 1.0f);
-    return window * window / (kBeamAttenuation0 + kBeamAttenuation2 * dist * dist);
+    return window * window / (kBeamAttenuation0 + mAttenuation2 * dist * dist);
 }

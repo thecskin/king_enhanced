@@ -4,6 +4,7 @@
 #include "core/config/Registry.h"
 #include "game/core/SimulationTuning.h"
 #include "game/ai/GhostOverlapSettings.h"
+#include "game/core/CabLightSettings.h"
 #include "game/effects/DustSettings.h"
 #include "game/effects/TyreSmokeSettings.h"
 #include "game/tasks/viewer/CabViewSettings.h"
@@ -19,6 +20,7 @@
 #include "graphics/frame/HeadlightSettings.h"
 #include "graphics/frame/ReflectionSettings.h"
 #include "graphics/frame/ShadowSettings.h"
+#include "graphics/frame/TunnelLampSettings.h"
 #include "net/NetDevSettings.h"
 
 #ifdef KING_TEST_HARNESS
@@ -37,6 +39,7 @@ void RegisterSections() {
     Registry::AddDev("reflections", gReflectionSettings);
     Registry::AddDev("net", gNetDevSettings);
     Registry::AddDev("headlights", gHeadlightSettings);
+    Registry::AddDev("tunnelLamps", gTunnelLampSettings);
     Registry::AddDev("weather", gWeatherDeferred);
     Registry::AddDev("dust", gDustSettings);
     Registry::AddDev("cabview", gCabViewSettings);
@@ -50,6 +53,7 @@ void RegisterSections() {
     Registry::AddDev("farlane", gFarLaneSettings);
     Registry::AddDev("oncoming", gOncomingSettings);
     Registry::AddDev("blockedbrake", gBlockedBrakeSettings);
+    Registry::AddDev("cab", gCabLightSettings);
 }
 
 } // namespace

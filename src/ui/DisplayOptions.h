@@ -60,6 +60,16 @@ struct DisplayLabels {
     const char* mTyreSmokeTip;
     const char* mFixedStep;
     const char* mFixedStepTip;
+    const char* mTunnelLamps;
+    const char* mTunnelLampsTip;
+    const char* mCabLight;
+    const char* mCabLightTip;
+    const char* mDashBacklight;
+    const char* mDashBacklightTip;
+    const char* mCabWorldLight;
+    const char* mCabWorldLightTip;
+    const char* mWallLight;
+    const char* mWallLightTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
