@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [Win32, x64]
-        side: [base, head]
+        side: [base, head, noroot]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,6 +61,12 @@ jobs:
         run: |
           set -o pipefail
           cmake --build build --config Release -- -m -v:minimal 2>&1 | tee build.log
+      - name: Layout
+        if: always()
+        shell: bash
+        run: |
+          grep -E 'KING_AVCODEC_INCLUDE_DIR|KING_FFMPEG_ROOT' build/CMakeCache.txt || true
+          find build/Release -type f \( -name '*.dll' -o -name '*.exe' \) | sort
       - name: Warnings
         if: always()
         shell: bash
@@ -77,3 +83,4 @@ jobs:
             warnings.txt
             ffmpeg-*/bin/*.dll
             build/Release/*.exe
+            build/Release/ffmpeg/**
