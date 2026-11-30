@@ -28,6 +28,7 @@
 #include "game/world/CollisionQuery.h"
 #include "game/world/SharpNodeQuery.h"
 #include "math/EngineAxes.h"
+#include "test/harness/PhysicsProbe.h"
 #include "ui/menu/MenuControls.h"
 #include "ui/menu/MenuHost.h"
 
@@ -6482,7 +6483,8 @@ int CarVBase::SolverIterationStep(int /*placementMode - телом не испо
                     PerformSmoothCollision(&s.mWheelContactPoint[i], &colNorm[i], &s.mWorkingPose, &s.mWorkingInvPose, m_fMass, 0.5f, 0.0f, &s.mLinVelocity, &s.mLocalAngVel, &mAngScale, &s.mLinVelocity, &s.mLocalAngVel);
                     s.mWorldAngVel = s.mLocalAngVel * mAngScale;
                     // mRotVelocity = pose*(мировая угл.скорость).
-                    s.mRotVelocity      = s.mWorkingPose.TransformDir(s.mWorldAngVel);
+                    s.mRotVelocity = s.mWorkingPose.TransformDir(s.mWorldAngVel);
+                    KING_PHYS_PROBE(WheelStop(this, i, s.mWheelContactPoint[i], colNorm[i], savedLin, s.mLinVelocity));
                     mWheelImpulseLog[i] = (int)(colNorm[i].DotD(s.mLinVelocity - savedLin) * m_fMass + (double)mWheelImpulseLog[i]);
                     mWheelAirborne[i]   = 0;
                 }

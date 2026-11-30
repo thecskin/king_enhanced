@@ -1,0 +1,9 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/cmake_install.cmake",
+		"/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/SDL3/cmake_install.cmake",
+		"/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/freetype/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

@@ -1,0 +1,15 @@
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/CMakeFiles/king.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/CMakeFiles/package.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/CMakeFiles/package_source.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/CMakeFiles/edit_cache.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/CMakeFiles/rebuild_cache.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/SDL3/CMakeFiles/SDL3-static.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/SDL3/CMakeFiles/package.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/SDL3/CMakeFiles/package_source.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/SDL3/CMakeFiles/edit_cache.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/SDL3/CMakeFiles/rebuild_cache.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/freetype/CMakeFiles/freetype.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/freetype/CMakeFiles/package.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/freetype/CMakeFiles/package_source.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/freetype/CMakeFiles/edit_cache.dir
+/home/cskin/Projects/ht2/scratch/KE77/kh/build-check/src/third_party/freetype/CMakeFiles/rebuild_cache.dir
