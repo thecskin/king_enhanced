@@ -19,4 +19,6 @@ struct VehicleLight {
     const char* mName {};
     // Номер точки огня в техданных (TechData::mHeadlight): у фар 0 - левая, 1 - правая
     uint8 mSlot {};
+    // Доля силы луча: днём под солнцем меньше, чтобы свет фар не стирал тени солнца
+    float mStrength {1.0f};
 };

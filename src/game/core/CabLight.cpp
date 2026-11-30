@@ -13,6 +13,7 @@
 #include "game/weather/WeatherGlobals.h"
 #include "graphics/frame/DeferredRenderer.h"
 #include "graphics/frame/FrameRenderer.h"
+#include "graphics/frame/HeadlightSettings.h"
 #include "graphics/frame/ShadowSettings.h"
 #include "graphics/frame/ShadowUserSettings.h"
 #include "graphics/scene3d/Scene3D.h"
@@ -105,6 +106,10 @@ float CabLight::TraceSun(const Viewer& viewer) {
     return open / kShadeRays;
 }
 
+float CabLight::GetSunReach() const {
+    return std::clamp(mSunLight / kFullSun, 0.0f, 1.0f) * mSunVisible;
+}
+
 void CabLight::Begin(const TheGame& game, const Viewer& viewer) {
     // Шаг - игровое время между кадрами кабины: на паузе свет стоит
     const double now = game.mTimePassed;
@@ -114,9 +119,10 @@ void CabLight::Begin(const TheGame& game, const Viewer& viewer) {
     mWorldLight     = GetWorldLight(mWorldLight);
     const float bad = gTaskWeather ? static_cast<float>(gTaskWeather->mBadWeather) : 0.0f;
     mBadWeather     = Approach(mBadWeather, std::clamp(bad, 0.0f, 1.0f), dt, gCabLightSettings.weatherTime);
-    // Тень ищется там, где мир показывает тени солнца: в forward их нет
+    // Тень ищется там, где мир показывает тени солнца: в forward их нет. Нужна и фарам:
+    // днём они слабее только там, куда доходит солнце
     const bool deferred       = gFrameRenderer.IsDeferredLighting();
-    const bool shade          = (gGraphicsQuality.cabLight && gCabLightSettings.shadeDimming > 0.0f) || gGraphicsQuality.cabWorldLight;
+    const bool shade          = (gGraphicsQuality.cabLight && gCabLightSettings.shadeDimming > 0.0f) || gGraphicsQuality.cabWorldLight || gHeadlightSettings.dayShare < 1.0f;
     const bool shadows        = shade && deferred && gShadowUserSettings.enabled && gShadowSettings.Active().cascadeCount > 0;
     const float open          = shadows ? TraceSun(viewer) : 1.0f;
     mSunVisible               = Approach(mSunVisible, open, dt, gCabLightSettings.shadeTime);

@@ -2,6 +2,7 @@
 #include "core/config/Section.h"
 #include "graphics/frame/BeamShape.h"
 
+#include <algorithm>
 #include <array>
 
 using LightColor = std::array<float, 3>;
@@ -86,6 +87,12 @@ struct HeadlightSettings : config::Section<HeadlightSettings> {
     CONFIG_FIELD(float, gain, 1.0f, {.min = 0.0, .max = 10.0, .label = "Множитель яркости", .tooltip = "Множитель всех огней машин", .format = "%.2f"})
     // Огни машин дальше этого расстояния от камеры не подаются, м
     CONFIG_FIELD(float, maxDistance, 300.0f, {.min = 10.0, .max = 2000.0, .label = "Дальность отбора машин, м", .tooltip = "Огни машин дальше этого расстояния от камеры не подаются", .format = "%.0f", .sliderMax = 1000.0})
+
+    // Доля силы лучей под ярким солнцем, которое доходит до игрока: без тени и в ясный день
+    CONFIG_FIELD(float, dayShare, 0.3f, {.min = 0.0, .max = 1.0, .label = "Доля света днём", .tooltip = "Сила лучей фар под ярким солнцем, которое доходит до игрока; в тени (тоннель, мост), ночью и в грозу - полная", .format = "%.2f"})
+
+    // Множитель силы лучей при доле солнца 0..1, дошедшей до игрока
+    float DayFactor(float sun) const { return 1.0f - (1.0f - dayShare) * std::clamp(sun, 0.0f, 1.0f); }
 
     static LowBeamSettings DefaultLowBeam();
     static BeamSettings DefaultHighBeam();

@@ -98,6 +98,7 @@ void HeadlightSettings::Sanitize() {
     SanitizePoint(headlightPoint);
     SanitizePoint(tailLightPoint);
     gain        = std::clamp(gain, 0.0f, 10.0f);
+    dayShare    = std::clamp(dayShare, 0.0f, 1.0f);
     maxDistance = std::clamp(maxDistance, 10.0f, 2000.0f);
 }
 

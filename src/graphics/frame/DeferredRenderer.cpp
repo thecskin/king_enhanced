@@ -567,7 +567,7 @@ int32 DeferredRenderer::AddVehicleLight(const VehicleLight& light) {
         const BeamShape s   = setup.Shape(light.mKind == VehicleLight::Kind::HighBeam);
         const BeamAxes axes = BeamAxes::From(light, s.mTilt);
         color               = s.mColor;
-        intensity           = s.mIntensity;
+        intensity           = s.mIntensity * light.mStrength;
         SetVector(out.position, light.mPosition);
         SetVector(out.direction, axes.mAxis);
         SetVector(out.up, axes.mUp);

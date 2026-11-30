@@ -10,6 +10,7 @@
 #include "game/blocks/BlockRoom.h"
 #include "game/blocks/BlockSpace.h"
 #include "game/blocks/collision/ColPoint.h"
+#include "game/core/CabLight.h"
 #include "game/core/TheGame.h"
 #include "game/effects/AEffects.h"
 #include "game/effects/EffectSettings.h"
@@ -746,8 +747,9 @@ void Vehicle::AddDeferredLights() {
     const int32 count  = GatherLights(HasDeferredBeams() ? mHeadlightMode : kHeadlightsOff, lights);
     const bool capture = gLightCapture.IsCapturing();
     for (int32 i = 0; i < count; ++i) {
-        const VehicleLight& light = lights[i];
-        const int32 index         = gDeferredRenderer.AddVehicleLight(light);
+        VehicleLight& light = lights[i];
+        light.mStrength     = gHeadlightSettings.DayFactor(gCabLight.GetSunReach());
+        const int32 index   = gDeferredRenderer.AddVehicleLight(light);
         if (index >= 0 && (light.mKind == VehicleLight::Kind::LowBeam || light.mKind == VehicleLight::Kind::HighBeam)) {
             gShadowViews.OfferBeam(this, light, index, player);
         }
