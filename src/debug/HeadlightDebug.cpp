@@ -107,6 +107,8 @@ bool DrawBeam(Beam& b, float* kelvin) {
     c |= b.DrawField(b.height);
     c |= b.DrawField(b.tilt);
     c |= b.DrawField(b.start);
+    c |= b.DrawField(b.spill);
+    c |= b.DrawField(b.spillWidth);
     return c;
 }
 
