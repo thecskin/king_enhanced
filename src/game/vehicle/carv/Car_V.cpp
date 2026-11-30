@@ -365,9 +365,22 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                 double window   = relSpeed * relSpeed * 0.1 + avgHalf + 10.0;
                 double alongRel = rel.Dot(tan);
 
-                // Блок follow-скорости лидера (только reduceFlag)
+                // Слоты, которые занимает чужой кузов. |cos| угла курса чужой машины к касательной
+                // проекции: dot(M * gWorldFront, ptan), суммы в порядке z, y, x
+                const double hz       = (double)gWorldFront.z * om.up.z + (double)gWorldFront.y * om.front.z + (double)gWorldFront.x * om.right.z;
+                const double hy       = (double)gWorldFront.z * om.up.y + (double)gWorldFront.y * om.front.y + (double)gWorldFront.x * om.right.y;
+                const double hx       = (double)gWorldFront.z * om.up.x + (double)gWorldFront.y * om.front.x + (double)gWorldFront.x * om.right.x;
+                const double c        = std::fabs(hz * (double)ptan.z + hy * (double)ptan.y + hx * (double)ptan.x);
+                const double laneHalf = spacing * 0.5;
+                // Центр слота усекается во float, полуширина - в double
+                const float center    = (float)(side / laneHalf + 4.0);
+                const double bodyHalf = (std::sqrt(1.0 - c * c) * otHalfLen + c * otHalfWid) / laneHalf * 0.5;
+
+                // Блок follow-скорости лидера (только reduceFlag). Лидер - машина своей пары слотов: машина
+                // соседней полосы в той же половине дороги не держит ни скорость, ни выбор полосы
+                const bool sharesOwnSlots = (int)((double)center - bodyHalf) <= lane + 5 && (int)(bodyHalf + (double)center) >= lane + 4;
                 if (side > 0.0 && !(side >= halfLane)) {
-                    if (reduceFlag) {
+                    if (reduceFlag && sharesOwnSlots) {
                         double otSpeed = otVel.Length();
                         if (otSpeed > 5.0 && !(dist >= nearestFollow) && dist > avgHalf && alongRel > 0.0) {
                             nearestFollow = dist;
@@ -410,18 +423,9 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                     const bool otIsHuman   = node->mPlayerId != gPlayersPool.end() && node->mPlayerId->mRole == kRoleHuman;
                     const bool farOncoming = oncoming && !otIsHuman && dist > gOncomingSettings.obstacleDist;
                     if (!(dist > window) && !farOncoming) { // NaN входит
-                        // |cos| угла курса чужой машины к касательной проекции:
-                        // dot(M * gWorldFront, ptan), суммы в порядке z, y, x
-                        double hz       = (double)gWorldFront.z * om.up.z + (double)gWorldFront.y * om.front.z + (double)gWorldFront.x * om.right.z;
-                        double hy       = (double)gWorldFront.z * om.up.y + (double)gWorldFront.y * om.front.y + (double)gWorldFront.x * om.right.y;
-                        double hx       = (double)gWorldFront.z * om.up.x + (double)gWorldFront.y * om.front.x + (double)gWorldFront.x * om.right.x;
-                        double c        = std::fabs(hz * (double)ptan.z + hy * (double)ptan.y + hx * (double)ptan.x);
-                        double laneHalf = spacing * 0.5;
-                        // Центр слота усекается во float, полуширина - в double
-                        float center = (float)(side / laneHalf + 4.0);
-                        double half  = (std::sqrt(1.0 - c * c) * otHalfLen + c * otHalfWid) / laneHalf * 0.5;
                         // Встречная занимает слот, только если перекрывает его больше чем на slotOverlap:
                         // задевшая осевую на сантиметры закрывала бы соседнюю полосу
+                        double half = bodyHalf;
                         if (oncoming) {
                             half -= gOncomingSettings.slotOverlap;
                         }
