@@ -263,6 +263,8 @@ constexpr double kCloseLeaderSlowdown = 10.0;
 constexpr double kMinFollowSpeed = 5.0;
 // Дистанция торможения DesiredSpeed, меньше которой скорость нулевая: занятая полоса держит машину на месте
 constexpr double kBlockedStopDistance = 9.0;
+// Дистанция торможения, на которой профиль DesiredSpeed доводит скорость до нуля
+constexpr double kBrakeProfileStopDistance = 10.0;
 
 } // namespace
 
@@ -427,8 +429,10 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                         int lo = (int)((double)center - half);
                         int hi = (int)(half + (double)center);
                         if (half >= 0.0 && hi >= 0 && lo <= 8) {
-                            if (*outNearestDist > dist) {
-                                *outNearestDist = dist;
+                            // Зазор между кузовами до ближайшей машины своей пары слотов
+                            const double gap = std::max(0.0, dist - avgHalf);
+                            if (lo <= lane + 5 && hi >= lane + 4 && *outNearestDist > gap) {
+                                *outNearestDist = gap;
                             }
                             if (hi > 8) {
                                 hi = 8;
@@ -557,13 +561,15 @@ double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginSc
     return nearest;
 }
 
-// Расстояние торможения занятой полосы: до слота, занятого дальше kBlockedStopDistance, машина
-// подходит по профилю DesiredSpeed и встаёт у него, а не мгновенно, как только слот занят
+// Расстояние торможения занятой полосы. Профиль DesiredSpeed доводит скорость до нуля на
+// kBrakeProfileStopDistance, поэтому зазор до занявшей слот машины сдвигается так, чтобы машина встала
+// в stopGap от неё; при зазоре меньше stopGap машина встаёт сразу, как слот занят
 double Car_V::BlockedStopDistance() const {
-    if (!gBlockedBrakeSettings.brakeByDistance || mAiBlockerDist <= kBlockedStopDistance) {
+    const double target = mAiBlockerDist + kBrakeProfileStopDistance - gBlockedBrakeSettings.stopGap;
+    if (!gBlockedBrakeSettings.brakeByDistance || target <= kBlockedStopDistance) {
         return kBlockedStopDistance;
     }
-    return mAiBlockerDist;
+    return target;
 }
 
 // 0x4D63C0 - лимитер дистанции до трафика и гудок

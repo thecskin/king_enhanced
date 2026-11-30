@@ -54,7 +54,7 @@ public:
     double mGuiltTimestamp {};      // ConstructFull -> 0.0
     double mShadowStep {3.5};       // шаг сегмента тени вдоль дороги (t/count; пишет CalcShadowStep).
     double mAiStopDistance {};      // Run: -1.0 либо float-параметр узла Vehicle
-    double mAiBlockerDist {1000.0}; // до ближайшей машины, занявшей слот полосы (LaneDecision); 1000 - слоты свободны
+    double mAiBlockerDist {1000.0}; // зазор между кузовами до ближайшей машины своей пары слотов (LaneDecision); 1000 - слоты свободны
     double mAiLateralOffset {};     // IsVehicleNearPlayer: |v| <= 0.5 для выхода из ближнего режима
     Vehicle* mOwnerVehicle {};      // владелец (читает CalcShadowStep)
 
