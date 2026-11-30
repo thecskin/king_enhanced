@@ -56,6 +56,8 @@ BeamShape MakeShape(const BeamSettings& beam, float cutoff, float softness, floa
     s.mHotPosition  = TanDeg(std::min(aim, cutoff - softness));
     s.mHotWidth     = TanDeg(beam.hotWidth);
     s.mOutsideHot   = 1.0f / beam.hotStrength;
+    s.mSpill        = beam.spill;
+    s.mSpillWidth   = TanDeg(beam.spillWidth);
     return s;
 }
 
@@ -84,7 +86,10 @@ float BeamShape::Profile(float h, float v) const {
     const float top    = 1.0f - SmoothStep(cutoff - mCutoffSoftness, cutoff + mCutoffSoftness, v);
     const float bottom = 1.0f - SmoothStep(mBottomInner, mBottomOuter, -v);
     const float hot    = mHotWidth / std::max(std::fabs(v - mHotPosition), mHotWidth);
-    return side * top * bottom * (mOutsideHot + (1.0f - mOutsideHot) * hot * hot);
+    const float core   = side * top * bottom * (mOutsideHot + (1.0f - mOutsideHot) * hot * hot);
+    // Гало: плавный спад от оси до mSpillWidth в стороны и вниз, верх - тот же срез, что у луча
+    const float halo = (1.0f - SmoothStep(0.0f, mSpillWidth, std::fabs(h))) * (1.0f - SmoothStep(0.0f, mSpillWidth, -v)) * top;
+    return std::max(core, mSpill * halo);
 }
 
 float BeamShape::Onset(float along) const {

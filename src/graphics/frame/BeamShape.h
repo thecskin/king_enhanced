@@ -32,6 +32,9 @@ struct BeamShape {
     float mHotWidth {};
     // Доля силы вне горячей полосы
     float mOutsideHot {};
+    // Гало вокруг луча: сила в долях силы луча и тангенс полуугла
+    float mSpill {};
+    float mSpillWidth {};
     bool mCutTop {};
 
     static BeamShape From(const BeamSettings& beam);

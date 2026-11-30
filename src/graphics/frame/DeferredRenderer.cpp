@@ -87,7 +87,9 @@ float BeamProfileAt(const rhi::DeferredLightConstants& light, const float* offse
     const float top      = 1.0f - SmoothStep(cutoff - light.spot[3], cutoff + light.spot[3], v);
     const float bottom   = 1.0f - SmoothStep(light.shape[1], light.beam[2], -v);
     const float hot      = light.spot[1] / std::max(std::fabs(v - light.spot[0]), light.spot[1]);
-    return side * top * bottom * (light.shape[3] + (1.0f - light.shape[3]) * hot * hot);
+    const float core     = side * top * bottom * (light.shape[3] + (1.0f - light.shape[3]) * hot * hot);
+    const float halo     = (1.0f - SmoothStep(0.0f, light.halo[1], std::fabs(h))) * (1.0f - SmoothStep(0.0f, light.halo[1], -v)) * top;
+    return std::max(core, light.halo[0] * halo);
 }
 
 // Строки матрицы вида: точка умножается слева
@@ -589,6 +591,8 @@ int32 DeferredRenderer::AddVehicleLight(const VehicleLight& light) {
         out.shape[1]       = s.mBottomInner;
         out.shape[2]       = s.mRightRaiseWidth;
         out.shape[3]       = s.mOutsideHot;
+        out.halo[0]        = s.mSpill;
+        out.halo[1]        = s.mSpillWidth;
     } else {
         // Широкий конус назад от фонаря
         const TailLightSettings& s = light.mKind == VehicleLight::Kind::Stop ? setup.stop : setup.reverse;
