@@ -47,6 +47,7 @@ struct DialogState {
     bool mSsr              = true;
     bool mPaint            = true;
     bool mNoLod            = true;
+    bool mTunnelLamps      = true;
     GameplayValues mGameplay;
     InterfaceValues mInterface;
     LightingValues mLighting;
@@ -95,6 +96,7 @@ void InitState(DialogState& state) {
     state.mSsr             = state.mInitial.ssr;
     state.mPaint           = state.mInitial.paintReflections;
     state.mNoLod           = state.mInitial.noLod;
+    state.mTunnelLamps     = state.mInitial.tunnelLamps;
     state.mHide            = !state.mInitial.showDialog;
     state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce, state.mInitial.tyreSmoke};
     state.mInterface       = {
@@ -118,6 +120,7 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.ssr              = state.mSsr;
     choice.paintReflections = state.mPaint;
     choice.noLod            = state.mNoLod;
+    choice.tunnelLamps      = state.mTunnelLamps;
     choice.chaseSmoothing   = state.mGameplay.chaseSmoothing;
     choice.chaseRotateSpeed = state.mGameplay.chaseRotateSpeed;
     choice.highCabinEye     = state.mGameplay.highCabinEye;
@@ -136,6 +139,13 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.minimapSize      = state.mInterface.minimapSize;
     choice.showDialog       = !state.mHide;
     ReadDisplayMode(state.mModes, state.mMode, choice.frameSize, choice.width, choice.height);
+}
+
+// Пункт света: флажок в колонке полей, подсказка по наведению
+void LightCheckbox(const char* label, const char* tip, float fieldX, bool* value) {
+    ImGui::SetCursorPosX(fieldX);
+    ImGui::Checkbox(label, value);
+    ImGui::SetItemTooltip("%s", tip);
 }
 
 // Вкладка "Графика": монитор, разрешение, окно, улучшенная графика
@@ -189,6 +199,9 @@ void DrawGraphicsTab(DialogState& state, float fieldX, float comboWidth) {
     }
     ImGui::SetCursorPosX(fieldX);
     ImGui::Checkbox(labels.mNoLod, &state.mNoLod);
+    if (state.mInitial.lightingChoice && state.mDeferred) {
+        LightCheckbox(labels.mTunnelLamps, labels.mTunnelLampsTip, fieldX, &state.mTunnelLamps);
+    }
 }
 
 // Высота содержимого вкладки: оно раскладывается в окне за краем экрана, ввод туда не доходит
@@ -221,8 +234,12 @@ Outcome DrawDialog(DialogState& state, Size& contentSize) {
     const float hideWidth     = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(labels.mHide).x;
     const float deferredWidth = state.mInitial.lightingChoice ? fieldX + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(labels.mDeferred).x : 0.0f;
     const float noLodWidth    = fieldX + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(labels.mNoLod).x;
+    float lightWidth          = 0.0f;
+    for (const char* label : {labels.mTunnelLamps}) {
+        lightWidth = std::fmax(lightWidth, fieldX + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(label).x);
+    }
     const float gameplayWidth = style.WindowPadding.x + std::fmax(GameplayOptionsWidth(labels, ImGui::GetFontSize() * 10.0f), InterfaceOptionsWidth(labels, ImGui::GetFontSize() * 10.0f));
-    const float right         = std::fmax(std::fmax(std::fmax(fieldX + comboWidth, style.WindowPadding.x + hideWidth), std::fmax(deferredWidth, noLodWidth)), std::fmax(gameplayWidth, style.WindowPadding.x + LightingOptionsWidth(labels)));
+    const float right         = std::fmax(std::fmax(std::fmax(fieldX + comboWidth, style.WindowPadding.x + hideWidth), std::fmax(std::fmax(deferredWidth, noLodWidth), lightWidth)), std::fmax(gameplayWidth, style.WindowPadding.x + LightingOptionsWidth(labels)));
 
     const auto drawText      = [](const char* text) { ImGui::TextUnformatted(text); };
     const float tabWidth     = right - style.WindowPadding.x;
