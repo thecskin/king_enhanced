@@ -12,6 +12,7 @@
 #include "graphics/frame/FrameRenderer.h"
 #include "platform/Window.h"
 #include "third_party/imgui/imgui.h"
+#include "ui/AudioOptions.h"
 #include "ui/DisplayOptions.h"
 #include "ui/GraphicsOptions.h"
 #include "ui/hud/HudLayout.h"
@@ -85,6 +86,8 @@ struct WindowState {
     bool mInterfaceUnsaved = false;
     // То же для параметров графики
     bool mOptionsUnsaved = false;
+    AudioValues mAudio;
+    bool mAudioUnsaved = false;
 };
 
 // Выбор игрока ждёт ApplyGraphicsSettingsChanges: окно рисуется посреди вывода кадра
@@ -99,9 +102,11 @@ struct PendingChanges {
     bool mSaveGameplay  = false;
     bool mInterface     = false;
     bool mSaveInterface = false;
+    bool mAudio         = false;
+    bool mSaveAudio     = false;
     bool mBack          = false;
 
-    bool Any() const { return mDisplay || mSaveDisplay || mShadows || mReflections || mOptions || mSaveOptions || mGameplay || mSaveGameplay || mInterface || mSaveInterface || mBack; }
+    bool Any() const { return mDisplay || mSaveDisplay || mShadows || mReflections || mOptions || mSaveOptions || mGameplay || mSaveGameplay || mInterface || mSaveInterface || mAudio || mSaveAudio || mBack; }
 };
 
 WindowState sState;
@@ -184,6 +189,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mLighting.cabWorldLight = gGraphicsQuality.cabWorldLight;
     state.mLighting.tunnelLamps = gGraphicsQuality.tunnelLamps;
     state.mOptions         = {gCameraSettings.cabFov, gDisplaySettings.fpsLimit, gDisplaySettings.runInBackground, gDisplaySettings.fitMovies, gGraphicsQuality.cleanTextureEdges, static_cast<int32>(gGraphicsQuality.antialiasing), gGraphicsQuality.taaSharpen, gGraphicsQuality.msaaSamples, static_cast<int32>(gFrameRenderer.GetMaxSamples())};
+    state.mAudio           = ReadAudioValues();
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -407,6 +413,17 @@ void DrawContents(float width) {
             }
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem(GetAudioLabels(labels).mTab)) {
+            if (DrawAudioOptions(GetAudioLabels(labels), state.mAudio, width, DrawShadowText)) {
+                sPending.mAudio     = true;
+                state.mAudioUnsaved = true;
+            }
+            if (state.mAudioUnsaved && !ImGui::IsAnyItemActive()) {
+                sPending.mSaveAudio = true;
+                state.mAudioUnsaved = false;
+            }
+            ImGui::EndTabItem();
+        }
         ImGui::EndTabBar();
     }
     if (state.mPlace == Place::MainMenu) {
@@ -565,10 +582,13 @@ void ApplyGraphicsSettingsChanges() {
     if (pending.mGameplay) {
         state.mGameplay.Apply();
     }
+    if (pending.mAudio) {
+        ApplyAudioValues(state.mAudio);
+    }
     if (pending.mInterface) {
         ApplyInterface();
     }
-    if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveOptions || pending.mSaveGameplay || pending.mSaveInterface) {
+    if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveOptions || pending.mSaveGameplay || pending.mSaveInterface || pending.mSaveAudio) {
         SaveSettings();
     }
     // Выход тем же путём, что и переход к другому пункту главного меню: он же пишет grf и dtl в ini
