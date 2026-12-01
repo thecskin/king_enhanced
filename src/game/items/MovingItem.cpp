@@ -15,9 +15,10 @@
 #include "game/effects/blasts/TaskBlowBenzo.h"
 #include "game/items/ContactCollector.h"               // стековый сборщик контактов веток слота 17
 #include "game/items/ItemWallCollision.h"
-#include "game/items/MovingBox.h"                      // ResolveRoomForBoxSegment
+#include "game/items/ItemWallSettings.h"
+#include "game/items/MovingBox.h"     // ResolveRoomForBoxSegment
 #include "game/items/VrItems.h"
-#include "game/tasks/viewer/Viewer.h"                  // gViewerInstance - гейт диагностики set_V
+#include "game/tasks/viewer/Viewer.h" // gViewerInstance - гейт диагностики set_V
 #include "game/vehicle/PhysicsSettings.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleGlobals.h" // gViewProvider - адресат рассылок
@@ -1915,6 +1916,42 @@ bool MovingItem::HasLateralItemContact() {
     return std::fabs(mLastContact.mHitNormal.z) <= kSupportNormalZ && HasItemContact();
 }
 
+// Тело, которое каждый под-шаг заново находит тот же контакт (скольжение по грани-углу,
+// прижатие к стене), при откате висело бы на месте со своей скоростью. Поза под-шага уже
+// вытолкнута из контакта. Она берётся, если контакт ровная земля (нормаль выше 0.9), без предела;
+// у стены и у ската (нормаль от 0.6 до 0.9, откос в 45 градусов тоже "земля" по нормали) - если сдвиг
+// от начала шага не больше хода за кадр на скорости тела до удара плюс keptPoseMaxSpeed: выталкивание
+// на метры из откоса не берётся. Вертолёт идёт прежним откатом.
+bool MovingItem::CanKeepSubStepPose() {
+    const Vehicle* const vehicle = VehicleFromContactItem(this);
+    if (vehicle != nullptr && vehicle->mCopter != nullptr) {
+        return false;
+    }
+    for (const Vector3* row : {&mPosMatrixAlt.right, &mPosMatrixAlt.front, &mPosMatrixAlt.up, &mPosMatrixAlt.pos}) {
+        if (!std::isfinite(row->x) || !std::isfinite(row->y) || !std::isfinite(row->z)) {
+            return false;
+        }
+    }
+    // mLastContact хранит контакт прошлых под-шагов: без бита попадания в этом шаге контакта с землёй нет
+    if ((mContactFlags & kContactHit) == 0) {
+        return false;
+    }
+    // Скат, задетый в этом шаге: поза с него ограничена, как у стены
+    bool slope              = false;
+    const int32 lastContact = std::min(mSubStepIndex, static_cast<int32>(std::size(mSubStepContacts)) - 1);
+    for (int32 i = 0; i <= lastContact; ++i) {
+        const float nz = mSubStepContacts[i].mHitNormal.z;
+        slope          = slope || (nz > kSupportNormalZ && nz < ItemWallConst::flatGroundNormalZ);
+    }
+    if (mLastContact.mHitNormal.z > kSupportNormalZ && !slope) {
+        return true;
+    }
+    // Скорость до удара: после лобового удара в скат mVelocity уже срезана, а сдвиг позы за кадр остался большим
+    const double speed    = std::max({mVelocity.Length(), mPrevVelocity.Length(), mPreCollisionVelocity.Length()});
+    const double maxShift = (gItemWallSettings.keptPoseMaxSpeed + speed) * mFrameDt;
+    return (mPosMatrixAlt.pos - mPrevPosMatrix.pos).LengthSq() < maxShift * maxShift;
+}
+
 // Удар бортом о мир у машины на подвеске прикладывается на высоте центра масс. Точки
 // борта сидят низко, а инерция крена кузова мала: удар кренит машину, кузов ложится
 // на точки у дороги, и гладкий удар о дорогу гасит их ход вниз линейной скоростью -
@@ -1941,10 +1978,10 @@ Vector3 MovingItem::WallResponsePoint() const {
 void MovingItem::FinishStep(int32* out) {
     if (mSubStepIndex > mSubStepBudget + mSubStepBonus) {
         // Бюджет под-шагов исчерпан: поза откатывается на снимок прошлого кадра. Если
-        // последний под-шаг остановил сосед, берётся поза до точки касания с ним -
-        // откат на прошлый кадр замораживал бы машину, прижатую к соседу, целиком.
+        // последний под-шаг остановил сосед, стена или земля, берётся поза последнего
+        // под-шага - откат на прошлый кадр замораживал бы машину целиком.
         *out = 1;
-        if (HasItemContact()) {
+        if (HasItemContact() || CanKeepSubStepPose()) {
             mBlockA     = mBlockAlt;
             mPosMatrixA = mPosMatrixAlt;
         } else {
