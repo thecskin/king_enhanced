@@ -10,6 +10,7 @@
 #include "game/core/TheGame.h"           // полный тип: ctor'ы берут члены-реестры SyncGame
 #include "game/items/ContactCollector.h" // стековый сборщик контактов ветки слота 17
 #include "game/items/ItemWallCollision.h"
+#include "game/items/ItemWallSettings.h"
 #include "game/items/TreeBox.h"
 #include "game/tasks/viewer/Viewer.h"
 #include "game/vehicle/PhysicsSettings.h"
@@ -142,6 +143,11 @@ int32 CollectBoxPointContactsAll(MovingItem* self, Matrix* stepMatrix, ContactCo
             top    = pose.TransformPoint(pt);
             bottom = stepMatrix->TransformPoint(pt);
             room   = ResolveRoomForBoxSegment(static_cast<BlockContainer*>(root), &pose.pos, &top);
+            // Поза последнего шага оставляет точки перевёрнутой машины на самой поверхности: отрезок, начатый на ней или чуть ниже,
+            // поверхность не пересекает, и тело проваливается сквозь землю. Начало отрезка приподнимается над точкой.
+            if (IsOverturnedVehicle(self, pose)) {
+                top += gWorldUp * gItemWallSettings.overturnedSweepLift;
+            }
         }
         if (room == nullptr) {
             room = static_cast<BlockContainer*>(root); // читается до CreateNode
