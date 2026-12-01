@@ -17,6 +17,12 @@ void TraceGroundRef::Clear() {
     // mRoomBlock и mRoomModule не трогаются
 }
 
+void TraceGroundRef::Forget() {
+    Clear();
+    mRoomBlock  = nullptr;
+    mRoomModule = nullptr;
+}
+
 // 0x4BD730 - при непригодном типе формы mHitFaceId и mShapeGeometry остаются
 // от прошлого использования; читаются они только при пригодном mShapeType
 void TraceGroundRef::SetFromContact(const ColPoint* contact) {

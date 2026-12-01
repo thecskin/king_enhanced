@@ -24,7 +24,12 @@
 #include "game/core/GameBase.h" // GetFullPath (mGamePath - поле уровня GameBase)
 #include "game/core/ModuleLoadContext.h"
 #include "game/core/TheGame.h"
+#include "game/effects/AEffects.h"
+#include "game/effects/TaskDelayEff.h"
+#include "game/effects/drops/TaskDrops.h"
+#include "game/effects/traces/TraceManager.h"
 #include "game/items/MovingItem.h"
+#include "game/vehicle/VehicleList.h"
 #include "game/vrstate/ModuleRegistry.h"
 #include "game/world/GameModule.h"
 #include "game/world/NamedResourceStorage.h"
@@ -377,6 +382,24 @@ void SceneElement::UnloadModule(GameModule* module) {
     module->TraverseTree(UnlinkRoomDescCallback, &ctx);
 }
 
+// Перед удалением модуля все хранилища указателей на его блоки и геометрию, живущие дольше кадра, отпускаются:
+// комнаты предметов и машин, контакты колёс, отложенные эффекты кадра, привязки следов и брызг к земле. Читатели
+// (физика, очередь эффектов в следующем кадре) видят уже новое состояние, а к удалению модуля в рабочем потоке
+// ни одна проба до него не доходит
+static void DetachModuleReferences(const GameModule* module) {
+    MovingItem::MoveRoomsOutOfModule(module);
+    MoveVehiclesOutOfModule(module);
+    if (gTaskDelayEff) {
+        gTaskDelayEff->ForgetModule(module);
+    }
+    if (gTraceManager) {
+        gTraceManager->ForgetGround();
+    }
+    if (gTaskDrops) {
+        static_cast<TaskDrops*>(gTaskDrops)->ForgetGround();
+    }
+}
+
 // 0x5D99A0 - колбэк stage 0: для каждого name-режимного RoomDesc с разрешённой привязкой (mLinkedBlock)
 // выгружает модуль привязанного блока, снимает его из списка модулей и кладёт в кольцо ctx на отложенное
 // удаление (снесёт stage 1). Всегда -1 = полный обход
@@ -392,7 +415,7 @@ static int UnloadLinkedModuleCallback(BlockBase* block, void* context) {
     GameModule* module  = linked->mModule;
     SceneElement* owner = (SceneElement*)ctx->owner;
 
-    MovingItem::MoveRoomsOutOfModule(module);
+    DetachModuleReferences(module);
     ModuleRegistry* registry = owner->GetModuleRegistry();
     if (registry) {
         registry->NotifyUnloaded(module->mModuleName);
@@ -961,7 +984,7 @@ GameModule* SceneElement::LoadModuleAndSetRoom(const char* moduleName, const cha
 
     if (BlockRoom* const room = mCurrentRoom->GetRoom()) {
         GameModule* const roomModule = room->mModule;
-        MovingItem::MoveRoomsOutOfModule(roomModule);
+        DetachModuleReferences(roomModule);
         roomModule->TraverseTree(UnloadLinkedModuleCallback, &ctx);
         while (ctx.unloadRead != ctx.unloadWrite) {
             delete ctx.unloadRing[ctx.unloadRead];

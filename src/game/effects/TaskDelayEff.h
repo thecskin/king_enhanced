@@ -2,6 +2,7 @@
 #include "game/tasks/Task.h"
 
 class DelayedEffect;
+class GameModule;
 class TheGame;
 
 // 0x64C2D8 - очередь отложенных эффектов кадра: Process исполняет каждую запись
@@ -18,4 +19,7 @@ public:
 
     // 0x4BA100
     void Process() override;
+
+    // Перед удалением модуля: записи очереди, ссылающиеся на его блоки, отменяются
+    void ForgetModule(const GameModule* module);
 };
