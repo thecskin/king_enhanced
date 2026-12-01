@@ -65,6 +65,9 @@ public:
     // 0x4D46A0 - индекс сегмента тени вдоль дороги: count = (int)((t+1.75)*2/7), mShadowStep = t/count, возврат
     // count-1 (+1 при флагах игрока 0x80000/0x8000000; кламп mShadowSegIndex; при флаге 0x4000 - ShadowIndexFromParity)
     int CalcShadowStep(double t);
+    // Смещение центра слота lane от оси дороги. Шаг слотов берётся от дороги с полушириной fitHalfLane, если она уже
+    // той, по которой считан mShadowStep (CalcShadowStep): слот при этом не выше последнего, который на ней есть
+    double SlotOffset(int lane, double halfLane, double fitHalfLane) const;
     // 0x4D5FD0 - руление к точке пути: err = mAiPathPos - mAiPathTarget; команда = |err|*errGain - латеральный член
     // (curv*0.9|1.3 / mShadowStep, кламп +-0.5, мёртвая зона 0.05, при !(mAiLaneFlags&2) *= clamp(1-angle^2,>=0)*0.5,
     // / (2*max(0.1*speed, 0.5))) - угловой член (angle, мёртвая зона 0.1) -> SetAiSteerCommand
@@ -112,6 +115,10 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
 double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginScaled, double spacing, uint8 roadFlags, double followRef, double speed, int invert, int reduceFlag, double* outFollowDist, int* ioFlags, int* outMask, int* outLane, float lateralOffset);
 // Дистанция торможения занятой полосы (mAiStopDistance) по зазору до занявшей слот машины, возврату LaneDecision
 double BlockedStopDistance(double blockerGap);
+// Полуширина дороги, по которой строится целевая полоса: меньшая из дороги в pos и дороги в max(30 м, speed *
+// narrowLookahead) хода по маршруту. Внешняя полоса широкой дороги на узкой дороге впереди не существует, и без
+// упреждения сдвиг к полосе узкой дороги начинается только после узла
+double LaneFitHalfWidth(PlayerId player, const PositionId& pos, double halfLane, double speed, int againstRoad);
 // 0x4D5CD0 - целевая скорость (м/с) машины, заспавненной в VR-модуле vrId; без записи в поля AI. -1.0 - запроса
 // не существует (нет записи реестра, заспавненной машины, Car_V или водителя); 0.0 - флаг игрока 0x8000000 (стоп).
 // Побочный эффект - CalcShadowStep пишет mShadowStep/mShadowSegIndex. Вызыватель - prescribeAdvance: результат * dt

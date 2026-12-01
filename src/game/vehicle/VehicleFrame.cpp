@@ -187,7 +187,7 @@ int Vehicle_Run(Vehicle* veh, uint32* flags) {
         const double now = GetGameTickCount();
         const double gap = veh->mFarPoseTime ? now - *veh->mFarPoseTime : 0.0;
         const double dt  = gap > 0.0 ? gap : gTheGame->mGlobalRate;
-        double roadPart  = ((double)roadIdx + 0.5) * carData->mShadowStep;
+        double roadPart  = carData->SlotOffset(2 * roadIdx, rp.mRoadWidth * 0.5, LaneFitHalfWidth(playerId, pos, rp.mRoadWidth * 0.5, playerId->mSpeed, carData->mAiAgainstRoad));
         // Прошлая поза дальше ширины дороги - телепорт или возрождение: тело ставится сразу
         const bool teleported = std::fabs(prevX - roadPart) > rp.mRoadWidth;
         const double decay    = teleported ? 0.0 : std::exp(-dt / gFarLaneSettings.farLaneBlendTime);
