@@ -72,6 +72,7 @@ struct WindowState {
     int32 mReflectionLevel = 3;
     bool mSsr              = true;
     bool mPaint            = true;
+    bool mCabLight         = true;
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
@@ -173,6 +174,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mPaint           = gReflectionUserSettings.paint;
     state.mGameplay        = GameplayValues::Current();
     state.mInterface       = ReadInterfaceValues(gHudSettings);
+    state.mCabLight        = gGraphicsQuality.cabLight;
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -306,6 +308,9 @@ void DrawGraphicsTab(float width) {
         if (DisplayCombo("##reflections", state.mLevelItems, state.mReflectionLevel)) {
             sPending.mReflections = true;
         }
+    }
+    if (ShadowCheckbox(labels.mCabLight, "##cablight", &state.mCabLight, labels.mCabLightTip)) {
+        sPending.mSaveDisplay = true;
     }
 
     // Детализация и качество графики оригинала действуют с загрузки заезда
@@ -509,6 +514,7 @@ void ApplyGraphicsSettingsChanges() {
         gDisplaySettings.vsync    = state.mVsync;
         gDisplaySettings.noLod    = state.mNoLod;
         gGraphicsQuality.lighting = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
+        gGraphicsQuality.cabLight = state.mCabLight;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);

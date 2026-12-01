@@ -58,6 +58,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "Иконки и подписи",
     "Размер иконок и подписей на карте. 100% - автоматически: на экранах выше 1200 точек они растут вместе с экраном",
     "Свет",
+    "Свет кабины",
+    "Кабина освещена слабее мира за стеклом. Выключено - кабина светится, как в оригинале",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -110,6 +112,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "Icons and labels",
     "Size of the icons and labels on the map. 100% - automatic: on screens taller than 1200 pixels they grow with the screen",
     "Lighting",
+    "Cab light",
+    "The cab is lit less than the world outside. Off - the cab is lit as in the original",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
