@@ -28,6 +28,7 @@
 #include "game/world/CollisionQuery.h"
 #include "game/world/SharpNodeQuery.h"
 #include "math/EngineAxes.h"
+#include "test/harness/PhysicsProbe.h"
 #include "ui/menu/MenuControls.h"
 #include "ui/menu/MenuHost.h"
 
@@ -6489,6 +6490,7 @@ int CarVBase::SolverIterationStep(int /*placementMode - телом не испо
                     s.mRotVelocity      = s.mWorkingPose.TransformDir(s.mWorldAngVel);
                     mWheelImpulseLog[i] = (int)(colNorm[i].DotD(s.mLinVelocity - savedLin) * m_fMass + (double)mWheelImpulseLog[i]);
                     mWheelAirborne[i]   = 0;
+                    KING_PHYS_PROBE(WheelStop(this, i, s.mWheelContactPoint[i], colNorm[i], savedLin, s.mLinVelocity));
                 }
                 goto LABEL_82;
             }
