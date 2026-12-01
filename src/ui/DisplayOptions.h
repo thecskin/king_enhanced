@@ -125,7 +125,11 @@ float InterfaceOptionsWidth(const DisplayLabels& labels, float sliderWidth);
 
 // Вкладка "Свет" окна при запуске и окна настроек: пункты света кабины, тоннелей и стен
 // (graphics.quality). deferred - улучшенная графика: часть пунктов действует только при ней
-struct LightingValues {};
+struct LightingValues {
+    bool cabLight      = true;
+    bool dashBacklight = true;
+    bool cabWorldLight = true;
+};
 
 // Колонка шириной width, как у DrawGameplayOptions. true - значение изменено
 bool DrawLightingOptions(const DisplayLabels& labels, LightingValues& values, bool deferred, float width, void (*text)(const char*));
