@@ -9,6 +9,7 @@
 #include "game/vehicle/FarLaneSettings.h"
 #include "game/vehicle/carv/AbsSettings.h"
 #include "game/vehicle/carv/BlockedBrakeSettings.h"
+#include "game/vehicle/carv/LaneKeepSettings.h"
 #include "game/vehicle/carv/OncomingSettings.h"
 #include "game/weather/WeatherSettings.h"
 #include "graphics/RenderSettings.h"
@@ -42,6 +43,7 @@ void RegisterSections() {
     Registry::AddDev("farlane", gFarLaneSettings);
     Registry::AddDev("oncoming", gOncomingSettings);
     Registry::AddDev("blockedbrake", gBlockedBrakeSettings);
+    Registry::AddDev("lanekeep", gLaneKeepSettings);
 }
 
 } // namespace

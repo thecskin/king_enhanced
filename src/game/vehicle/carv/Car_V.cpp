@@ -21,6 +21,7 @@
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/VehicleRunTrace.h"
 #include "game/vehicle/carv/BlockedBrakeSettings.h"
+#include "game/vehicle/carv/LaneKeepSettings.h"
 #include "game/vehicle/carv/OncomingSettings.h"
 #include "game/vehicle/tech/TechData.h"
 #include "game/vrstate/ModuleRegistry.h"
@@ -60,13 +61,34 @@ int ShadowIndexFromParity(int a) {
     return (parity != 0) - 1;
 }
 
+namespace {
+
+// Минимальное упреждение: на малой скорости упреждение по времени слишком короткое для сдвига на другую полосу
+constexpr double kMinNarrowLookahead = 30.0;
+
+// Число сегментов тени на дороге с полушириной t
+int ShadowSegmentCount(double t) {
+    return (int)(int64)((t + 1.75) * (2.0 / 7.0));
+}
+
+} // namespace
+
+double LaneFitHalfWidth(PlayerId player, const PositionId& pos, double halfLane, double speed, int againstRoad) {
+    const double dist      = std::max(kMinNarrowLookahead, speed * gLaneKeepSettings.narrowLookahead);
+    double offset          = againstRoad != 0 ? -dist : dist;
+    const PositionId ahead = AdvancePositionForPlayer(player, pos, &offset, 0);
+    LocalRoadParameters rp;
+    GetRoadParameters(ahead, &rp);
+    return std::min(halfLane, rp.mRoadWidth * 0.5);
+}
+
 // 0x4D46A0 - индекс сегмента тени вдоль дороги и шаг mShadowStep
 int Car_V::CalcShadowStep(double t) {
     const PlayerId pid = mOwnerVehicle->mPlayerId;
     if (GetPlayerFlags(pid) & AI_Player::kFlagRacing) {
         return ShadowIndexFromParity(pid->mGridIndex);
     }
-    int count = (int)(int64)((t + 1.75) * (2.0 / 7.0));
+    int count = ShadowSegmentCount(t);
     int idx   = count;
     if (count) {
         idx         = count - 1;
@@ -84,6 +106,16 @@ int Car_V::CalcShadowStep(double t) {
         return idx;
     }
     return mShadowSegIndex;
+}
+
+double Car_V::SlotOffset(int lane, double halfLane, double fitHalfLane) const {
+    double step = mShadowStep;
+    if (fitHalfLane < halfLane) {
+        const int count = ShadowSegmentCount(fitHalfLane);
+        step            = count != 0 ? fitHalfLane / count : fitHalfLane;
+        lane            = std::min(lane, 2 * std::max(count - 1, 0));
+    }
+    return (double)(lane + 1) * step * 0.5;
 }
 
 // 0x4D5FD0 - руление к точке пути
@@ -799,7 +831,7 @@ void Car_V::Run() {
     SetPlayerLaneSlot(veh->mPlayerId, (int32)((double)mAiLaneSlot * 0.5));
     const double errGain         = RoadCurvatureAhead(pos, 15.0, veh->mPlayerId, mAiAgainstRoad);
     const double lateralSnapshot = mAiLateralOffset; // снят до добавки
-    mAiLateralOffset             = (double)(mAiLaneSlot + 1) * mShadowStep * 0.5 + mAiLateralOffset;
+    mAiLateralOffset             = SlotOffset(mAiLaneSlot, halfLane, LaneFitHalfWidth(veh->mPlayerId, pos, halfLane, mCurrentPlanarSpeed, mAiAgainstRoad)) + mAiLateralOffset;
 
     // Горизонтальный forward: mMatrix * gWorldFront покомпонентно во float, z
     // зануляется до нормализации

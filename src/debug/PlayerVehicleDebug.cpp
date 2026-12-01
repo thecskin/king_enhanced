@@ -26,6 +26,7 @@
 #include "game/vehicle/carv/AbsSettings.h"
 #include "game/vehicle/carv/BlockedBrakeSettings.h"
 #include "game/vehicle/carv/CarVBase.h"
+#include "game/vehicle/carv/LaneKeepSettings.h"
 #include "game/vehicle/carv/OncomingSettings.h"
 #include "game/vehicle/tech/TechData.h"
 #include "game/vehicle/tech/TechDataLoader.h"
@@ -636,6 +637,8 @@ void DrawPlayerVehicleSection() {
     gOncomingSettings.DrawUi();
     ImGui::SeparatorText("Занятая полоса трафика");
     gBlockedBrakeSettings.DrawUi();
+    ImGui::SeparatorText("Сужение дороги для трафика");
+    gLaneKeepSettings.DrawUi();
     Vehicle* const veh = PlayerVehicle();
     if (!veh) {
         ImGui::TextDisabled("Нет заезда");
