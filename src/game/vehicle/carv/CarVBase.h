@@ -1294,5 +1294,6 @@ double EngineDragEval(float rpm, float dragCoeff, float throttleDrag, float brak
 double ClampedLerp(int techIdUnused, float valueAt1, float valueAt0, float blend);
 
 // 0x4E7BED - импульсный солвер "мягкого" столкновения.
-// Общий с item-коллизией PerformItemWallSmoothCollision.
+// Общий с item-коллизией PerformItemWallSmoothCollision. Параметр invInertia - диагональ инерции тела
+// (так её и передают: mAngScale, mBoxInertia), не обратная; separating - выход: точка контакта расходится.
 void PerformSmoothCollision(const Vector3* colPoint, const Vector3* colNormal, const Matrix* bodyM, const Matrix* invBodyM, float mass, float bounce, float friction, const Vector3* linVel, const Vector3* angVel, const Vector3* invInertia, Vector3* outLinVel, Vector3* outAngVel, bool* separating = nullptr);

@@ -146,7 +146,7 @@ int32 CollectBoxPointContactsAll(MovingItem* self, Matrix* stepMatrix, ContactCo
             // Поза последнего шага оставляет точки перевёрнутой машины на самой поверхности: отрезок, начатый на ней или чуть ниже,
             // поверхность не пересекает, и тело проваливается сквозь землю. Начало отрезка приподнимается над точкой.
             if (IsOverturnedVehicle(self, pose)) {
-                top += gWorldUp * gItemWallSettings.overturnedSweepLift;
+                top += gWorldUp * ItemWallConst::overturnedSweepLift;
             }
         }
         if (room == nullptr) {
@@ -1242,8 +1242,8 @@ int MovingBoxResolveContactFull(MovingItem* self, Matrix* stepMatrix, float* fra
         // Точкой удара берётся центр всех касаний этого соседа по той же плоскости. Запись лучшего касания может быть и касанием
         // мира, у которого владелец - не предмет: владелец проверяется по реестру.
         MovingItem* const neighbourItem = MovingItem::ValidateRegistryPtr(static_cast<MovingItem*>(cc.mHitOwners[best]));
-        if (neighbourItem != nullptr && IsGroundVehicle(self) && IsGroundVehicle(neighbourItem) && std::fabs(bestNormal.z) < gPhysicsSettings.pairCentreMaxNormalZ &&
-            self->GetPosMatrix().up.z > gPhysicsSettings.pairCentreMinUpZ && neighbourItem->GetPosMatrix().up.z > gPhysicsSettings.pairCentreMinUpZ) {
+        if (neighbourItem != nullptr && IsGroundVehicle(self) && IsGroundVehicle(neighbourItem) && std::fabs(bestNormal.z) < PhysicsConst::pairCentreMaxNormalZ &&
+            self->GetPosMatrix().up.z > PhysicsConst::pairCentreMinUpZ && neighbourItem->GetPosMatrix().up.z > PhysicsConst::pairCentreMinUpZ) {
             Vector3 sum       = gZeroVector;
             float weightTotal = 0.0f;
             for (int32 i = 0; i < count; ++i) {

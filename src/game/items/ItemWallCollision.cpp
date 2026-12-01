@@ -188,8 +188,8 @@ struct ContactBody {
 // равен и противоположен), нормальная скорость сближения точек уходит в max(упругость *
 // скорость сближения, минимальная скорость расхождения), затем кулоновское трение между
 // телами по скорости скольжения точек. Нормаль направлена в первое тело.
-// Скорости не ограничиваются сверху: импульс определяется только скоростью сближения, у
-// вращения предел ClampCollisionVelocity.
+// Входные скорости ограничены (50 м/с, 10 рад/с), при настоящем сближении удар не прибавляет
+// энергии больше чем на 1%, у вращения предел ClampCollisionVelocity - как в прежнем пути.
 // Возврат false: точки уже расходятся быстрее нужного или импульс не определён.
 bool ApplyPairContactImpulse(MovingItem* item, const Vector3& point, const Vector3& normal, MovingItem* other) {
     if (!(item->mBoxMass > 0.0f) || !(other->mBoxMass > 0.0f)) {
@@ -198,11 +198,29 @@ bool ApplyPairContactImpulse(MovingItem* item, const Vector3& point, const Vecto
     const ContactBody b1(item, point);
     const ContactBody b2(other, point);
 
-    const Vector3 v1 = b1.PointVelocity(item->mVelocity, item->mAngularVelocity);
-    const Vector3 v2 = b2.PointVelocity(other->mVelocity, other->mAngularVelocity);
+    // Входные скорости ограничены, как в прежнем пути: 50 м/с и 10 рад/с
+    Vector3 lin1 = item->mVelocity;
+    Vector3 lin2 = other->mVelocity;
+    Vector3 ang1 = item->mAngularVelocity;
+    Vector3 ang2 = other->mAngularVelocity;
+    if (lin1.LengthSq() > 10000.0) {
+        ClampItemVector(lin1, lin1.LengthSq(), 50.0f);
+    }
+    if (lin2.LengthSq() > 10000.0) {
+        ClampItemVector(lin2, lin2.LengthSq(), 50.0f);
+    }
+    if (ang1.LengthSq() > 900.0) {
+        ClampItemVector(ang1, ang1.LengthSq(), 10.0f);
+    }
+    if (ang2.LengthSq() > 900.0) {
+        ClampItemVector(ang2, ang2.LengthSq(), 10.0f);
+    }
+
+    const Vector3 v1 = b1.PointVelocity(lin1, ang1);
+    const Vector3 v2 = b2.PointVelocity(lin2, ang2);
     const float vn   = (v1 - v2).Dot(normal);
 
-    const float target = std::max(-gPhysicsSettings.pairRestitution * vn, gPhysicsSettings.pairSeparationSpeed);
+    const float target = std::max(-gPhysicsSettings.pairRestitution * vn, PhysicsConst::pairSeparationSpeed);
     if (!(vn < target)) {
         return false;
     }
@@ -221,8 +239,8 @@ bool ApplyPairContactImpulse(MovingItem* item, const Vector3& point, const Vecto
     Vector3 dAng2 = spin2 * -impulse;
 
     if (gPhysicsSettings.pairFriction > 0.0f) {
-        const Vector3 after1 = b1.PointVelocity(item->mVelocity + dLin1, item->mAngularVelocity + dAng1);
-        const Vector3 after2 = b2.PointVelocity(other->mVelocity + dLin2, other->mAngularVelocity + dAng2);
+        const Vector3 after1 = b1.PointVelocity(lin1 + dLin1, ang1 + dAng1);
+        const Vector3 after2 = b2.PointVelocity(lin2 + dLin2, ang2 + dAng2);
         const Vector3 rel    = after1 - after2;
         const Vector3 slide  = rel - normal * rel.Dot(normal);
         const float slideLen = static_cast<float>(slide.Length());
@@ -246,10 +264,27 @@ bool ApplyPairContactImpulse(MovingItem* item, const Vector3& point, const Vecto
         return false;
     }
 
-    Vector3 newV1 = item->mVelocity + dLin1;
-    Vector3 newV2 = other->mVelocity + dLin2;
-    Vector3 newW1 = item->mAngularVelocity + dAng1;
-    Vector3 newW2 = other->mAngularVelocity + dAng2;
+    Vector3 newV1 = lin1 + dLin1;
+    Vector3 newV2 = lin2 + dLin2;
+    Vector3 newW1 = ang1 + dAng1;
+    Vector3 newW2 = ang2 + dAng2;
+
+    // Как в прежнем пути: удар не прибавляет энергии (больше чем на 1%). Минимальное расхождение у стоящих
+    // машин энергию прибавляет по замыслу, поэтому проверка только при настоящем сближении.
+    if (vn < -PhysicsConst::pairSeparationSpeed) {
+        const auto energy = [](const Vector3& v, const Vector3& w, const MovingItem* body) {
+            return (v.DotD(v) * body->mBoxMass + (body->mBoxInertia * w).DotD(w)) * 0.5;
+        };
+        const double before = energy(lin1, ang1, item) + energy(lin2, ang2, other);
+        const double after  = energy(newV1, newW1, item) + energy(newV2, newW2, other);
+        if (before > 0.0 && after / before > 1.01) {
+            const float scale = static_cast<float>(1.0 / (after / before + 0.1));
+            newV1 *= scale;
+            newV2 *= scale;
+            newW1 *= scale;
+            newW2 *= scale;
+        }
+    }
     ClampCollisionVelocity(&newW1);
     ClampCollisionVelocity(&newW2);
     item->SetV(&newV1, "item_item_col #1");
@@ -266,8 +301,9 @@ bool ApplyPairContactImpulse(MovingItem* item, const Vector3& point, const Vecto
 void ResolveItemItemCollision(MovingItem* item, ColPoint* col, MovingItem* other) {
     if (IsGroundVehicle(item) && IsGroundVehicle(other)) {
         // Нормаль смотрит в первое тело: (точка - центр) . n <= 0
+        // Нормаль смотрит от соседа к первому телу; по центрам, а не по точке касания: точка - центр касаний грани, и у центра тела знак по ней неустойчив
         Vector3 n = col->mHitNormal;
-        if ((col->mHitPoint - item->mCollisionPose.pos).DotD(n) > 0.0) {
+        if ((item->mCollisionPose.pos - other->mCollisionPose.pos).DotD(n) < 0.0) {
             n *= -1.0f;
         }
         ApplyPairContactImpulse(item, col->mHitPoint, n, other);
@@ -464,7 +500,7 @@ bool IsGroundVehicle(MovingItem* item) {
 }
 
 bool IsOverturnedVehicle(MovingItem* item, const Matrix& pose) {
-    return pose.up.z < gItemWallSettings.overturnedUpZ && IsGroundVehicle(item);
+    return pose.up.z < ItemWallConst::overturnedUpZ && IsGroundVehicle(item);
 }
 
 // 0x57E260. n = col->mHitNormal, P = col->mHitPoint + (col->mRadius + 0.001)*n;
@@ -558,7 +594,7 @@ int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, 
     const double a = std::fabs((dVector3(outLinVel) - dVector3(linVel)).Dot(dVector3(n)));
     float impulse  = static_cast<float>((a * mass + a * mass) / mass);
     if (IsOverturnedVehicle(item, bodyM)) {
-        impulse = static_cast<float>(a * gItemWallSettings.overturnedFriction);
+        impulse = static_cast<float>(a * ItemWallConst::overturnedFriction);
     }
 
     const float normalDot = outLinVel.Dot(n);

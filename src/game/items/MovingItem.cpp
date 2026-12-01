@@ -1674,7 +1674,7 @@ void MovingItem::MoveItem23(int32 flags, float dt) {
             pushDist = 0.0f;
             // Нижнее тело стопки уходит вбок по опоре на ту же глубину: иначе верхняя машина остаётся на нём
             const double sideLen = nxy.Length();
-            if (vehiclePair && sideLen > gPhysicsSettings.pairSidePushMinNormal && pushRaw > 0.0f) {
+            if (vehiclePair && sideLen > PhysicsConst::pairSidePushMinNormal && pushRaw > 0.0f) {
                 pushDir  = nxy / static_cast<float>(sideLen);
                 pushDist = static_cast<float>(pushRaw / sideLen);
             }
@@ -1812,7 +1812,7 @@ void MovingItem::MoveItem23(int32 flags, float dt) {
 
     // Жёсткий удар считает контакт качением шара по углу кузова: касательная скорость уходит во вращение и подброс.
     // У перевёрнутой машины, скользящей или падающей на бок и на крышу, его место занимает гладкий удар.
-    const bool overturnedVehicle = gItemWallSettings.overturnedSmoothHit && IsOverturnedVehicle(this, mCollisionPose);
+    const bool overturnedVehicle = IsOverturnedVehicle(this, mCollisionPose);
 
     // "Жёсткий" удар - только при полном наборе упорядоченных условий.
     if ((flags & kStepNoRoughHit) == 0 && !overturnedVehicle &&
@@ -1940,12 +1940,19 @@ bool MovingItem::CanKeepSubStepPose() {
     if ((mContactFlags & kContactHit) == 0) {
         return false;
     }
-    // Машину на колёсах держит подвеска: у неё выталкивание тоже не дальше хода за кадр
-    const bool uprightCar = IsGroundVehicle(this) && !IsOverturnedVehicle(this, mPosMatrixAlt);
-    if (mLastContact.mHitNormal.z > kSupportNormalZ && !uprightCar) {
+    // Скат (нормаль выше опорной, но не ровная земля), задетый в этом шаге, выталкивает тело на метры за кадр:
+    // откос в 45 градусов тоже "земля" по нормали. Такая поза берётся, как у стены: не дальше хода за кадр на
+    // скорости самого тела плюс keptPoseMaxSpeed. Ровная земля без предела.
+    bool slope              = false;
+    const int32 lastContact = std::min(mSubStepIndex, static_cast<int32>(std::size(mSubStepContacts)) - 1);
+    for (int32 i = 0; i <= lastContact; ++i) {
+        const float nz = mSubStepContacts[i].mHitNormal.z;
+        slope          = slope || (nz > kSupportNormalZ && nz < ItemWallConst::flatGroundNormalZ);
+    }
+    if (mLastContact.mHitNormal.z > kSupportNormalZ && !slope) {
         return true;
     }
-    const double maxShift = gItemWallSettings.keptPoseMaxSpeed * mFrameDt;
+    const double maxShift = (gItemWallSettings.keptPoseMaxSpeed + mVelocity.Length()) * mFrameDt;
     return (mPosMatrixAlt.pos - mPrevPosMatrix.pos).LengthSq() < maxShift * maxShift;
 }
 
@@ -1957,12 +1964,12 @@ bool MovingItem::IsWallAcrossBody(const Vector3& point, const Vector3& normal) {
     Vector3 corner       = point - mCollisionPose.right * static_cast<float>(2.0 * lateral);
     corner -= normal * static_cast<float>((corner - point).DotD(normal));
 
-    const float reach          = gItemWallSettings.frontalWallProbeReach;
+    const float reach          = ItemWallConst::frontalWallProbeReach;
     const Vector3 top          = corner + normal * reach;
     const Vector3 below        = corner - normal * reach;
     BlockContainer* const room = ResolveRoomForBoxSegment(static_cast<BlockContainer*>(GetBlock()), &mCollisionPose.pos, &top);
     // Стены зданий и тоннелей - объекты, склоны и скалы - геометрия: проба идёт по обоим, как проба точек кузова
-    const auto sameWall = [&](const Vector3& hitNormal) { return std::fabs(hitNormal.DotD(normal)) > gItemWallSettings.frontalNormalCos; };
+    const auto sameWall = [&](const Vector3& hitNormal) { return std::fabs(hitNormal.DotD(normal)) > ItemWallConst::frontalNormalCos; };
     Vector3 hitPoint    = gZeroVector;
     Vector3 hitNormal   = gZeroVector;
     if (ProbeObjSegmentHit(room, &top, &below, &hitPoint, &hitNormal) != 0 && sameWall(hitNormal)) {
@@ -1993,9 +2000,9 @@ Vector3 MovingItem::WallResponsePoint() {
         const double height = (point - mCollisionPose.pos).DotD(gWorldUp);
         return point - gWorldUp * static_cast<float>(height);
     }
-    const double edge = gItemWallSettings.frontalNormalCos;
+    const double edge = ItemWallConst::frontalNormalCos;
     if (front > edge && IsWallAcrossBody(point, normal)) {
-        const double axisShare = std::min(1.0, (front - edge) / std::max(gItemWallSettings.frontalFullCos - edge, 1e-3));
+        const double axisShare = std::min(1.0, (front - edge) / std::max(ItemWallConst::frontalFullCos - edge, 1e-3));
         const double lateral   = (point - mCollisionPose.pos).DotD(mCollisionPose.right);
         return point - mCollisionPose.right * static_cast<float>(lateral * axisShare * (1.0 - gItemWallSettings.frontalArmShare));
     }
