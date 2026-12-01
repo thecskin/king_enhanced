@@ -18,10 +18,11 @@
 #include "game/items/MovingBox.h"                      // ResolveRoomForBoxSegment
 #include "game/items/VrItems.h"
 #include "game/tasks/viewer/Viewer.h"                  // gViewerInstance - гейт диагностики set_V
+#include "game/vehicle/PhysicsSettings.h"
 #include "game/vehicle/Vehicle.h"
-#include "game/vehicle/VehicleGlobals.h"               // gViewProvider - адресат рассылок
+#include "game/vehicle/VehicleGlobals.h" // gViewProvider - адресат рассылок
 #include "game/vehicle/VehicleList.h"
-#include "game/vehicle/carv/Car_V.h"                   // Check_V / Check_V_len (валидаторы длины)
+#include "game/vehicle/carv/Car_V.h"     // Check_V / Check_V_len (валидаторы длины)
 #include "game/vrstate/ModuleRegistry.h"
 #include "game/vrstate/VrStateObj.h"
 #include "game/world/CollisionQuery.h" // FindRoomForSegment
@@ -1665,8 +1666,17 @@ void MovingItem::MoveItem23(int32 flags, float dt) {
         // Часть нормали контакта, касательная к опоре: (g x n) x g
         const Vector3 nxy = ground.Cross(pushDir).Cross(ground);
 
-        if (!(cosA >= -0.7)) {       // и при NaN
+        // Пара наземных машин: выталкивание ограничено, нижняя машина стопки уходит вбок. Остальные предметы идут по правилам оригинала.
+        const bool vehiclePair = neighbour != nullptr && IsGroundVehicle(this) && IsGroundVehicle(neighbour);
+
+        if (!(cosA >= -0.7)) { // и при NaN
             pushDist = 0.0f;
+            // Нижнее тело стопки уходит вбок по опоре на ту же глубину: иначе верхняя машина остаётся на нём
+            const double sideLen = nxy.Length();
+            if (vehiclePair && sideLen > gPhysicsSettings.pairSidePushMinNormal && pushRaw > 0.0f) {
+                pushDir  = nxy / static_cast<float>(sideLen);
+                pushDist = static_cast<float>(pushRaw / sideLen);
+            }
         } else if (!(cosA >= 0.0)) { // и при NaN
             // Длина считается в double.
             const double inv = 1.0 / nxy.Length();
@@ -1680,6 +1690,9 @@ void MovingItem::MoveItem23(int32 flags, float dt) {
             }
         }
 
+        if (vehiclePair) {
+            pushDist = std::min(pushDist, gPhysicsSettings.pairPushMaxSpeed * mFrameDt);
+        }
         mPosMatrixAlt.pos += pushDir * pushDist;
 
         if (Check_V(&mPosMatrixAlt.pos, 10000.0f)) {
