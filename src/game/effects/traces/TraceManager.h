@@ -84,6 +84,10 @@ public:
     // 0x4BCE60 - принять точку следа от колеса
     void AddPoint(const ColPoint* contact, float width, int32 slot, int32 layer);
 
+    // Перед удалением модуля: все слоты теряют привязки к земле. Из привязки не видно, какому модулю
+    // принадлежит геометрия (mRoomModule - модуль комнаты вида), поэтому сбрасываются все
+    void ForgetGround();
+
     // 0x4BD960 - выпустить четырёхугольник полосы между двумя точками слота: 6 вершин в буфер узла
     void EmitQuad(int32 slotIndex, int32 layer);
 

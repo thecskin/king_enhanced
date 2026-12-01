@@ -60,6 +60,13 @@ TraceManager::TraceManager(const char* prefix, TheGame* game, int32 capacity) {
     }
 }
 
+void TraceManager::ForgetGround() {
+    for (int32 i = 0; i < mCapacity; ++i) {
+        mSlots[i].mGround0.Forget();
+        mSlots[i].mGround1.Forget();
+    }
+}
+
 // 0x4BCD40 - узлы mNodes только зануляются: ими владеет дерево блоков,
 // они умирают вместе с mBlock
 TraceManager::~TraceManager() {

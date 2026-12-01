@@ -21,6 +21,9 @@ struct TraceGroundRef {
     BlockRoom* mRoomBlock {};
     GameModule* mRoomModule {}; // mRoomBlock->mModule
 
+    // Сброс привязки вместе с комнатой и модулем (Clear их оставляет)
+    void Forget();
+
     // 0x4BD6A0 - сброс привязки: точка, нормаль, тип, грань и геометрия в ноль, матрица в единичную.
     // mRoomBlock и mRoomModule не трогаются и переживают сброс устаревшими
     void Clear();

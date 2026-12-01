@@ -15,6 +15,9 @@ public:
     // 0x4B84C0 - DrawWetRoadLightReflection по сохранённым аргументам
     void Execute() override;
 
+    // Корень и комната подсказки - блоки мира: запись в выгружаемом модуле не рисуется
+    void ForgetModule(const GameModule* module) override;
+
 private:
     WetReflectionEffect(const Vector3* pos, float vBase, float width, const Vector3* dir, int32 texColumn, BlockContainer* root, const ColPoint* hint);
 
@@ -26,4 +29,5 @@ private:
     BlockContainer* mRoot;
     ColPoint mHint;
     int32 mHasHint;
+    bool mCancelled {};
 };

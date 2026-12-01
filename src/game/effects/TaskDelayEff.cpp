@@ -23,6 +23,14 @@ TaskDelayEff::~TaskDelayEff() {
     mQueue = nullptr;
 }
 
+void TaskDelayEff::ForgetModule(const GameModule* module) {
+    for (int32 i = 0; i < mCount; ++i) {
+        if (mQueue[i]) {
+            mQueue[i]->ForgetModule(module);
+        }
+    }
+}
+
 // Счётчик перечитывается на каждом шаге
 void TaskDelayEff::Process() {
     for (uint32 i = 0; i < static_cast<uint32>(mCount); ++i) {

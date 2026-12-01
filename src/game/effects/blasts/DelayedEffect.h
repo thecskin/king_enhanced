@@ -1,12 +1,16 @@
 #pragma once
 #include "core/common.h"
 
+class GameModule;
+
 // Записи очереди отложенных эффектов TaskDelayEff: Process исполняет каждую запись
 // и удаляет её через указатель на базу
 class DelayedEffect {
 public:
     virtual ~DelayedEffect() = default;
     virtual void Execute()   = 0;
+    // Перед удалением модуля: запись, держащая его блоки, отменяется (по умолчанию записи модуль не держат)
+    virtual void ForgetModule(const GameModule* /*module*/) {}
 
 protected:
     // Положить запись в очередь задачи (не больше 255 записей)

@@ -3,6 +3,7 @@
 #include "game/ai/PlayerId.h"
 
 class Car_V;
+class GameModule;
 class MovingBox;
 class MovingItem;
 class TheGame;
@@ -18,6 +19,11 @@ Vehicle* FindVehicleByTask(MovingBox* task);
 // 0x53F760 - машина по предмету контакта: только бокс машины (тип 2 с mBoxKind == 2),
 // иначе nullptr; без проверки по списку машин
 Vehicle* VehicleFromContactItem(MovingItem* item);
+
+// Перед удалением модуля: комнаты машин, нарисованных в другом модуле, переносятся в комнату их блока; контакты
+// колёс, ссылавшиеся на модуль, получают поверхность другого колеса той же машины или гасятся. Комнаты у машины
+// продублированы в физическом объекте, и каждый шаг переписывает ими предмет
+void MoveVehiclesOutOfModule(const GameModule* module);
 
 // 0x5426F0 - класс техники по индексу записи: 0 CARS, 1 LORRIES, 2 TRACTORS,
 // 3 SEMI-TRAILERS, 4 TRAILERS, 5 HELICOPTERS (индекс за пределами gTechDataCountCopy -> 0)
