@@ -4,6 +4,18 @@
 // состояние стадий (SceneShaderKey)
 #include "Common.slang"
 
+// SCENE_MOTION 1 - вариант с вектором движения в цель rhi::kSceneMotionTarget
+// (сглаживание по кадрам); без него стадии те же, что без сглаживания
+#ifndef SCENE_MOTION
+#define SCENE_MOTION 0
+#endif
+
+// SCENE_A2C 1 - вариант для цели с выборками (rhi::kSceneAlphaCoverage): цветовой
+// ключ и альфа-тест дают альфой долю закрытых выборок вместо discard
+#ifndef SCENE_A2C
+#define SCENE_A2C 0
+#endif
+
 struct Light {
     float4 diffuse;
     float4 specular;
@@ -19,6 +31,8 @@ struct Light {
 cbuffer SceneView : register(b0) {
     RHI_MATRIX gView;
     RHI_MATRIX gProj;
+    RHI_MATRIX gPrevViewProj;
+    float4 gViewMotion;
 };
 
 cbuffer SceneEnvironment : register(b1) {
@@ -64,6 +78,8 @@ cbuffer SceneObject : register(b3) {
     int4 gObjectFlags;
     float4 gEnvMatrix[4];
     float4 gEnvCamera;
+    RHI_MATRIX gPrevWorld;
+    float4 gObjectMotion;
 };
 
 cbuffer SceneFrame : register(b4) {
@@ -79,7 +95,67 @@ struct VSOut {
     float2 uv2 : TEXCOORD2;
     float2 uv3 : TEXCOORD3;
     float fog : TEXCOORD4;
+#if SCENE_MOTION
+    float4 motionCur : TEXCOORD5;
+    float4 motionPrev : TEXCOORD6;
+#endif
 };
+
+#if SCENE_MOTION
+// Вектор движения (rhi::SceneViewConstants): клип точки этого кадра без сдвига
+// проекции и клип той же точки в прошлом кадре
+float4 MotionCurrent(float4 clip) {
+    return float4(clip.xy - gViewMotion.xy * clip.w, clip.zw);
+}
+
+float4 MotionPrevious(float3 pos) {
+    return MulRow(MulRow(float4(pos, 1.0), gPrevWorld), gPrevViewProj);
+}
+
+// Ближе к плоскости глаза точка прошлого кадра не проецируется
+static const float kMotionMinW = 0.0001;
+
+// Выход цели движения: сдвиг в долях цели (ось v вниз), признак точки, вес - доля
+// смешивания цвета; прибавляемое (вес 0) вектор не трогает
+float4 MotionOut(float4 current, float4 previous, float alpha) {
+    float2 delta = current.xy / max(current.w, kMotionMinW) - previous.xy / max(previous.w, kMotionMinW);
+    return float4(delta * float2(0.5, -0.5), 1.0 + gViewMotion.z, gObjectMotion.x * alpha);
+}
+
+struct SceneOut {
+    float4 color : SV_Target0;
+    float4 motion : SV_Target1;
+};
+
+SceneOut SceneResult(VSOut i, float4 color) {
+    SceneOut o;
+    o.color  = color;
+    o.motion = MotionOut(i.motionCur, i.motionPrev, color.a);
+    return o;
+}
+#define SCENE_OUT SceneOut
+#define SCENE_TARGET
+#else
+float4 SceneResult(VSOut i, float4 color) {
+    return color;
+}
+#define SCENE_OUT float4
+#define SCENE_TARGET : SV_Target
+#endif
+
+#if SCENE_A2C
+// Ширина перехода уже этой - ровное место текстуры: там доля как у discard
+static const float kCoverageMinWidth = 1.0 / 1024.0;
+
+// Доля выборок по порогу: край прозрачности растянут на ширину пикселя (width -
+// fwidth значения), pass - проходит ли значение порог по правилу discard
+float Coverage(float value, float threshold, float width, bool pass) {
+    if (width < kCoverageMinWidth) {
+        return pass ? 1.0 : 0.0;
+    }
+    return saturate((value - threshold) / width + 0.5);
+}
+#endif
 
 float4 MaterialColor(int source, float4 material, float4 color1, float4 color2) {
     if (source == 1) {
@@ -103,7 +179,12 @@ VSOut WorldVertex(float3 pos, float3 normalIn, float4 diffuseIn, float4 specular
     o.fog = 1.0;
 
     float4 viewPos = MulRow(MulRow(float4(pos, 1.0), gWorld), gView);
-    o.pos          = RhiPosition(MulRow(viewPos, gProj));
+    float4 clip    = MulRow(viewPos, gProj);
+    o.pos          = RhiPosition(clip);
+#if SCENE_MOTION
+    o.motionCur  = MotionCurrent(clip);
+    o.motionPrev = MotionPrevious(pos);
+#endif
     if (fog) {
         o.fog = saturate((gFogRange.y - abs(viewPos.z)) / (gFogRange.y - gFogRange.x));
     }
@@ -214,7 +295,12 @@ VSOut ColorVertex(float3 pos, float4 diffuse, bool fog) {
     o.uv3          = float2(0.0, 0.0);
     o.fog          = 1.0;
     float4 viewPos = MulRow(MulRow(float4(pos, 1.0), gWorld), gView);
-    o.pos          = RhiPosition(MulRow(viewPos, gProj));
+    float4 clip    = MulRow(viewPos, gProj);
+    o.pos          = RhiPosition(clip);
+#if SCENE_MOTION
+    o.motionCur  = MotionCurrent(clip);
+    o.motionPrev = MotionPrevious(pos);
+#endif
     if (fog) {
         o.fog = saturate((gFogRange.y - abs(viewPos.z)) / (gFogRange.y - gFogRange.x));
     }
@@ -566,9 +652,11 @@ float4 BumpMatrix(int index) {
 float4 StageFromConstants(int index, float4 current, float4 texel, float4 diffuse) {
     int4 op  = gStageOp[index];
     int4 arg = gStageArg[index];
+#if !SCENE_A2C
     if (arg.w == 2 && texel.a < 0.5) {
         discard;
     }
+#endif
     return Stage(op.x, op.y, op.z, op.w, arg.x, arg.y, current, texel, diffuse, gTextureFactor);
 }
 
@@ -579,8 +667,25 @@ float2 BumpOffsetFromConstants(int index, float4 texel) {
     return BumpOffset(BumpMatrix(index), texel);
 }
 
+#if SCENE_A2C
+// Доля выборок цветового ключа стадий, которые исполняются (alpha и width - альфа
+// текстур стадий и её fwidth)
+float KeyCoverageFromConstants(float4 alpha, float4 width) {
+    float coverage = 1.0;
+    for (int index = 0; index < 4; ++index) {
+        if (gStageOp[index].x <= 1) {
+            break;
+        }
+        if (gStageArg[index].w == 2) {
+            coverage = min(coverage, Coverage(alpha[index], 0.5, width[index], alpha[index] >= 0.5));
+        }
+    }
+    return coverage;
+}
+#endif
+
 [shader("fragment")]
-float4 PSMain(VSOut i) : SV_Target {
+SCENE_OUT PSMain(VSOut i) SCENE_TARGET {
     float4 diffuse = i.diffuse;
     float4 current = diffuse;
     float4 white   = float4(1.0, 1.0, 1.0, 1.0);
@@ -600,6 +705,10 @@ float4 PSMain(VSOut i) : SV_Target {
     if (gStageArg[3].w == 0) {
         t3 = white;
     }
+#if SCENE_A2C
+    float4 keyAlpha = float4(t0.a, t1.a, t2.a, t3.a);
+    float4 keyWidth = fwidth(keyAlpha);
+#endif
     if (gStageOp[0].x > 1) {
         current = StageFromConstants(0, current, t0, diffuse);
         if (gStageOp[1].x > 1) {
@@ -612,15 +721,24 @@ float4 PSMain(VSOut i) : SV_Target {
             }
         }
     }
+#if SCENE_A2C
+    float coverage   = KeyCoverageFromConstants(keyAlpha, keyWidth);
+    float alphaWidth = fwidth(current.a);
+    if (gMatFlags.z != 0) {
+        coverage = min(coverage, Coverage(current.a, gAlphaRef.x, alphaWidth, current.a > gAlphaRef.x));
+    }
+    current.a = coverage;
+#else
     if (gMatFlags.z != 0 && current.a <= gAlphaRef.x) {
         discard;
     }
+#endif
     current.rgb = saturate(current.rgb + i.specular.rgb);
     current.rgb = lerp(gFogColor.rgb, current.rgb, i.fog);
     if (gDialTint.w > 0.0 && gStageArg[0].w != 0) {
         current.rgb = DialBacklight(i, current.rgb, t0.rgb);
     }
-    return current;
+    return SceneResult(i, current);
 }
 
 // --- GL: вариант под состояние стадий
@@ -675,7 +793,7 @@ Sampler2D tex1Full;
 Sampler2D tex2Full;
 
 [shader("fragment")]
-float4 PSVariant(VSOut i) : SV_Target {
+SCENE_OUT PSVariant(VSOut i) SCENE_TARGET {
     // Все выборки до первого discard: после него производные для выбора мип-уровня
     // в соседних пикселях не определены
     // Условия только на константах специализации - вложенными if: "&&" Slang
@@ -746,7 +864,31 @@ float4 PSVariant(VSOut i) : SV_Target {
         }
     }
 
-#if SCENE_DISCARD
+#if SCENE_A2C
+    float4 keyAlpha = float4(t0.a, t1.a, t2.a, t3.a);
+    float4 keyWidth = fwidth(keyAlpha);
+    float coverage  = 1.0;
+    if (STAGES > 0) {
+        if (S0_TEX == 2) {
+            coverage = min(coverage, Coverage(keyAlpha.x, 0.5, keyWidth.x, keyAlpha.x >= 0.5));
+        }
+    }
+    if (STAGES > 1) {
+        if (S1_TEX == 2) {
+            coverage = min(coverage, Coverage(keyAlpha.y, 0.5, keyWidth.y, keyAlpha.y >= 0.5));
+        }
+    }
+    if (STAGES > 2) {
+        if (S2_TEX == 2) {
+            coverage = min(coverage, Coverage(keyAlpha.z, 0.5, keyWidth.z, keyAlpha.z >= 0.5));
+        }
+    }
+    if (STAGES > 3) {
+        if (S3_TEX == 2) {
+            coverage = min(coverage, Coverage(keyAlpha.w, 0.5, keyWidth.w, keyAlpha.w >= 0.5));
+        }
+    }
+#elif SCENE_DISCARD
     if (STAGES > 0) {
         if (S0_TEX == 2) {
             if (t0.a < 0.5) {
@@ -793,7 +935,13 @@ float4 PSVariant(VSOut i) : SV_Target {
         current = Stage(S3_COLOR_OP, S3_COLOR_ARG1, S3_COLOR_ARG2, S3_ALPHA_OP, S3_ALPHA_ARG1, S3_ALPHA_ARG2, current, t3, diffuse, factor);
     }
 
-#if SCENE_DISCARD
+#if SCENE_A2C
+    float alphaWidth = fwidth(current.a);
+    if (ALPHA_TEST != 0) {
+        coverage = min(coverage, Coverage(current.a, gAlphaRef.x, alphaWidth, current.a > gAlphaRef.x));
+    }
+    current.a = coverage;
+#elif SCENE_DISCARD
     if (ALPHA_TEST != 0) {
         if (current.a <= gAlphaRef.x) {
             discard;
@@ -816,6 +964,6 @@ float4 PSVariant(VSOut i) : SV_Target {
             }
         }
     }
-    return current;
+    return SceneResult(i, current);
 }
 #endif

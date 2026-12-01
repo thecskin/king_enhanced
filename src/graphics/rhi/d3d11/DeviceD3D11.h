@@ -19,6 +19,7 @@ public:
     Backend GetBackend() const override { return Backend::D3D11; }
     NativeHandles GetNativeHandles() const override;
     bool SupportsSrgbViews() const override { return mDevice != nullptr; }
+    uint32 GetMaxSamples() const override { return mMaxSamples; }
 
     Buffer CreateBuffer(const BufferDesc& desc, const void* initialData) override;
     Texture CreateTexture(const TextureDesc& desc) override;
@@ -38,6 +39,7 @@ public:
     void UnmapTexture(Texture texture) override;
     void GenerateMips(Texture texture) override;
     void CopyTexture(Texture dst, Texture src) override;
+    void ResolveTexture(Texture dst, Texture src) override;
     bool MapReadback(Texture texture, MappedData* mapped) override;
     void UnmapReadback(Texture texture) override;
 
@@ -98,6 +100,7 @@ private:
         Format mFormat {};
         TextureType mType {};
         uint32 mFlags {};
+        uint32 mSamples {1};
     };
 
     // Цель окна - задний буфер, его вид пересоздаётся при смене размера и
@@ -190,6 +193,7 @@ private:
     ID3D11DeviceContext1* mContext1 {};
     // Привязка участков буфера констант и запись в него NoOverwrite (D3D 11.1, Windows 8+)
     bool mConstantOffsets {};
+    uint32 mMaxSamples {1};
     // Буферы слотов для ConstantStream без привязки участков
     ID3D11Buffer* mSlotConstants[kConstantSlots] {};
     uint32 mSlotConstantSizes[kConstantSlots] {};
@@ -217,7 +221,10 @@ private:
     std::vector<ProgramEntry> mPrograms;
     // Программа сцены на все состояния стадий: со светом и без, по вариантам
     // поверхности (номер варианта x kSceneProgramCount + программа)
-    Program mScenePrograms[kSceneProgramCount * kSceneSurfaceCount];
+    // По варианту поверхности, программе и вектору движения
+    Program mScenePrograms[2 * kSceneProgramCount * kSceneSurfaceCount];
+    // Прямые программы с долей выборок вместо discard (kSceneAlphaCoverage)
+    Program mSceneCoveragePrograms[kSceneProgramCount];
     std::vector<PipelineEntry> mPipelines;
     std::vector<ShaderEntry> mShaders;
     std::vector<InputLayoutEntry> mInputLayouts;

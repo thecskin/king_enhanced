@@ -52,8 +52,12 @@ ENTRIES = [
     Entry('line2d_ps', 'Quad2D.slang', 'PSLine', 'fragment', ('hlsl', 'gl')),
     Entry('capture2d_ps', 'Quad2D.slang', 'PSCapture', 'fragment', ('hlsl', 'gl')),
     Entry('frame_vs', 'Frame.slang', 'VSMain', 'vertex', ('hlsl', 'gl')),
+    Entry('frame_rect_vs', 'Frame.slang', 'VSRect', 'vertex', ('hlsl', 'gl')),
     Entry('frame_ps', 'Frame.slang', 'PSMain', 'fragment', ('hlsl', 'gl')),
     Entry('frame_sharp_ps', 'Frame.slang', 'PSSharp', 'fragment', ('hlsl', 'gl')),
+    Entry('frame_fxaa_ps', 'Frame.slang', 'PSFxaa', 'fragment', ('hlsl', 'gl')),
+    Entry('frame_taa_ps', 'TemporalAa.slang', 'PSTaa', 'fragment', ('hlsl', 'gl')),
+    Entry('frame_taa_sharpen_ps', 'TemporalAa.slang', 'PSTaaSharpen', 'fragment', ('hlsl', 'gl')),
     Entry('scene_color_vs', 'Scene3D.slang', 'VSColor', 'vertex', ('hlsl', 'gl'), defines={'SCENE_DISCARD': 0}),
     Entry('scene_mesh_vs', 'Scene3D.slang', 'VSMesh', 'vertex', ('hlsl', 'gl'), defines={'SCENE_DISCARD': 0}),
     Entry('scene_mesh_color_vs', 'Scene3D.slang', 'VSMeshColor', 'vertex', ('hlsl', 'gl'), defines={'SCENE_DISCARD': 0}),
@@ -108,6 +112,10 @@ GL_PROGRAMS = [
     ('Capture2D', 'quad2d_vs', 'capture2d_ps'),
     ('Frame', 'frame_vs', 'frame_ps'),
     ('FrameSharp', 'frame_vs', 'frame_sharp_ps'),
+    ('FrameFxaa', 'frame_vs', 'frame_fxaa_ps'),
+    ('FrameFxaaRect', 'frame_rect_vs', 'frame_fxaa_ps'),
+    ('FrameTaa', 'frame_vs', 'frame_taa_ps'),
+    ('FrameTaaSharpen', 'frame_vs', 'frame_taa_sharpen_ps'),
     ('Scene3DColor', 'scene_color_vs', 'scene_variant_ps'),
     ('Scene3DColor', 'scene_color_vs', 'scene_variant_discard_ps'),
     ('Scene3DMesh', 'scene_mesh_vs', 'scene_variant_ps'),
@@ -147,6 +155,29 @@ GL_PROGRAMS = [
 ] + [(program, vs, ps) for program, vs in (('Scene3DGColor', 'gbuf_color_vs'), ('Scene3DGMesh', 'gbuf_mesh_vs'), ('Scene3DGMeshColor', 'gbuf_mesh_color_vs'),
                                            ('Scene3DGMeshAnimated', 'gbuf_mesh_anim_vs'), ('Scene3DGMeshColorAnimated', 'gbuf_mesh_color_anim_vs'))
      for ps in ('gbuf_puddles_variant_ps', 'gbuf_water_variant_ps', 'hdr_water_variant_ps')]
+
+# Варианты сцены с вектором движения (сглаживание по кадрам): те же стадии с
+# SCENE_MOTION 1, имя с суффиксом _motion
+MOTION_SOURCES = ('Scene3D.slang', 'SceneDeferred.slang', 'SceneForwardHdr.slang')
+MOTION_SUFFIX = '_motion'
+
+
+def motion_entry(entry):
+    return Entry(entry.name + MOTION_SUFFIX, entry.source, entry.entry, entry.stage, entry.targets, entry.relaxed, dict(entry.defines, SCENE_MOTION=1), entry.profile, entry.es,
+                 entry.invariant)
+
+
+ENTRIES += [motion_entry(entry) for entry in ENTRIES if entry.source in MOTION_SOURCES]
+GL_PROGRAMS += [(program, vs + MOTION_SUFFIX, ps + MOTION_SUFFIX) for program, vs, ps in GL_PROGRAMS if program.startswith('Scene3D')]
+
+# Пиксельная стадия прямых программ сцены для цели с выборками (сглаживание msaa):
+# цветовой ключ и альфа-тест долей выборок вместо discard (SCENE_A2C 1), имя с
+# суффиксом _a2c; вершинные стадии и вариант без discard - общие с обычными программами
+A2C_SUFFIX = '_a2c'
+A2C_ENTRIES = ('scene_ps', 'scene_variant_discard_ps')
+ENTRIES += [Entry(entry.name + A2C_SUFFIX, entry.source, entry.entry, entry.stage, entry.targets, entry.relaxed, dict(entry.defines, SCENE_A2C=1), entry.profile, entry.es,
+                  entry.invariant) for entry in ENTRIES if entry.name in A2C_ENTRIES]
+GL_PROGRAMS += [(program, vs, ps + A2C_SUFFIX) for program, vs, ps in GL_PROGRAMS if ps == 'scene_variant_discard_ps']
 
 GL_VERSIONS = [('gl330', ['--version', '330', '--no-es']), ('es300', ['--version', '300', '--es'])]
 

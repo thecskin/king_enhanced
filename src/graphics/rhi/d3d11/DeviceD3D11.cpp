@@ -200,6 +200,18 @@ bool DeviceD3D11::Init(const WindowHandles& window) {
     mConstantOffsets = mContext1 && SUCCEEDED(mDevice->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &options, sizeof(options))) && options.ConstantBufferOffsetting &&
                        options.MapNoOverwriteOnDynamicConstantBuffer;
     DebugLog("D3D11: constant buffer offsets %s", mConstantOffsets ? "yes" : "no, copied per slot");
+    // Цель с выборками - цвет BGRA8 и глубина D24S8 сцены
+    mMaxSamples = 1;
+    for (UINT samples = 2; samples <= D3D11_MAX_MULTISAMPLE_SAMPLE_COUNT; samples *= 2) {
+        UINT colorLevels = 0;
+        UINT depthLevels = 0;
+        if (FAILED(mDevice->CheckMultisampleQualityLevels(DXGI_FORMAT_B8G8R8A8_UNORM, samples, &colorLevels)) || FAILED(mDevice->CheckMultisampleQualityLevels(DXGI_FORMAT_D24_UNORM_S8_UINT, samples, &depthLevels)) ||
+            colorLevels == 0 || depthLevels == 0) {
+            break;
+        }
+        mMaxSamples = samples;
+    }
+    DebugLog("D3D11: render targets with up to %u samples", mMaxSamples);
     mBackBuffer = Texture {mTextures.Add(TextureEntry {})};
     TargetEntry windowTarget;
     windowTarget.mColor[0]   = mBackBuffer;
@@ -239,6 +251,9 @@ void DeviceD3D11::Shutdown() {
     mSamplers.clear();
     mPrograms.clear();
     for (Program& program : mScenePrograms) {
+        program = {};
+    }
+    for (Program& program : mSceneCoveragePrograms) {
         program = {};
     }
     mPipelines.clear();
@@ -326,6 +341,11 @@ Texture DeviceD3D11::CreateTexture(const TextureDesc& desc) {
     if (!mDevice) {
         return {};
     }
+    const uint32 samples = desc.mSamples > 1 ? desc.mSamples : 1;
+    // Выборки - только у двумерной цели без мипов, которую шейдер не читает
+    if (samples > 1 && (desc.mType != TextureType::Tex2D || samples > mMaxSamples || (desc.mFlags & ~(kTextureRenderTarget | kTextureDepth)) != 0)) {
+        return {};
+    }
     const DxgiFormats formats = ToDxgi(desc.mFormat, desc.mFlags);
     const uint32 layers       = desc.mType == TextureType::Cube ? 6 : std::max<uint32>(desc.mLayers, 1);
     // Вид с явным описанием нужен бестиповой текстуре и массивам
@@ -333,10 +353,10 @@ Texture DeviceD3D11::CreateTexture(const TextureDesc& desc) {
     D3D11_TEXTURE2D_DESC texture {};
     texture.Width            = desc.mWidth;
     texture.Height           = desc.mHeight;
-    texture.MipLevels        = desc.mMipLevels;
+    texture.MipLevels        = samples > 1 ? 1 : desc.mMipLevels;
     texture.ArraySize        = layers;
     texture.Format           = formats.mTexture;
-    texture.SampleDesc.Count = 1;
+    texture.SampleDesc.Count = samples;
     if (desc.mType == TextureType::Cube) {
         texture.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
     }
@@ -361,11 +381,12 @@ Texture DeviceD3D11::CreateTexture(const TextureDesc& desc) {
         }
     }
     TextureEntry entry;
-    entry.mWidth  = desc.mWidth;
-    entry.mHeight = desc.mHeight;
-    entry.mFormat = desc.mFormat;
-    entry.mType   = desc.mType;
-    entry.mFlags  = desc.mFlags;
+    entry.mWidth   = desc.mWidth;
+    entry.mHeight  = desc.mHeight;
+    entry.mFormat  = desc.mFormat;
+    entry.mType    = desc.mType;
+    entry.mFlags   = desc.mFlags;
+    entry.mSamples = samples;
     if (FAILED(mDevice->CreateTexture2D(&texture, nullptr, &entry.mTexture))) {
         return {};
     }
@@ -377,13 +398,13 @@ Texture DeviceD3D11::CreateTexture(const TextureDesc& desc) {
     if (ok && (desc.mFlags & kTextureRenderTarget) && desc.mType == TextureType::Tex2D) {
         D3D11_RENDER_TARGET_VIEW_DESC view {};
         view.Format        = formats.mTarget;
-        view.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+        view.ViewDimension = samples > 1 ? D3D11_RTV_DIMENSION_TEXTURE2DMS : D3D11_RTV_DIMENSION_TEXTURE2D;
         ok                 = SUCCEEDED(mDevice->CreateRenderTargetView(entry.mTexture, explicitViews ? &view : nullptr, &entry.mTarget));
     }
     if (ok && (desc.mFlags & kTextureDepth) && desc.mType == TextureType::Tex2D) {
         D3D11_DEPTH_STENCIL_VIEW_DESC view {};
         view.Format        = formats.mTarget;
-        view.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+        view.ViewDimension = samples > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
         ok                 = SUCCEEDED(mDevice->CreateDepthStencilView(entry.mTexture, formats.mTexture != formats.mTarget ? &view : nullptr, &entry.mDepthView));
     }
     if (ok && (desc.mFlags & kTextureReadback)) {
@@ -491,9 +512,11 @@ Program DeviceD3D11::CreateProgramFromSource(const ShaderSourceD3D11& source) {
 Program DeviceD3D11::CreateSceneProgram(const SceneShaderKey& key) {
     const ProgramId id         = SceneProgramId(key);
     const SceneSurface surface = SceneSurfaceOf(key);
-    Program& program           = mScenePrograms[static_cast<uint32>(surface) * kSceneProgramCount + static_cast<uint32>(id)];
+    const bool motion          = (key.mFlags & kSceneMotion) != 0;
+    const bool coverage        = SceneUsesCoverage(key) && !motion && surface == SceneSurface::Plain;
+    Program& program           = coverage ? mSceneCoveragePrograms[static_cast<uint32>(id)] : mScenePrograms[((motion ? kSceneSurfaceCount : 0u) + static_cast<uint32>(surface)) * kSceneProgramCount + static_cast<uint32>(id)];
     if (!program.IsValid() && mDevice) {
-        program = CreateProgramFromSource(GetSceneShaderSourceD3D11(id, surface));
+        program = CreateProgramFromSource(GetSceneShaderSourceD3D11(id, surface, motion, coverage));
     }
     return program;
 }
@@ -530,7 +553,7 @@ ID3D11InputLayout* DeviceD3D11::GetInputLayout(const void* vertexCode, size_t ve
 
 // Выключенное смешивание с записью всех каналов - состояние по умолчанию
 ID3D11BlendState* DeviceD3D11::GetBlendState(const BlendState& blend) {
-    if (!blend.mEnable && blend.mWriteMask == kWriteAll) {
+    if (!blend.mEnable && blend.mWriteMask == kWriteAll && !blend.mAlphaToCoverage) {
         return nullptr;
     }
     const uint32 key = BlendKey(blend);
@@ -539,6 +562,7 @@ ID3D11BlendState* DeviceD3D11::GetBlendState(const BlendState& blend) {
         return found->second;
     }
     D3D11_BLEND_DESC desc {};
+    desc.AlphaToCoverageEnable             = blend.mAlphaToCoverage ? TRUE : FALSE;
     D3D11_RENDER_TARGET_BLEND_DESC& target = desc.RenderTarget[0];
     target.BlendEnable                     = blend.mEnable ? TRUE : FALSE;
     target.SrcBlend                        = ToD3D(blend.mSrcColor);
@@ -587,6 +611,7 @@ ID3D11RasterizerState* DeviceD3D11::GetRasterizerState(const RasterState& raster
     desc.DepthClipEnable         = raster.mDepthClip ? TRUE : FALSE;
     desc.DepthBias               = raster.mDepthBias;
     desc.SlopeScaledDepthBias    = raster.mSlopeBias;
+    desc.MultisampleEnable       = raster.mMultisample ? TRUE : FALSE;
     ID3D11RasterizerState* state = nullptr;
     mDevice->CreateRasterizerState(&desc, &state);
     mRasterizerStates.emplace_back(raster, state);
@@ -811,6 +836,19 @@ void DeviceD3D11::CopyTexture(Texture dst, Texture src) {
     }
 }
 
+void DeviceD3D11::ResolveTexture(Texture dst, Texture src) {
+    TextureEntry* const to   = mTextures.Get(dst.mId);
+    TextureEntry* const from = mTextures.Get(src.mId);
+    assert(!IsPassTexture(dst) && !IsPassTexture(src));
+    if (!to || !from || !to->mTexture || !from->mTexture) {
+        return;
+    }
+    assert(from->mSamples > 1 && to->mSamples == 1 && to->mType == TextureType::Tex2D && !IsDepthFormat(from->mFormat));
+    assert(from->mWidth == to->mWidth && from->mHeight == to->mHeight && from->mFormat == to->mFormat);
+    // Формат переноса - типизированный формат цели: текстура с видом sRGB бестиповая
+    mContext->ResolveSubresource(to->mTexture, 0, from->mTexture, 0, ToDxgi(to->mFormat, to->mFlags).mTarget);
+}
+
 bool DeviceD3D11::MapReadback(Texture texture, MappedData* mapped) {
     TextureEntry* const entry = mTextures.Get(texture.mId);
     if (!entry || !entry->mTexture || !entry->mStaging) {
@@ -875,8 +913,9 @@ bool DeviceD3D11::ResizeBackBuffer(uint32 width, uint32 height) {
 
 RenderTarget DeviceD3D11::CreateRenderTarget(const RenderTargetDesc& desc) {
     TargetEntry entry;
-    bool sized = false;
-    bool ok    = true;
+    bool sized     = false;
+    bool ok        = true;
+    uint32 samples = 1;
     // Размер вложения - размер его уровня мипа
     const auto checkSize = [&](const TextureEntry& texture, uint32 level) {
         const uint32 width  = std::max<uint32>(texture.mWidth >> level, 1);
@@ -884,9 +923,13 @@ RenderTarget DeviceD3D11::CreateRenderTarget(const RenderTargetDesc& desc) {
         if (!sized) {
             entry.mWidth  = width;
             entry.mHeight = height;
+            samples       = texture.mSamples;
             sized         = true;
         } else if (width != entry.mWidth || height != entry.mHeight) {
             DebugLog("D3D11: render target attachment is %ux%u, expected %ux%u", width, height, entry.mWidth, entry.mHeight);
+            ok = false;
+        } else if (texture.mSamples != samples) {
+            DebugLog("D3D11: render target attachment has %u samples, expected %u", texture.mSamples, samples);
             ok = false;
         }
     };

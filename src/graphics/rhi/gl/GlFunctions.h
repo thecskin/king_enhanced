@@ -105,11 +105,12 @@
     X(PFNGLDELETESYNCPROC, DeleteSync)
 
 // Только GL 3.3 core
-#define RHI_GL_DESKTOP_FUNCTIONS(X)                            \
-    X(decltype(&::glClearDepth), ClearDepth)                   \
-    X(decltype(&::glDepthRange), DepthRange)                   \
-    X(PFNGLDRAWELEMENTSBASEVERTEXPROC, DrawElementsBaseVertex) \
-    X(PFNGLDRAWRANGEELEMENTSBASEVERTEXPROC, DrawRangeElementsBaseVertex)
+#define RHI_GL_DESKTOP_FUNCTIONS(X)                                      \
+    X(decltype(&::glClearDepth), ClearDepth)                             \
+    X(decltype(&::glDepthRange), DepthRange)                             \
+    X(PFNGLDRAWELEMENTSBASEVERTEXPROC, DrawElementsBaseVertex)           \
+    X(PFNGLDRAWRANGEELEMENTSBASEVERTEXPROC, DrawRangeElementsBaseVertex) \
+    X(PFNGLTEXIMAGE2DMULTISAMPLEPROC, TexImage2DMultisample)
 
 // Только GLES 3.0
 #define RHI_GL_ES_FUNCTIONS(X)           \
@@ -130,6 +131,8 @@ struct GlFunctions {
     // них нет видов sRGB
     PFNGLTEXSTORAGE2DPROC TexStorage2D {};
     PFNGLTEXTUREVIEWPROC TextureView {};
+    // Текстура с выборками в GLES 3.1; в GLES 3.0 целей с выборками нет
+    PFNGLTEXSTORAGE2DMULTISAMPLEPROC TexStorage2DMultisample {};
 
     // Контекст должен быть текущим. false - нет хотя бы одной нужной функции
     // профиля (имя уходит в журнал)

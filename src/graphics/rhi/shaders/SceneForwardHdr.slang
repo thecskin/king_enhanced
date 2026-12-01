@@ -80,18 +80,32 @@ float4 HdrResult(GVSOut i, GStages s, float3 normal) {
     return float4(lerp(SrgbToLinear(gFogColor.rgb), color, fog), s.c1.a);
 }
 
+#if SCENE_MOTION
+// Цвет с вектором движения в цель kSceneMotionTarget
+SceneOut HdrOut(GVSOut i, float4 color) {
+    SceneOut o;
+    o.color  = color;
+    o.motion = MotionOut(i.motionCur, i.motionPrev, color.a);
+    return o;
+}
+#else
+float4 HdrOut(GVSOut i, float4 color) {
+    return color;
+}
+#endif
+
 [shader("fragment")]
-float4 PSForwardHdr(GVSOut i) : SV_Target {
+SCENE_OUT PSForwardHdr(GVSOut i) SCENE_TARGET {
     float3 normal = FacingNormal(i.normal.xyz, i.view.xyz);
     bool lit      = (gObjectFlags.x & kObjectLit) != 0;
-    return HdrResult(i, ShadeStages(i, float4(gMatDiffuse.rgb, LitAlpha()), lit), normal);
+    return HdrOut(i, HdrResult(i, ShadeStages(i, float4(gMatDiffuse.rgb, LitAlpha()), lit), normal));
 }
 
 #if RHI_GL
 [shader("fragment")]
-float4 PSForwardHdrVariant(GVSOut i) : SV_Target {
+SCENE_OUT PSForwardHdrVariant(GVSOut i) SCENE_TARGET {
     float3 normal = FacingNormal(i.normal.xyz, i.view.xyz);
     bool lit      = (gObjectFlags.x & kObjectLit) != 0;
-    return HdrResult(i, ShadeStagesVariant(i, float4(gMatDiffuse.rgb, LitAlpha()), lit), normal);
+    return HdrOut(i, HdrResult(i, ShadeStagesVariant(i, float4(gMatDiffuse.rgb, LitAlpha()), lit), normal));
 }
 #endif

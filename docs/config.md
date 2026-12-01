@@ -3,6 +3,35 @@
 У игры три места с настройками:
 
 | Где | Что там | Кто меняет |
+## Два вида настроек
+
+- **Выбор игрока** (`config::Scope::User`) - то, что меняет игрок: вывод, улучшенная графика, уровни теней и отражений, SSR, камера, экранное управление, порт сети. Один файл `config/settings.json`, его пишут окно выбора при старте, окно настроек графики и отладочная панель.
+- **Параметры разработчика** (`config::Scope::Dev`, по умолчанию) - то, что подбирается при разработке в отладочной панели: огни машин, погода, пыль, тонкие параметры теней и отражений, отложенное освещение, отладочные ключи рендера, частота рассылки сети. По файлу на подсистему, `config/dev/<раздел>.json`; файлы можно положить в поставку, игрок их обычно не трогает.
+
+Вид задаётся на всю структуру настроек: параметр шаблона `config::Section<T, config::Scope::User>`. Подсистема, у которой есть и то и другое, держит две структуры: `ShadowUserSettings` и `ShadowSettings`, `ReflectionUserSettings` и `ReflectionSettings`, `NetSettings` и `NetDevSettings`.
+
+Каталог `config` лежит рядом с `truck.ini`, в рабочем каталоге игры; на Android и iOS - в каталоге данных. Корень каждого файла - объект его корневой структуры.
+
+### config/settings.json
+
+Корень - `UserSettings` (`core/UserSettings.h`), группы - вложенные структуры:
+
+| Группа | Структура | Поля | Ключи |
+|---|---|---|---|
+| `graphics.display` | `DisplaySettings` (`core/DisplaySettings.h`) | монитор, размер кадра, окно, vsync, предел кадров, игра без фокуса, ролики на весь кадр, окно выбора при старте, бэкенд, без LOD | [graphics.md](graphics.md#вывод) |
+| `graphics.quality` | `GraphicsQualitySettings` (`core/UserSettings.h`) | `lighting` - улучшенная графика (deferred), `cleanTextureEdges` - чистые края полупрозрачных текстур, `antialiasing` - сглаживание, `taaSharpen` - резкость TAA, `msaaSamples` - число выборок MSAA | [graphics.md](graphics.md#вывод) |
+| `graphics.shadows` | `ShadowUserSettings` (`graphics/frame/ShadowUserSettings.h`) | `enabled`, `quality` | [shadows.md](shadows.md#ключи) |
+| `graphics.reflections` | `ReflectionUserSettings` (`graphics/frame/ReflectionUserSettings.h`) | `enabled`, `quality`, `ssr`, `paint` | [reflections.md](reflections.md#ключи) |
+| `camera` | `CameraSettings` (`game/tasks/viewer/CameraSettings.h`) | внешняя камера, угол обзора из кабины, глаз в высокой кабине | [game-core.md](game-core.md#камера-и-ввод-игрока) |
+| `traffic` | `TrafficSettings` (`game/vehicle/TrafficSettings.h`) | переход трафика в подробный режим | [game-core.md](game-core.md#камера-и-ввод-игрока) |
+| `controls` | `ControlsSettings` (`input/ControlsSettings.h`) | экранное управление | [platform.md](platform.md#джойстик-руль-геймпад-сенсорное-управление) |
+| `net` | `NetSettings` (`net/NetSettings.h`) | `port` | [state-and-network.md](state-and-network.md#сетевая-игра) |
+
+Код обращается к группам через ссылки на них: `gDisplaySettings`, `gGraphicsQuality`, `gShadowUserSettings`, `gReflectionUserSettings`, `gCameraSettings`, `gControlsSettings`, `gNetSettings` (`core/UserSettings.cpp`).
+
+### config/dev
+
+| Файл | Структура | Ключи |
 |---|---|---|
 | `truck.ini` | ключи оригинальной игры | меню оригинала ([platform.md](platform.md#настройки)) |
 | `config/settings.json` | настройки игрока: вывод, графика, камера, управление, сеть | окно выбора при старте, окно настроек графики, отладочная панель |

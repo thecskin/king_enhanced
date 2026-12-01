@@ -138,6 +138,10 @@ struct GVSOut {
     float2 uv1 : TEXCOORD1;
     float2 uv2 : TEXCOORD2;
     float2 uv3 : TEXCOORD3;
+#if SCENE_MOTION
+    float4 motionCur : TEXCOORD6;
+    float4 motionPrev : TEXCOORD7;
+#endif
 };
 
 #if SCENE_SURFACE != 0
@@ -293,7 +297,12 @@ float3 PuddleNormal(float3 normal, float2 world, float puddle) {
 GVSOut GVertex(float3 pos, float3 normalIn, float4 diffuse, bool fog) {
     GVSOut o;
     float4 viewPos = MulRow(MulRow(float4(pos, 1.0), gWorld), gView);
-    o.pos          = RhiPosition(MulRow(viewPos, gProj));
+    float4 clip    = MulRow(viewPos, gProj);
+    o.pos          = RhiPosition(clip);
+#if SCENE_MOTION
+    o.motionCur  = MotionCurrent(clip);
+    o.motionPrev = MotionPrevious(pos);
+#endif
     o.normal       = float4(MulRow(MulRow(float4(normalIn, 0.0), gWorld), gView).xyz, 0.0);
     o.view         = float4(viewPos.xyz, fog ? 1.0 : 0.0);
     o.diffuse      = diffuse;
@@ -405,6 +414,9 @@ struct GOut {
     float4 normal : SV_Target1;
     float4 fog : SV_Target2;
     float4 light : SV_Target3;
+#if SCENE_MOTION
+    float4 motion : SV_Target4;
+#endif
 };
 
 // Доля цвета без тумана
@@ -473,6 +485,9 @@ GOut GResult(GVSOut i, GStages s, float3 normal, bool lit, bool specular) {
     o.light     = float4(SrgbToLinear(saturate(s.base.rgb)), 1.0);
 #if SCENE_SURFACE == SCENE_SURFACE_WATER
     o.light.rgb += s.excess;
+#endif
+#if SCENE_MOTION
+    o.motion = MotionOut(i.motionCur, i.motionPrev, 1.0);
 #endif
     return o;
 }

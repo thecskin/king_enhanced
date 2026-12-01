@@ -13,6 +13,7 @@
 #include "platform/Window.h"
 #include "third_party/imgui/imgui.h"
 #include "ui/DisplayOptions.h"
+#include "ui/GraphicsOptions.h"
 #include "ui/hud/HudLayout.h"
 #include "ui/hud/HudSettings.h"
 #include "ui/menu/Menu.h"
@@ -75,12 +76,15 @@ struct WindowState {
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
+    GraphicsOptionValues mOptions;
     GameplayValues mGameplay;
     InterfaceValues mInterface;
     LightingValues mLighting;
     // Ползунок двигают: значение уже действует, файл пишется по отпусканию
     bool mGameplayUnsaved  = false;
     bool mInterfaceUnsaved = false;
+    // То же для параметров графики
+    bool mOptionsUnsaved = false;
 };
 
 // Выбор игрока ждёт ApplyGraphicsSettingsChanges: окно рисуется посреди вывода кадра
@@ -89,13 +93,15 @@ struct PendingChanges {
     bool mSaveDisplay   = false;
     bool mShadows       = false;
     bool mReflections   = false;
+    bool mOptions       = false;
+    bool mSaveOptions   = false;
     bool mGameplay      = false;
     bool mSaveGameplay  = false;
     bool mInterface     = false;
     bool mSaveInterface = false;
     bool mBack          = false;
 
-    bool Any() const { return mDisplay || mSaveDisplay || mShadows || mReflections || mGameplay || mSaveGameplay || mInterface || mSaveInterface || mBack; }
+    bool Any() const { return mDisplay || mSaveDisplay || mShadows || mReflections || mOptions || mSaveOptions || mGameplay || mSaveGameplay || mInterface || mSaveInterface || mBack; }
 };
 
 WindowState sState;
@@ -177,6 +183,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mLighting.dashBacklight = gGraphicsQuality.dashBacklight;
     state.mLighting.cabWorldLight = gGraphicsQuality.cabWorldLight;
     state.mLighting.tunnelLamps = gGraphicsQuality.tunnelLamps;
+    state.mOptions         = {gCameraSettings.cabFov, gDisplaySettings.fpsLimit, gDisplaySettings.runInBackground, gDisplaySettings.fitMovies, gGraphicsQuality.cleanTextureEdges, static_cast<int32>(gGraphicsQuality.antialiasing), gGraphicsQuality.taaSharpen, gGraphicsQuality.msaaSamples, static_cast<int32>(gFrameRenderer.GetMaxSamples())};
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -231,6 +238,8 @@ float LevelComboWidth(const DisplayLabels& labels) {
     }
     return text + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f;
 }
+
+void DrawShadowText(const char* text);
 
 void DrawGraphicsTab(float width) {
     WindowState& state          = sState;
@@ -324,6 +333,18 @@ void DrawGraphicsTab(float width) {
         if (ImGui::SliderInt("##quality", &state.mQuality, 0, kPercentMax, "%d%%", ImGuiSliderFlags_AlwaysClamp) && gMenuGraphics) {
             gMenuGraphics->SetGraphicsQuality(PercentToOriginal(state.mQuality));
         }
+    }
+
+    ImGui::Spacing();
+    // Подпись msaa - по выбору улучшенной графики, а где его нет (GLES) - по текущему кадру
+    state.mOptions.deferredLighting = gDisplaySettings.activeRenderApi != rhi::Backend::OpenGLES ? state.mDeferred : deferredNow;
+    if (DrawGraphicsOptions(GraphicsOptionLabelsFor(labels), state.mOptions, width, DrawShadowText)) {
+        sPending.mOptions     = true;
+        state.mOptionsUnsaved = true;
+    }
+    if (state.mOptionsUnsaved && !ImGui::IsAnyItemActive()) {
+        sPending.mSaveOptions = true;
+        state.mOptionsUnsaved = false;
     }
 }
 
@@ -528,13 +549,26 @@ void ApplyGraphicsSettingsChanges() {
             gReflectionUserSettings.paint = state.mPaint;
         }
     }
+    if (pending.mOptions) {
+        if (gCameraSettings.cabFov != state.mOptions.cabFov) {
+            gCameraSettings.cabFov = state.mOptions.cabFov;
+            ApplyCabFovSetting();
+        }
+        gDisplaySettings.fpsLimit          = state.mOptions.fpsLimit;
+        gDisplaySettings.runInBackground   = state.mOptions.runInBackground;
+        gDisplaySettings.fitMovies         = state.mOptions.fitMovies;
+        gGraphicsQuality.cleanTextureEdges = state.mOptions.cleanTextureEdges;
+        gGraphicsQuality.antialiasing      = static_cast<DisplaySettings::Antialiasing>(state.mOptions.antialiasing);
+        gGraphicsQuality.taaSharpen        = state.mOptions.taaSharpen;
+        gGraphicsQuality.msaaSamples       = state.mOptions.msaaSamples;
+    }
     if (pending.mGameplay) {
         state.mGameplay.Apply();
     }
     if (pending.mInterface) {
         ApplyInterface();
     }
-    if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveGameplay || pending.mSaveInterface) {
+    if (pending.mDisplay || pending.mSaveDisplay || pending.mShadows || pending.mReflections || pending.mSaveOptions || pending.mSaveGameplay || pending.mSaveInterface) {
         SaveSettings();
     }
     // Выход тем же путём, что и переход к другому пункту главного меню: он же пишет grf и dtl в ini
