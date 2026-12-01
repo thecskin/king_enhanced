@@ -126,10 +126,11 @@ void Car_V::SteerTowardPoint(double errGain, double lateral, double roadAngle) {
 
     double latTerm = lateral * ((lateral > 0.0) ? 1.3 : 0.9); // !(>0) вкл. NaN
     latTerm /= mShadowStep;
-    if (!(latTerm >= -0.5)) {                                 // < -0.5 или NaN
-        latTerm = -0.5;
-    } else if (latTerm > 0.5) {
-        latTerm = 0.5;
+    const double limit = gLaneKeepSettings.lateralLimit;
+    if (!(latTerm >= -limit)) { // < -limit или NaN
+        latTerm = -limit;
+    } else if (latTerm > limit) {
+        latTerm = limit;
     } else if (!(std::fabs(latTerm) >= 0.05)) { // мёртвая зона
         latTerm = 0.0;
     }
