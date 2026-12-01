@@ -170,7 +170,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mReflectionLevel = GetReflectionLevel();
     state.mSsr             = gReflectionUserSettings.ssr;
     state.mPaint           = gReflectionUserSettings.paint;
-    state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke, gSimulationSettings.fixedStep};
+    state.mGameplay        = GameplayValues::Current();
     state.mInterface       = ReadInterfaceValues(gHudSettings);
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
@@ -514,16 +514,7 @@ void ApplyGraphicsSettingsChanges() {
         }
     }
     if (pending.mGameplay) {
-        gCameraSettings.chaseSmoothing   = state.mGameplay.chaseSmoothing;
-        gCameraSettings.chaseRotateSpeed = state.mGameplay.chaseRotateSpeed;
-        gCameraSettings.highCabinEye     = state.mGameplay.highCabinEye;
-        gCameraSettings.cabZoom          = state.mGameplay.cabZoom;
-        gTrafficSettings.earlyDetail     = state.mGameplay.earlyTraffic;
-        gCameraSettings.trailerFraming   = state.mGameplay.trailerFraming;
-        gTrafficSettings.density         = state.mGameplay.trafficDensity;
-        gCareerSettings.licenceMovieOnce = state.mGameplay.licenceMovieOnce;
-        gEffectsUserSettings.tyreSmoke   = state.mGameplay.tyreSmoke;
-        gSimulationSettings.fixedStep    = state.mGameplay.fixedStep;
+        state.mGameplay.Apply();
     }
     if (pending.mInterface) {
         ApplyInterface();
