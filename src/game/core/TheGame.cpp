@@ -79,6 +79,7 @@
 #include "game/world/CollisionQuery.h"
 #include "game/world/GameModule.h"       // FindGameModule/AddGameModule
 #include "game/world/NamedResourceStorage.h"
+#include "game/world/PaintedLamps.h"
 #include "game/world/Room.h"
 #include "game/world/RoomRenderParams.h"
 #include "graphics/GfxSurface.h" // GraphicsPalette, ConvertRGB
@@ -1348,6 +1349,7 @@ void TheGame::OnSessionEnd() {
     gViewerInstance = nullptr;
     gCabLight.Reset();
     gDashBacklight.Reset();
+    gPaintedLamps.Reset();
     // Сброс списка машин и рантайм-состояния CabChan
     ShutdownGameSessionVehicles();
 

@@ -179,6 +179,7 @@ bool RunDisplayDialog(const char* commandLine) {
     choice.cabLight         = gGraphicsQuality.cabLight;
     choice.dashBacklight    = gGraphicsQuality.dashBacklight;
     choice.cabWorldLight    = gGraphicsQuality.cabWorldLight;
+    choice.tunnelLamps = gGraphicsQuality.tunnelLamps;
     switch (platform::RunDisplayDialog(monitors, choice)) {
         case platform::DisplayDialogResult::Accepted:
             if (choice.monitor != s.activeMonitor) {
@@ -216,6 +217,7 @@ bool RunDisplayDialog(const char* commandLine) {
             gGraphicsQuality.cabLight        = choice.cabLight;
             gGraphicsQuality.dashBacklight   = choice.dashBacklight;
             gGraphicsQuality.cabWorldLight   = choice.cabWorldLight;
+            gGraphicsQuality.tunnelLamps = choice.tunnelLamps;
             SaveSettings();
             return true;
         case platform::DisplayDialogResult::Cancelled:

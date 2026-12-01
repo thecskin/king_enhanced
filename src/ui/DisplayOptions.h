@@ -69,6 +69,8 @@ struct DisplayLabels {
     const char* mDashBacklightTip;
     const char* mCabWorldLight;
     const char* mCabWorldLightTip;
+    const char* mTunnelLamps;
+    const char* mTunnelLampsTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
@@ -129,6 +131,7 @@ struct LightingValues {
     bool cabLight      = true;
     bool dashBacklight = true;
     bool cabWorldLight = true;
+    bool tunnelLamps = true;
 };
 
 // Колонка шириной width, как у DrawGameplayOptions. true - значение изменено

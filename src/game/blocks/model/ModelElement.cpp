@@ -170,6 +170,9 @@ int ModelElement::Render(int renderFlags, Renderer* renderer) {
     if (!mDashFaces.empty()) {
         gDashBacklight.OnElementDrawn(*this, *renderer);
     }
+    if (!mPaintedLamps.empty()) {
+        gPaintedLamps.NoteDrawn(*this, *renderer);
+    }
 
     Material* mat = &renderer->mMaterials[mMaterialId];
     int statIdx   = mat->mFlags & MATERIAL_HAS_TEXTURE;
