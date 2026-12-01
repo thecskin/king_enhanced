@@ -12,6 +12,9 @@
 #include "game/items/MovingBox.h"
 #include "game/road/LocalRoadParameters.h"
 #include "game/road/Road.h"
+#include "game/road/RoadGlobals.h"
+#include "game/road/WayModule.h"
+#include "game/tasks/TaskTvCamera.h"
 #include "game/tasks/viewer/OrbitCamera.h"
 #include "game/tasks/viewer/Viewer.h"
 #include "game/vehicle/Vehicle.h"
@@ -35,6 +38,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
+#include <queue>
+#include <unordered_map>
 
 #ifdef _WIN32
 #include <stdlib.h>
@@ -426,6 +432,12 @@ void TestHarness::RunStep(const ScenarioStep& step) {
         }
     } else if (command == "teleport") {
         Teleport(step);
+    } else if (command == "goto") {
+        Goto(step);
+    } else if (command == "dumpmap") {
+        DumpMap();
+    } else if (command == "probe") {
+        Probe(arg);
     } else if (command == "quit") {
         Quit();
     }
@@ -482,6 +494,215 @@ void TestHarness::Teleport(const ScenarioStep& step) {
     if (mLog) {
         fprintf(mLog, "teleport g%u failed: no loaded room toward %.1f %.1f\n", game, step.mX, step.mY);
     }
+}
+
+// Путь по дорожной сети к цели (x, y [, z]): машина встаёт на самую дальнюю точку пути, до которой
+// все комнаты загружены; метки подгрузки модулей срабатывают у машины, поэтому команду повторяют,
+// пока в журнале не появится arrived. На последнем шаге - обычный teleport в цель
+void TestHarness::Goto(const ScenarioStep& step) {
+    Vehicle* const vehicle = gViewerInstance ? gViewerInstance->mAttachedVehicle : nullptr;
+    if (!vehicle || step.mNumberCount < 2 || gNodes.empty()) {
+        Teleport(step);
+        return;
+    }
+    const Vector3 from = vehicle->GetTaskPosMatrix().pos;
+    auto nearest       = [](float x, float y) {
+        size_t best = 0;
+        double bd   = 1e30;
+        for (size_t i = 0; i < gNodes.size(); ++i) {
+            const double dx = gNodes[i]->mPos.x - x;
+            const double dy = gNodes[i]->mPos.y - y;
+            const double d  = dx * dx + dy * dy;
+            if (d < bd) {
+                bd   = d;
+                best = i;
+            }
+        }
+        return best;
+    };
+    const size_t src = nearest(from.x, from.y);
+    std::unordered_map<const dNode*, size_t> index;
+    for (size_t i = 0; i < gNodes.size(); ++i) {
+        index[gNodes[i]] = i;
+    }
+    std::vector<double> dist(gNodes.size(), 1e30);
+    std::vector<std::pair<size_t, dRoad*>> prev(gNodes.size(), {SIZE_MAX, nullptr});
+    std::priority_queue<std::pair<double, size_t>, std::vector<std::pair<double, size_t>>, std::greater<>> queue;
+    dist[src] = 0.0;
+    queue.push({0.0, src});
+    while (!queue.empty()) {
+        const auto [d, n] = queue.top();
+        queue.pop();
+        if (d > dist[n]) {
+            continue;
+        }
+        auto relax = [&](dRoad* road, dNode* other) {
+            const auto it = other ? index.find(other) : index.end();
+            if (it != index.end() && d + road->mLength < dist[it->second]) {
+                dist[it->second] = d + road->mLength;
+                prev[it->second] = {n, road};
+                queue.push({dist[it->second], it->second});
+            }
+        };
+        for (dRoad* road : gNodes[n]->mList14) {
+            relax(road, road->mEndNode);
+        }
+        for (dRoad* road : gNodes[n]->mList20) {
+            relax(road, road->mStartNode);
+        }
+    }
+    // цель - достижимый узел, ближайший к (x, y)
+    size_t dst = src;
+    double bd  = 1e30;
+    for (size_t i = 0; i < gNodes.size(); ++i) {
+        const double dx = gNodes[i]->mPos.x - step.mX;
+        const double dy = gNodes[i]->mPos.y - step.mY;
+        if (dist[i] < 1e29 && dx * dx + dy * dy < bd) {
+            bd  = dx * dx + dy * dy;
+            dst = i;
+        }
+    }
+    if (src == dst || prev[dst].first == SIZE_MAX) {
+        Teleport(step);
+        return;
+    }
+    std::vector<std::pair<size_t, dRoad*>> steps; // (узел назначения, дорога), от цели к началу
+    for (size_t n = dst; n != src; n = prev[n].first) {
+        steps.push_back({n, prev[n].second});
+    }
+    struct Sample {
+        Vector3 pos;
+        const char* room;
+    };
+    std::vector<Sample> samples;
+    for (auto it = steps.rbegin(); it != steps.rend(); ++it) {
+        dRoad* const road = it->second;
+        std::vector<Sample> part;
+        for (dRoadSegmentBase* seg : road->mSegments) {
+            const int32 count = seg->VectorCount();
+            const char* room  = seg->mRoom && !seg->mRoom->mName.empty() ? seg->mRoom->mName.data() : "";
+            for (int32 id = 0; id < count; ++id) {
+                const dVector3 p = seg->GetPointAt(0.0, id);
+                part.push_back({{static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)}, room});
+            }
+            const dVector3 p = seg->GetPointAt(1.0, count - 1);
+            part.push_back({{static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)}, room});
+        }
+        if (road->mEndNode == gNodes[it->first]) {
+            samples.insert(samples.end(), part.begin(), part.end());
+        } else {
+            samples.insert(samples.end(), part.rbegin(), part.rend());
+        }
+    }
+    size_t last     = 0;
+    BlockBase* room = nullptr;
+    for (size_t i = 0; i < samples.size(); ++i) {
+        BlockBase* const block = BlockContainer::FindBlockByName(nullptr, samples[i].room);
+        if (!block) {
+            break;
+        }
+        last = i;
+        room = block;
+    }
+    if (last + 1 >= samples.size()) {
+        Teleport(step);
+        return;
+    }
+    // Метка подгрузки срабатывает, когда камера в её объёме: на повторах машина обходит
+    // последние точки загруженного пути, а не стоит на краю
+    static uint32 sCycle = 0;
+    last -= std::min<size_t>(sCycle++ % 6, last);
+    BlockBase* const lastRoom = BlockContainer::FindBlockByName(nullptr, samples[last].room);
+    room                      = lastRoom ? lastRoom : room;
+    const Sample& at          = samples[last];
+    const Sample& next        = samples[last + 1];
+    const Sample& back        = samples[last > 0 ? last - 1 : 0];
+    const Vector3 dir         = last > 0 ? at.pos - back.pos : next.pos - at.pos;
+    const float yaw           = static_cast<float>(-std::atan2(static_cast<double>(dir.x), static_cast<double>(dir.y)));
+    Vector3 pos               = at.pos;
+    const Vector3 probe       = {pos.x, pos.y, pos.z + 0.5f};
+    room                      = ResolveRoomForBoxSegment(static_cast<BlockContainer*>(room), &pos, &probe);
+    const Matrix pose         = Matrix::FromPosAndAngles(probe, yaw, 0.0f, 0.0f);
+    vehicle->SetVelocity(&gZeroVector);
+    vehicle->SetAngularVelocity(&gZeroVector);
+    vehicle->PlaceAtPose(room, &pose, 0);
+    gOrbitCamera.Reset();
+    if (mLog) {
+        fprintf(mLog, "goto g%u partial room %s pos %.1f %.1f %.1f yaw %.0f sample %u of %u\n", GetGameFrame(), room->mName, probe.x, probe.y, probe.z, yaw / kDegToRad, static_cast<uint32>(last), static_cast<uint32>(samples.size()));
+    }
+}
+
+// Вся дорожная сеть в файл map.txt: узлы, сегменты (комната, модуль, длина, три точки), чтобы
+// искать места для сцен (тоннели, прямые, развязки)
+void TestHarness::DumpMap() {
+    FILE* f = fopen((mOutDir + "/map.txt").c_str(), "w");
+    if (!f) {
+        return;
+    }
+    for (dNode* node : gNodes) {
+        fprintf(f, "node %d %s flags %x pos %.1f %.1f %.1f roads %u %u\n", node->mId, node->mName.empty() ? "" : node->mName.data(), node->mFlags, node->mPos.x, node->mPos.y, node->mPos.z, static_cast<uint32>(node->mList14.size()), static_cast<uint32>(node->mList20.size()));
+    }
+    for (dRoad* road : gRoads) {
+        for (dRoadSegmentBase* seg : road->mSegments) {
+            const int32 count = seg->VectorCount();
+            if (count <= 0) {
+                continue;
+            }
+            const dVector3 a = seg->GetPointAt(0.0, 0);
+            const dVector3 m = seg->GetPointAt(0.5, count / 2);
+            const dVector3 b = seg->GetPointAt(1.0, count - 1);
+            const double w   = seg->mWidthRange.empty() ? 0.0 : seg->mWidthRange.front();
+            fprintf(f, "seg road %d seg %d room %s module %s flags %x class %d width %.1f len %.1f a %.1f %.1f %.1f m %.1f %.1f %.1f b %.1f %.1f %.1f\n", seg->mRoadIdx, seg->mSegIdx, seg->mRoom && !seg->mRoom->mName.empty() ? seg->mRoom->mName.data() : "-", seg->mModule && !seg->mModule->mName.empty() ? seg->mModule->mName.data() : "-", seg->mFlags, seg->mTrafficClass, w, seg->TotalLength(), a.x, a.y, a.z, m.x, m.y, m.z, b.x, b.y, b.z);
+        }
+    }
+    fclose(f);
+    if (mLog) {
+        fprintf(mLog, "dumpmap roads %u nodes %u\n", static_cast<uint32>(gRoads.size()), static_cast<uint32>(gNodes.size()));
+    }
+}
+
+// Строка probe в журнал: место машины игрока, свободные расстояния по лучам коллизии (вверх,
+// влево, вправо, вперёд, назад; потолок и стены) и число ламп тоннелей
+void TestHarness::Probe(const char* tag) {
+    Vehicle* const vehicle = gViewerInstance ? gViewerInstance->mAttachedVehicle : nullptr;
+    if (!vehicle || !mLog) {
+        return;
+    }
+    const Matrix pose     = vehicle->GetTaskPosMatrix();
+    BlockRoom* const room = static_cast<BlockRoom*>(vehicle->GetTask()->GetRoot());
+    const Vector3 from    = pose.pos + pose.up * 1.5f;
+    struct Ray {
+        const char* name;
+        Vector3 dir;
+        float reach;
+    };
+    const Ray rays[] = {{"up", pose.up, 40.0f}, {"left", pose.right * -1.0f, 40.0f}, {"right", pose.right, 40.0f}, {"front", pose.front, 80.0f}, {"back", pose.front * -1.0f, 80.0f}};
+    // те же боковые лучи с высоты 10 м: стена, одинаково близкая внизу и вверху, вертикальна
+    const Vector3 high = from + pose.up * 10.0f;
+    const Ray sides[]  = {{"leftHi", pose.right * -1.0f, 40.0f}, {"rightHi", pose.right, 40.0f}};
+    fprintf(mLog, "probe g%u %s room %s pos %.1f %.1f %.1f yaw %.0f", GetGameFrame(), tag, room && room->mName ? room->mName : "-", pose.pos.x, pose.pos.y, pose.pos.z, std::atan2(-static_cast<double>(pose.front.x), static_cast<double>(pose.front.y)) / kDegToRad);
+    for (const Ray& ray : rays) {
+        Vector3 to = from + ray.dir * ray.reach;
+        ClipCameraSegment(kColQueryGeometry, vehicle->GetTask(), room, from, &to);
+        fprintf(mLog, " %s %.1f", ray.name, (to - from).Length());
+    }
+    uint32 near150 = 0;
+    uint32 near400 = 0;
+    for (AI_Player& player : gPlayersPool) {
+        const double dx = player.mCabPos.x - pose.pos.x;
+        const double dy = player.mCabPos.y - pose.pos.y;
+        const double d2 = dx * dx + dy * dy;
+        near150 += d2 > 1.0 && d2 < 150.0 * 150.0;
+        near400 += d2 > 1.0 && d2 < 400.0 * 400.0;
+    }
+    fprintf(mLog, " ai150 %u ai400 %u", near150, near400);
+    for (const Ray& ray : sides) {
+        Vector3 to = high + ray.dir * ray.reach;
+        ClipCameraSegment(kColQueryGeometry, vehicle->GetTask(), room, high, &to);
+        fprintf(mLog, " %s %.1f", ray.name, (to - high).Length());
+    }
+    fprintf(mLog, "\n");
+    fflush(mLog);
 }
 
 // Снимок средствами игры (клавиша фото): PNG игры и хеш его байтов
