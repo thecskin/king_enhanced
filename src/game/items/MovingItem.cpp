@@ -1923,8 +1923,9 @@ bool MovingItem::HasLateralItemContact() {
 // Тело, которое каждый под-шаг заново находит тот же контакт (скольжение по грани-углу,
 // прижатие к стене), при откате висело бы на месте со своей скоростью. Поза под-шага уже
 // вытолкнута из контакта; у стены она берётся, если сдвиг от начала шага не больше хода на
-// скорости keptPoseMaxSpeed за время кадра, у земли (нормаль вверх) - на любом расстоянии:
-// выталкивание из земли не ограничено. Вертолёт идёт прежним откатом.
+// скорости keptPoseMaxSpeed за время кадра. У земли (нормаль вверх) выталкивание не ограничено,
+// кроме машины на колёсах: скат в 45 градусов тоже "земля" по нормали, и пара метров выталкивания
+// кузова из откоса поднимала бы машину на него, где она оставалась. Вертолёт идёт прежним откатом.
 bool MovingItem::CanKeepSubStepPose() {
     const Vehicle* const vehicle = VehicleFromContactItem(this);
     if (vehicle != nullptr && vehicle->mCopter != nullptr) {
@@ -1939,7 +1940,9 @@ bool MovingItem::CanKeepSubStepPose() {
     if ((mContactFlags & kContactHit) == 0) {
         return false;
     }
-    if (mLastContact.mHitNormal.z > kSupportNormalZ) {
+    // Машину на колёсах держит подвеска: у неё выталкивание тоже не дальше хода за кадр
+    const bool uprightCar = IsGroundVehicle(this) && !IsOverturnedVehicle(this, mPosMatrixAlt);
+    if (mLastContact.mHitNormal.z > kSupportNormalZ && !uprightCar) {
         return true;
     }
     const double maxShift = gItemWallSettings.keptPoseMaxSpeed * mFrameDt;
