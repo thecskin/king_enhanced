@@ -73,6 +73,7 @@ struct WindowState {
     bool mSsr              = true;
     bool mPaint            = true;
     bool mTunnelLamps      = true;
+    bool mCabLight         = true;
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
@@ -174,6 +175,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke};
     state.mInterface       = ReadInterfaceValues(gHudSettings);
     state.mTunnelLamps     = gGraphicsQuality.tunnelLamps;
+    state.mCabLight        = gGraphicsQuality.cabLight;
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -310,6 +312,9 @@ void DrawGraphicsTab(float width) {
         if (ShadowCheckbox(labels.mTunnelLamps, "##tunnellamps", &state.mTunnelLamps, labels.mTunnelLampsTip)) {
             sPending.mSaveDisplay = true;
         }
+    }
+    if (ShadowCheckbox(labels.mCabLight, "##cablight", &state.mCabLight, labels.mCabLightTip)) {
+        sPending.mSaveDisplay = true;
     }
 
     // Детализация и качество графики оригинала действуют с загрузки заезда
@@ -508,6 +513,7 @@ void ApplyGraphicsSettingsChanges() {
         gDisplaySettings.noLod       = state.mNoLod;
         gGraphicsQuality.lighting    = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
         gGraphicsQuality.tunnelLamps = state.mTunnelLamps;
+        gGraphicsQuality.cabLight    = state.mCabLight;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);
