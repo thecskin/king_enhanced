@@ -36,6 +36,15 @@
 | `truck.ini` | ключи оригинальной игры | меню оригинала ([platform.md](platform.md#настройки)) |
 | `config/settings.json` | настройки игрока: вывод, графика, камера, управление, сеть | окно выбора при старте, окно настроек графики, отладочная панель |
 | `config/dev/*.json` | параметры, которые подбираются при разработке: тени, отражения, фары, погода, эффекты | отладочная панель или текстовый редактор |
+| `dev/render.json` | `RenderSettings` (`graphics/RenderSettings.h`) | [graphics.md](graphics.md#устройство-и-отладка), [deferred.md](deferred.md#ключи) |
+| `dev/shadows.json` | `ShadowSettings` (`graphics/frame/ShadowSettings.h`) | [shadows.md](shadows.md#ключи) |
+| `dev/reflections.json` | `ReflectionSettings` (`graphics/frame/ReflectionSettings.h`) | [reflections.md](reflections.md#ключи) |
+| `dev/net.json` | `NetDevSettings` (`net/NetDevSettings.h`) | [state-and-network.md](state-and-network.md#сетевая-игра) |
+| `dev/headlights.json` | `HeadlightSettings` (`graphics/frame/HeadlightSettings.h`) | [deferred.md](deferred.md#файл-headlightsjson-и-debug-ui) |
+| `dev/weather.json` | `WeatherSettings` (`game/weather/WeatherSettings.h`) | ниже |
+| `dev/dust.json` | `DustSettings` (`game/effects/DustSettings.h`) | ниже |
+| `dev/cabview.json` | `CabViewSettings` (`game/tasks/viewer/CabViewSettings.h`) | [game-core.md](game-core.md#камера-и-ввод-игрока) |
+| `dev/cartuning.json` | `CarTuningSettings` (`game/vehicle/CarTuningSettings.h`) | [objects.md](objects.md#колёса-и-сцепление-машины-игрока) |
 
 Каталог `config` лежит рядом с `truck.ini`, на Android и iOS - в каталоге данных. Файлов может не быть: тогда действуют умолчания.
 

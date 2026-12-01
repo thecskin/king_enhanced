@@ -11,6 +11,7 @@
 #include "game/vehicle/ClodSettings.h"
 #include "game/vehicle/PhysicsSettings.h"
 #include "game/vehicle/carv/AbsSettings.h"
+#include "game/vehicle/CarTuningSettings.h"
 #include "game/weather/WeatherSettings.h"
 #include "graphics/RenderSettings.h"
 #include "graphics/frame/HeadlightSettings.h"
@@ -46,6 +47,7 @@ void RegisterSections() {
     Registry::AddDev("physics", gPhysicsSettings);
     Registry::AddDev("itemwall", gItemWallSettings);
     Registry::AddDev("cab", gCabLightSettings);
+    Registry::AddDev("cartuning", gCarTuningSettings);
 }
 
 } // namespace

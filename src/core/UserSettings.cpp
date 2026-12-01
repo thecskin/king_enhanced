@@ -12,6 +12,7 @@ EffectsUserSettings& gEffectsUserSettings       = gUserSettings.effects;
 HudSettings& gHudSettings                       = gUserSettings.hud;
 SimulationSettings& gSimulationSettings         = gUserSettings.simulation;
 AudioSettings& gAudioSettings                   = gUserSettings.audio;
+CarUserSettings& gCarUserSettings               = gUserSettings.car;
 ControlsSettings& gControlsSettings             = gUserSettings.controls;
 NetSettings& gNetSettings                       = gUserSettings.net;
 

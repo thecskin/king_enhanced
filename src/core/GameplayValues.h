@@ -10,6 +10,8 @@ struct GameplayValues {
     bool highCabinEye       = true;
     bool cabZoom            = true;
     bool earlyTraffic       = true;
+    bool looseWheels        = true;
+    bool bmwTuning          = true;
     bool trailerFraming     = true;
     double trafficDensity   = 1.0;
     bool licenceMovieOnce   = true;
