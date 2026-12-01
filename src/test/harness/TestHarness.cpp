@@ -31,6 +31,7 @@
 #include "math/EngineAxes.h"
 #include "platform/Window.h"
 #include "test/harness/HarnessUtil.h"
+#include "test/harness/PhysicsProbe.h"
 #include "ui/menu/MenuControls.h"
 #include "ui/menu/ingame/InGameMenu.h"
 
@@ -242,6 +243,7 @@ void TestHarness::OnPresent() {
     LogScene();
     AnalyzeFrame(shotName);
     LogState();
+    physprobe::Tick(mLog, GetGameFrame());
     KingSrand(kSeedBase + mFrame);
     for (const ScenarioStep& step : mScenario.GetSteps()) {
         if (IsStepNow(step)) {
@@ -430,6 +432,8 @@ void TestHarness::RunStep(const ScenarioStep& step) {
         if (mLog) {
             fprintf(mLog, "togglefs %d at %u\n", ok ? 1 : 0, mFrame);
         }
+    } else if (command == "phys") {
+        physprobe::Command(step.mArg, mLog, GetGameFrame(), mOutDir);
     } else if (command == "teleport") {
         Teleport(step);
     } else if (command == "goto") {

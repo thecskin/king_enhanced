@@ -29,6 +29,7 @@
 #include "math/EngineAxes.h"             // gZeroVector, gWorldUp
 #include "math/dVector3.h"
 #include "net/InetMessage.h"             // gInetMsgIdBase
+#include "test/harness/PhysicsProbe.h"
 #include "ui/menu/MenuControls.h"        // gMenuControls - база реестра для якоря-радара
 
 #include <algorithm>
@@ -264,6 +265,7 @@ bool ApplyPairContactImpulse(MovingItem* item, const Vector3& point, const Vecto
 // gDefaultRubberCoeff, вращательная - через обратный тензор инерции; итог гасится,
 // если суммарная кинетическая энергия выросла больше чем на 1%.
 void ResolveItemItemCollision(MovingItem* item, ColPoint* col, MovingItem* other) {
+    KING_PHYS_SCOPE(PairScope, probeScope, item, other, col->mHitPoint, col->mHitNormal);
     if (IsGroundVehicle(item) && IsGroundVehicle(other)) {
         // Нормаль смотрит в первое тело: (точка - центр) . n <= 0
         Vector3 n = col->mHitNormal;
@@ -471,6 +473,7 @@ bool IsOverturnedVehicle(MovingItem* item, const Matrix& pose) {
 // d = pose.pos - P; новая pose.pos = P + (n x d) x n - проекция d на плоскость
 // стены. Возврат всегда 0: вызыватель результат не читает.
 int32 PerformWallCollision(MovingItem* item, const ColPoint* col, Matrix* outPose) {
+    KING_PHYS_SCOPE(WallScope, probeScope, item, 2, col->mHitPoint, col->mHitNormal);
     GetClampedFrameDt();
 
     const double t = static_cast<double>(col->mRadius) + 0.001;
@@ -503,6 +506,7 @@ int32 PerformWallCollision(MovingItem* item, const ColPoint* col, Matrix* outPos
 // 0x580840. Обёртка над PerformRoughCollision; коэффициент упругости -
 // mRubberCollisionCoeff (у гладкой версии - mSlideCollisionCoeff).
 int32 PerformItemWallRoughCollision(MovingItem* item, const Vector3* colPoint, const Vector3* colNormal) {
+    KING_PHYS_SCOPE(WallScope, probeScope, item, 0, *colPoint, *colNormal);
     Matrix bodyM    = item->mCollisionPose;
     Matrix invBodyM = bodyM.GetInverse();
 
@@ -528,6 +532,7 @@ int32 PerformItemWallRoughCollision(MovingItem* item, const Vector3* colPoint, c
 // NaN обнуляет скольжение. Коэффициент - mSlideCollisionCoeff, трение - 1.0f.
 // У перевёрнутой машины импульс - |d| * overturnedFriction, без деления на массу: NaN ей не грозит.
 int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, const Vector3* colNormal) {
+    KING_PHYS_SCOPE(WallScope, probeScope, item, 1, *colPoint, *colNormal);
     Matrix bodyM    = item->mCollisionPose;
     Matrix invBodyM = bodyM.GetInverse();
 

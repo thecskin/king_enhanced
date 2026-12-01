@@ -34,6 +34,7 @@
 #include "math/EngineAxes.h"
 #include "math/dVector3.h"
 #include "net/InetMessage.h" // gInetMsgIdBase - ключ ProcessMovingItemNetMessage
+#include "test/harness/PhysicsProbe.h"
 #include "ui/menu/MenuControls.h"
 
 #include <algorithm>
@@ -2009,6 +2010,7 @@ void MovingItem::FinishStep(int32* out) {
         // последний под-шаг остановил сосед, стена или земля, берётся поза последнего
         // под-шага - откат на прошлый кадр замораживал бы машину целиком.
         *out = 1;
+        KING_PHYS_PROBE(BudgetExhausted(this));
         if (HasItemContact() || CanKeepSubStepPose()) {
             mBlockA     = mBlockAlt;
             mPosMatrixA = mPosMatrixAlt;
