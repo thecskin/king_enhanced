@@ -37,6 +37,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 
 // 0x4D2810. techId % 1000 берёт и вызывающий, операция идемпотентна. Порядок
 // обязателен у записи cab-флага, вызова SetInputFlags и затем KingRand: он двигает
@@ -303,11 +304,18 @@ constexpr double kCloseLeaderSlowdown = 10.0;
 // Нижний предел скорости следования за медленным близким лидером: 5 м/с = 18 км/ч, машина
 // не встаёт за ним, а ползёт
 constexpr double kMinFollowSpeed = 5.0;
+// Скорость вдоль дороги, выше которой машина своей пары слотов - лидер следования; ниже - препятствие, которое
+// объезжают по смене полосы
+constexpr double kSlowObstacleSpeed = 5.0;
+// Скорость машины своей пары слотов, когда её ведёт не игрок: объезд по смене полосы такую не касается
+constexpr double kNotPlayer = std::numeric_limits<double>::infinity();
+// Зазор до машины своей пары слотов, когда слоты свободны
+constexpr double kNoBlocker = 1000.0;
 
 } // namespace
 
 // 0x4D4B10 - скан трафика впереди по полосам
-int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset, int lane) {
+int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, double* outNearestPlayerSpeed, float lateralOffset, int lane) {
     int mask              = 0;
     const PlayerId player = veh->mPlayerId;
     double myHalfLen      = gTechData[veh->mTechId].mBodyHalfLength;
@@ -415,7 +423,7 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                 if (side > 0.0 && !(side >= halfLane)) {
                     if (reduceFlag && sharesOwnSlots) {
                         double otSpeed = otVel.Length();
-                        if (otSpeed > 5.0 && !(dist >= nearestFollow) && dist > avgHalf && alongRel > 0.0) {
+                        if (otSpeed > kSlowObstacleSpeed && !(dist >= nearestFollow) && dist > avgHalf && alongRel > 0.0) {
                             nearestFollow = dist;
                             if (dist >= window) { // NaN -> ветка "-10"
                                 if (window + 20.0 > dist) {
@@ -468,7 +476,8 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
                             // Зазор между кузовами до ближайшей машины своей пары слотов
                             const double gap = std::max(0.0, dist - avgHalf);
                             if (lo <= lane + 5 && hi >= lane + 4 && *outNearestDist > gap) {
-                                *outNearestDist = gap;
+                                *outNearestDist        = gap;
+                                *outNearestPlayerSpeed = otIsHuman ? std::fabs(otVel.Dot(tan)) : kNotPlayer;
                             }
                             if (hi > 8) {
                                 hi = 8;
@@ -495,12 +504,13 @@ int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceF
 
 // 0x4D5840 - выбор полосы по маске Scan. Первый up-кандидат сравнивается нестрого
 // (!(>)), остальные строго (!(>=)); followRef-гейты пропускают NaN
-double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginScaled, double spacing, uint8 roadFlags, double followRef, double speed, int invert, int reduceFlag, double* outFollowDist, int* ioFlags, int* outMask, int* outLane, float lateralOffset) {
+double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginScaled, double spacing, uint8 roadFlags, double followRef, double speed, int invert, int reduceFlag, double* outFollowDist, int* ioFlags, int* outMask, int* outLane, float lateralOffset, double* outNearestPlayerSpeed) {
     *ioFlags &= ~Car_V::kAiBlocked;
-    double nearest = 1000.0;
-    *outFollowDist = kNoLeader;
-    int mask       = ScanTrafficAheadLaneMask(veh, speed, invert, reduceFlag, halfLane, spacing, outFollowDist, &nearest, lateralOffset, lane);
-    *outMask       = mask;
+    double nearest         = kNoBlocker;
+    *outNearestPlayerSpeed = kNotPlayer;
+    *outFollowDist         = kNoLeader;
+    int mask               = ScanTrafficAheadLaneMask(veh, speed, invert, reduceFlag, halfLane, spacing, outFollowDist, &nearest, outNearestPlayerSpeed, lateralOffset, lane);
+    *outMask               = mask;
     if ((*ioFlags & Car_V::kAiLaneChangeCommitted) == 0 && (mask & (3 << (lane + 4))) != 0) {
         *ioFlags |= Car_V::kAiLaneChangeCommitted; // занята своя пара слотов -> commit
     }
@@ -604,11 +614,17 @@ double BlockedStopDistance(double blockerGap) {
     return std::max(kBlockedStopDistance, blockerGap + kBrakeProfileStopDistance - gBlockedBrakeSettings.stopGap);
 }
 
+// Предельная скорость при объезде стоящего игрока по свободной полосе: падает с passDecel по мере
+// сближения, но не ниже passSpeed
+double PassingSpeed(double blockerGap) {
+    return std::max<double>(gBlockedBrakeSettings.passSpeed, std::sqrt(2.0 * gBlockedBrakeSettings.passDecel * std::max(blockerGap, 0.0)));
+}
+
 // 0x4D63C0 - лимитер дистанции до трафика и гудок
 double Car_V::TrafficAheadLimiter(int lane, double halfLane, double sideMarginScaled, uint8 roadFlags, float lateralOffset) {
     mAiStepCount      = (int)((halfLane + sideMarginScaled) / (mShadowStep * 0.5));
     double followDist = kNoLeader;
-    mAiBlockerDist    = LaneDecision(mOwnerVehicle, lane, halfLane, sideMarginScaled, mShadowStep, roadFlags, mAiStopDistance, mCurrentPlanarSpeed, mAiAgainstRoad, mAiObeysTraffic, &followDist, &mAiLaneFlags, &mAiTrafficMask, &mAiLaneSlot, lateralOffset);
+    mAiBlockerDist    = LaneDecision(mOwnerVehicle, lane, halfLane, sideMarginScaled, mShadowStep, roadFlags, mAiStopDistance, mCurrentPlanarSpeed, mAiAgainstRoad, mAiObeysTraffic, &followDist, &mAiLaneFlags, &mAiTrafficMask, &mAiLaneSlot, lateralOffset, &mAiBlockerPlayerSpeed);
     if ((mAiLaneFlags & kAiBlocked) != 0 && !(mAiStopDistance >= 0.0)) { // "упёрся" и нет follow-опоры -> гудок
         // Наша позиция в пространстве машины камеры
         const Matrix camPose = gViewerInstance->mAttachedVehicle->GetTaskPosMatrix();
@@ -911,6 +927,10 @@ void Car_V::Run() {
             if ((mAiLaneFlags & kAiLaneChangeCommitted) != 0 && (mAiLaneFlags & kAiBlocked) != 0 &&
                 (GetPlayerFlags(veh->mPlayerId) & AI_Player::kFlagRacing) == 0) {
                 mAiStopDistance = BlockedStopDistance(mAiBlockerDist);
+            } else if ((mAiLaneFlags & kAiLaneChangeCommitted) != 0 && mAiBlockerPlayerSpeed < kSlowObstacleSpeed &&
+                       (GetPlayerFlags(veh->mPlayerId) & AI_Player::kFlagRacing) == 0) {
+                // Смена полосы без "упёрся": стоящая машина ещё в своих слотах, объезд идёт на сниженной скорости
+                speedLimit = std::min(speedLimit, PassingSpeed(mAiBlockerDist));
             }
             // Обгон и объезд: вылет за полосу больше половины шага тени плюс
             // полуполосы (NaN уходит в обгонную ветку)
@@ -1047,16 +1067,19 @@ double SpawnedVehicleDesiredSpeed(int32 vrId) {
         return 0.0;
     }
 
-    int lane                = 2 * carData->CalcShadowStep(halfLane); // попутно пишет mShadowStep
-    const double spacing    = carData->mShadowStep;                  // читается после CalcShadowStep
-    const float lateralF    = (float)lateralOffset;
-    const double blockerGap = LaneDecision(veh, lane, halfLane, sideMarginScaled, spacing, (uint8)roadFlags, brakeDist, speed, carData->mAiAgainstRoad, carData->mAiObeysTraffic, &followDist, &ioFlags, &trafficMask, &lane, lateralF);
+    int lane                  = 2 * carData->CalcShadowStep(halfLane); // попутно пишет mShadowStep
+    const double spacing      = carData->mShadowStep;                  // читается после CalcShadowStep
+    const float lateralF      = (float)lateralOffset;
+    double blockerPlayerSpeed = 0.0;
+    const double blockerGap   = LaneDecision(veh, lane, halfLane, sideMarginScaled, spacing, (uint8)roadFlags, brakeDist, speed, carData->mAiAgainstRoad, carData->mAiObeysTraffic, &followDist, &ioFlags, &trafficMask, &lane, lateralF, &blockerPlayerSpeed);
     if ((GetPlayerFlags(player) & AI_Player::kFlagRacing) == 0) {
         if (followDist > 0.0 && !(followDist >= 30.0) && carData->mAiObeysTraffic != 0) {
             speedLimit = followDist;
         }
         if ((ioFlags & 8) != 0) { // "упёрся" -> короткий тормозной путь
             brakeDist = BlockedStopDistance(blockerGap);
+        } else if ((ioFlags & Car_V::kAiLaneChangeCommitted) != 0 && blockerPlayerSpeed < kSlowObstacleSpeed) {
+            speedLimit = std::min(speedLimit, PassingSpeed(blockerGap));
         }
     }
     lateralOffset = (double)(lane + 1) * spacing * 0.5 + lateralOffset;

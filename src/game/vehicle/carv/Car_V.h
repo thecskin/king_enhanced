@@ -59,6 +59,9 @@ public:
     // Зазор между кузовами до ближайшей машины своей пары слотов, 1000 - слоты свободны. Пишет
     // TrafficAheadLimiter каждый кадр до того, как Run читает его в kAiStateDrive
     double mAiBlockerDist {1000.0};
+    // Скорость вдоль дороги этой машины, м/с, если её ведёт игрок, иначе бесконечность. Пишет
+    // TrafficAheadLimiter вместе с mAiBlockerDist
+    double mAiBlockerPlayerSpeed {};
 
     // 0x4D2810 - полный конструктор: базовый ctor и инициализация хвоста; порядок аргументов другой, чем у базы
     Car_V(int32 techId, BlockBase* room, Matrix pose);
@@ -104,17 +107,19 @@ int ShadowIndexFromParity(int a);
 double DesiredSpeed(PlayerId player, int reduceFlag, double speedLimit, double roadAngle, double upAlignment, double lateralOffset, int invert, double refSpeed, double brakeDist);
 
 // 0x4D4B10 - скан трафика впереди: int-маска 9 бит (0..8) занятых продольных слотов (шаг spacing*0.5);
-// outFollowDist пишется при находках (дефолт -1.0), outNearestDist - зазор между кузовами до ближайшей машины своей пары слотов (дефолт 1000.0). lane - своя полоса как у LaneDecision. Вызыватель - LaneDecision
-int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset, int lane);
+// outFollowDist пишется при находках (дефолт -1.0), outNearestDist - зазор между кузовами до ближайшей машины своей пары слотов (дефолт 1000.0), outNearestPlayerSpeed - её скорость вдоль дороги, если её ведёт игрок (иначе бесконечность). lane - своя полоса как у LaneDecision. Вызыватель - LaneDecision
+int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, double* outNearestPlayerSpeed, float lateralOffset, int lane);
 // 0x4D5840 - выбор полосы по маске Scan: *ioFlags бит 2 - commit смены (ставится, когда занята своя пара слотов
 // lane+4/lane+5), бит 8 - "упёрся" (все кандидаты заняты / follow > 5 при reduceFlag / бит 0x10); каскады
 // кандидатов *outLane: вниз lane-1..lane-4 (свободна пара ниже), вверх lane+1..lane+4 (гейты (lane+3+k)*spacing*0.5
 // vs halfLane: первый нестрогий <=, остальные строгие <), затем возвраты вниз при (roadFlags&0xC)==0 и followRef<0,
 // затем дальний диапазон vs halfLane+sideMarginScaled (все строгие <, + followRef<0). Возврат = *outNearestDist
-// (дефолт 1000.0). *outMask = маска
-double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginScaled, double spacing, uint8 roadFlags, double followRef, double speed, int invert, int reduceFlag, double* outFollowDist, int* ioFlags, int* outMask, int* outLane, float lateralOffset);
+// (дефолт 1000.0). *outMask = маска, *outNearestPlayerSpeed = скорость вдоль дороги ближайшей машины своей пары слотов, если её ведёт игрок (иначе бесконечность)
+double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginScaled, double spacing, uint8 roadFlags, double followRef, double speed, int invert, int reduceFlag, double* outFollowDist, int* ioFlags, int* outMask, int* outLane, float lateralOffset, double* outNearestPlayerSpeed);
 // Дистанция торможения занятой полосы (mAiStopDistance) по зазору до занявшей слот машины, возврату LaneDecision
 double BlockedStopDistance(double blockerGap);
+// Предельная скорость при объезде стоящего игрока по свободной полосе: падает по мере сближения до минимума объезда
+double PassingSpeed(double blockerGap);
 // Полуширина дороги, по которой строится целевая полоса: меньшая из дороги в pos и дороги в max(30 м, speed *
 // narrowLookahead) хода по маршруту. Внешняя полоса широкой дороги на узкой дороге впереди не существует, и без
 // упреждения сдвиг к полосе узкой дороги начинается только после узла
