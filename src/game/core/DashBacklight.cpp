@@ -157,7 +157,7 @@ void DashBacklight::MeasureDial(int index) {
     mCache[mSpaces[index]]   = {mFaceValid[index], mFaces[index]};
 }
 
-// Матрица пространства модели лица: у модели без цепочки родителей она и есть мировая матрица её элементов
+// Матрица пространства модели лица: у модели без цепочки родителей она и есть мировая матрица её элементов; без пространства оси лица мировые
 bool DashBacklight::GetFaceDial(int index, float (*dial)[4]) const {
     const dashdial::DialFace& face = mFaces[index];
     Matrix world;
