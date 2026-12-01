@@ -30,13 +30,16 @@ namespace {
 
 constexpr double kHitchSeconds = 0.050;
 // Пустых полей между временем и текстом события: столбцы строки кадра минус тип, кадр, время и текст
-constexpr int kEventPad = 32;
-constexpr double kRadToDeg     = 57.29577951308232;
+constexpr int kEventPad    = 32;
+constexpr double kRadToDeg = 57.29577951308232;
 
 FILE* sFile {};
 int sState {-1}; // -1 не проверено, 0 выключено, 1 включено
 double sLastFlush {};
 double sLastFrame {};
+double sFrameStart {};
+double sLastPresent {};
+double sPresentDt {};
 uint32 sFrameNo {};
 char sPlayerRoom[40] {};
 char sCameraRoom[40] {};
@@ -83,7 +86,8 @@ bool Open() {
     std::fprintf(sFile, "# framelog sha=%s built=%s %s started=%s fixedStep=%d stepSeconds=%.6f vsync=%d fpsLimit=%d\n", KING_BUILD_SHA, __DATE__, __TIME__, stamp, gSimulationSettings.fixedStep ? 1 : 0, gSimulationTuning.StepSeconds(), gDisplaySettings.vsync ? 1 : 0, static_cast<int>(gDisplaySettings.fpsLimit));
     std::fputs("type,frame,time,dt,passes,alpha,frameLen,renderTime,elapsed,"
                "prevX,prevY,prevZ,curX,curY,curZ,drawX,drawY,drawZ,drawYaw,paired,"
-               "camX,camY,camZ,camMode,playerRoom,cameraRoom,shViews,shDraws,shReused,headlight,hitch,trailer,trX,trY,trZ,text\n", sFile);
+               "camX,camY,camZ,camMode,playerRoom,cameraRoom,shViews,shDraws,shReused,headlight,hitch,trailer,trX,trY,trZ,presentDt,workMs,text\n",
+        sFile);
     return true;
 }
 
@@ -125,8 +129,8 @@ void Row(const char* type, GameBase* game, double dt, int32 passes, double alpha
     if (veh) {
         pose = ReadPlayer(veh);
     }
-    const Vector3& cam = gCameraMatrix.pos;
-    const char* camRoom = sCameraRoom;
+    const Vector3& cam            = gCameraMatrix.pos;
+    const char* camRoom           = sCameraRoom;
     const rhi::ShadowCounters& sh = rhi::gFrameCounters.mShadows;
     std::fprintf(sFile, "%s,%u,%s,%.5f,%d,%.4f,%.5f,%.5f,%.5f,", type, sFrameNo, stamp, dt, passes, alpha, game ? game->mFrameLen : 0.0, game ? game->mRenderTime : 0.0, elapsed);
     if (pose.valid) {
@@ -145,7 +149,7 @@ void Row(const char* type, GameBase* game, double dt, int32 passes, double alpha
     } else {
         std::fputs("0,,,,", sFile);
     }
-    std::fprintf(sFile, "%s\n", text);
+    std::fprintf(sFile, "%.5f,%.2f,%s\n", sPresentDt, sFrameStart > 0.0 ? (GameTimeMs() * 0.001 - sFrameStart) * 1000.0 : 0.0, text);
 }
 
 void Common(GameBase* game, int32 passes, double alpha, double elapsed) {
@@ -181,6 +185,16 @@ void Common(GameBase* game, int32 passes, double alpha, double elapsed) {
 
 bool Enabled() {
     return Open();
+}
+
+void FrameStart() {
+    sFrameStart = GameTimeMs() * 0.001;
+}
+
+void Presented() {
+    const double now = GameTimeMs() * 0.001;
+    sPresentDt       = sLastPresent > 0.0 ? now - sLastPresent : 0.0;
+    sLastPresent     = now;
 }
 
 void FixedFrame(GameBase* game, int32 passes, double alpha, double elapsed) {

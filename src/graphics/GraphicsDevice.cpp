@@ -1,6 +1,7 @@
 #include "graphics/GraphicsDevice.h"
 
 #include "core/DisplaySettings.h"
+#include "core/FrameLog.h"
 #include "core/Log.h"
 #include "debug/DebugUi.h"
 #include "graphics/DisplayState.h"
@@ -85,6 +86,7 @@ void GraphicsDevice::PresentFrame() {
     const bool vsync = mPresentVsync && gDisplaySettings.vsync;
     LimitFrameRate(vsync);
     mDevice->Present(vsync);
+    framelog::Presented();
     gFrameRenderer.EndFrame();
     RevealWindow();
     gFrameProfiler.EndFrame(start != 0 ? platform::PerfCounter() - start : 0);

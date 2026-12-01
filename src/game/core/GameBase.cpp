@@ -1459,6 +1459,7 @@ bool GameBase::UsesFixedStep() const {
 }
 
 void GameBase::RunFixedStepFrame() {
+    framelog::FrameStart();
     const double now     = GameTimeMs() * 0.001;
     mFrameLen            = now - mPrevFrameTick;
     const double elapsed = mFrameLen - mRenderTime - gGameApp.mPauseDurationMs * 0.001;
