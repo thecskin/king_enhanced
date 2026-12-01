@@ -45,6 +45,9 @@ public:
     // Пространство привязки на этом кадре рисуется в промежуточной позе
     bool IsFollowing(const Anchor& anchor) const;
 
+    // Матрицы пространства до и после последнего прохода; false, если оно в нём не двигалось
+    bool GetPair(const BlockSpace* space, Matrix* prev, Matrix* cur) const;
+
     // Конец прохода: изменения с прошлого прохода становятся парой прошлое - текущее
     void Capture(GameBase* game);
     // Перед отрисовкой: alpha - доля шага от прошлого состояния к текущему

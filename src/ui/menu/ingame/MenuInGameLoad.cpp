@@ -1,6 +1,7 @@
 #include "ui/menu/ingame/MenuInGameLoad.h"
 
 #include "audio/Sound.h"
+#include "core/FrameLog.h"
 #include "core/GameApp.h"
 #include "core/Log.h"
 #include "game/core/ScreenElement.h"
@@ -156,6 +157,7 @@ void MenuInGameLoad::SpriteClicked(int spriteId) {
 
 // 0x5123C0. Неоткрытый профиль завершает игру (LogError).
 void QuickLoadGame() {
+    framelog::Event("quickload", "QuickLoadGame");
     if (gMenuControls->GetMultiplayerMode() != 0) {
         return;
     }

@@ -1,5 +1,6 @@
 #include "game/core/GameBase.h"
 
+#include "core/FrameLog.h"
 #include "core/GameApp.h"
 #include "core/GameClock.h"
 #include "core/Log.h"
@@ -273,6 +274,7 @@ void GameBase::ProcessRender() {
         harness::OnSimPass(static_cast<uint32>(mTaskManager.mTickCount), false);
 #endif
         mTaskManager.Tick();
+        framelog::PlainFrame(this);
     }
     gFrameRenderer.EndView();
 
@@ -1461,6 +1463,7 @@ void GameBase::RunFixedStepFrame() {
     // после всех видов кадра (кабина, зеркала)
     gPoseInterpolation.Apply(this, mSimStep.GetAlpha());
     DrawDeferredFrame();
+    framelog::FixedFrame(this, passes, mSimStep.GetAlpha(), elapsed);
     mGlobalRate = simRate;
 }
 

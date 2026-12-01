@@ -162,6 +162,17 @@ void PoseInterpolation::Restore() {
     mRecording   = true;
 }
 
+bool PoseInterpolation::GetPair(const BlockSpace* space, Matrix* prev, Matrix* cur) const {
+    for (const Moved& moved : mPairs) {
+        if (moved.mSpace == space) {
+            *prev = moved.mPrev;
+            *cur  = moved.mCur;
+            return true;
+        }
+    }
+    return false;
+}
+
 const PoseInterpolation::Moved* PoseInterpolation::FindDrawn(const BlockSpace* space) const {
     if (!mApplied || !space) {
         return nullptr;
