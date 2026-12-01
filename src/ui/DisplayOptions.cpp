@@ -452,11 +452,30 @@ float InterfaceOptionsWidth(const DisplayLabels& labels, float sliderWidth) {
 }
 
 float LightingOptionsWidth(const DisplayLabels& labels) {
-    return 0.0f;
+    return std::max({CheckboxWidth(labels.mCabLight), CheckboxWidth(labels.mDashBacklight), CheckboxWidth(labels.mCabWorldLight)});
 }
 
 bool DrawLightingOptions(const DisplayLabels& labels, LightingValues& values, bool deferred, float width, void (*text)(const char*)) {
-    return false;
+    const float startX = ImGui::GetCursorPosX();
+    bool changed       = false;
+    // Подпись флажка рисует text: у текста флажка imgui тени нет
+    const auto row = [&](const char* id, bool& value, const char* label, const char* tip) {
+        ImGui::SetCursorPosX(startX);
+        if (ImGui::Checkbox(id, &value)) {
+            changed = true;
+        }
+        ItemTooltip(tip);
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::AlignTextToFramePadding();
+        text(label);
+        ItemTooltip(tip);
+    };
+    row("##cabLight", values.cabLight, labels.mCabLight, labels.mCabLightTip);
+    row("##dashBacklight", values.dashBacklight, labels.mDashBacklight, labels.mDashBacklightTip);
+    if (deferred) {
+        row("##cabWorldLight", values.cabWorldLight, labels.mCabWorldLight, labels.mCabWorldLightTip);
+    }
+    return changed;
 }
 
 bool DrawInterfaceOptions(const DisplayLabels& labels, InterfaceValues& values, double sideScaleMax, double bottomScaleMax, float width, void (*text)(const char*)) {

@@ -72,9 +72,6 @@ struct WindowState {
     int32 mReflectionLevel = 3;
     bool mSsr              = true;
     bool mPaint            = true;
-    bool mCabLight         = true;
-    bool mDashBacklight    = true;
-    bool mCabWorldLight    = true;
     // Проценты от шкалы оригинала
     int32 mDetail  = 55;
     int32 mQuality = 55;
@@ -166,19 +163,19 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     if (!state.mMonitors.empty()) {
         FillModes(state, gDisplaySettings.frameSize, gDisplaySettings.width, gDisplaySettings.height);
     }
-    state.mWindowed        = gGraphicsDevice.IsWindowed();
-    state.mVsync           = gDisplaySettings.vsync;
-    state.mDeferred        = gGraphicsQuality.lighting == DisplaySettings::Lighting::Deferred;
-    state.mNoLod           = gDisplaySettings.noLod;
-    state.mShadowLevel     = GetShadowLevel();
-    state.mReflectionLevel = GetReflectionLevel();
-    state.mSsr             = gReflectionUserSettings.ssr;
-    state.mPaint           = gReflectionUserSettings.paint;
-    state.mGameplay        = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke};
-    state.mInterface       = ReadInterfaceValues(gHudSettings);
-    state.mCabLight        = gGraphicsQuality.cabLight;
-    state.mDashBacklight   = gGraphicsQuality.dashBacklight;
-    state.mCabWorldLight   = gGraphicsQuality.cabWorldLight;
+    state.mWindowed               = gGraphicsDevice.IsWindowed();
+    state.mVsync                  = gDisplaySettings.vsync;
+    state.mDeferred               = gGraphicsQuality.lighting == DisplaySettings::Lighting::Deferred;
+    state.mNoLod                  = gDisplaySettings.noLod;
+    state.mShadowLevel            = GetShadowLevel();
+    state.mReflectionLevel        = GetReflectionLevel();
+    state.mSsr                    = gReflectionUserSettings.ssr;
+    state.mPaint                  = gReflectionUserSettings.paint;
+    state.mGameplay               = {gCameraSettings.chaseSmoothing, gCameraSettings.chaseRotateSpeed, gCameraSettings.highCabinEye, gCameraSettings.cabZoom, gTrafficSettings.earlyDetail, gCameraSettings.trailerFraming, gTrafficSettings.density, gCareerSettings.licenceMovieOnce, gEffectsUserSettings.tyreSmoke};
+    state.mInterface              = ReadInterfaceValues(gHudSettings);
+    state.mLighting.cabLight      = gGraphicsQuality.cabLight;
+    state.mLighting.dashBacklight = gGraphicsQuality.dashBacklight;
+    state.mLighting.cabWorldLight = gGraphicsQuality.cabWorldLight;
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -312,16 +309,6 @@ void DrawGraphicsTab(float width) {
         if (DisplayCombo("##reflections", state.mLevelItems, state.mReflectionLevel)) {
             sPending.mReflections = true;
         }
-        if (ShadowCheckbox(labels.mCabWorldLight, "##cabworldlight", &state.mCabWorldLight, labels.mCabWorldLightTip)) {
-            sPending.mSaveDisplay = true;
-        }
-    }
-    if (ShadowCheckbox(labels.mCabLight, "##cablight", &state.mCabLight, labels.mCabLightTip)) {
-        sPending.mSaveDisplay = true;
-    }
-    ImGui::SameLine(halfX);
-    if (ShadowCheckbox(labels.mDashBacklight, "##dashbacklight", &state.mDashBacklight, labels.mDashBacklightTip)) {
-        sPending.mSaveDisplay = true;
     }
 
     // Детализация и качество графики оригинала действуют с загрузки заезда
@@ -525,9 +512,9 @@ void ApplyGraphicsSettingsChanges() {
         gDisplaySettings.vsync         = state.mVsync;
         gDisplaySettings.noLod         = state.mNoLod;
         gGraphicsQuality.lighting      = state.mDeferred ? DisplaySettings::Lighting::Deferred : DisplaySettings::Lighting::Forward;
-        gGraphicsQuality.cabLight      = state.mCabLight;
-        gGraphicsQuality.dashBacklight = state.mDashBacklight;
-        gGraphicsQuality.cabWorldLight = state.mCabWorldLight;
+        gGraphicsQuality.cabLight      = state.mLighting.cabLight;
+        gGraphicsQuality.dashBacklight = state.mLighting.dashBacklight;
+        gGraphicsQuality.cabWorldLight = state.mLighting.cabWorldLight;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);
