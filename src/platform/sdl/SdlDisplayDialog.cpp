@@ -95,7 +95,7 @@ void InitState(DialogState& state) {
     state.mPaint           = state.mInitial.paintReflections;
     state.mNoLod           = state.mInitial.noLod;
     state.mHide            = !state.mInitial.showDialog;
-    state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce, state.mInitial.tyreSmoke};
+    state.mGameplay        = {state.mInitial.chaseSmoothing, state.mInitial.chaseRotateSpeed, state.mInitial.highCabinEye, state.mInitial.cabZoom, state.mInitial.earlyTraffic, state.mInitial.trailerFraming, state.mInitial.trafficDensity, state.mInitial.licenceMovieOnce, state.mInitial.tyreSmoke, state.mInitial.fixedStep};
     state.mInterface       = {
               .topBarScale  = state.mInitial.topBarScale,
               .sideScale    = state.mInitial.sideScale,
@@ -133,6 +133,7 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.mapIconScale     = state.mInterface.mapIconScale;
     choice.mapSize          = state.mInterface.mapSize;
     choice.minimapSize      = state.mInterface.minimapSize;
+    choice.fixedStep        = state.mGameplay.fixedStep;
     choice.showDialog       = !state.mHide;
     ReadDisplayMode(state.mModes, state.mMode, choice.frameSize, choice.width, choice.height);
 }
