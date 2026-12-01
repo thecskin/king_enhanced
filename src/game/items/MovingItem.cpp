@@ -1810,8 +1810,12 @@ void MovingItem::MoveItem23(int32 flags, float dt) {
     const Vector3 pointVel = mw.Cross(arm) + mVelocity;
     const float approach   = pointVel.Dot(arm);
 
+    // Жёсткий удар считает контакт качением шара по углу кузова: касательная скорость уходит во вращение и подброс.
+    // У перевёрнутой машины, скользящей или падающей на бок и на крышу, его место занимает гладкий удар.
+    const bool overturnedVehicle = IsOverturnedVehicle(this, mCollisionPose);
+
     // "Жёсткий" удар - только при полном наборе упорядоченных условий.
-    if ((flags & kStepNoRoughHit) == 0 &&
+    if ((flags & kStepNoRoughHit) == 0 && !overturnedVehicle &&
         (mStepContactResult & kContactKindA) == 0 &&
         (GetGameTickCount() - mLastItemHitTime) >= 1.0 &&
         mLastContact.mHitNormal.z >= 0.6 &&

@@ -17,4 +17,5 @@ inline constexpr float flatGroundNormalZ     = 0.9f; // нормаль ровн�
 inline constexpr float frontalNormalCos      = 0.95f;
 inline constexpr float frontalFullCos        = 0.985f;
 inline constexpr float frontalWallProbeReach = 0.3f;
+inline constexpr float overturnedSweepLift   = 0.03f;
 } // namespace ItemWallConst
