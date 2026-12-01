@@ -1,5 +1,6 @@
 #include "test/harness/PhysicsProbe.h"
 
+#include "core/GameClock.h"
 #include "game/blocks/BlockContainer.h"
 #include "game/blocks/BlockRoom.h"
 #include "game/blocks/collision/ColPoint.h"
@@ -17,6 +18,7 @@
 #include "math/Angles.h"
 #include "math/EngineAxes.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -114,6 +116,17 @@ constexpr int kMaxHolds = 3;
 Hold gHolds[kMaxHolds];
 int gHoldCount;
 bool gContactSeen;
+
+// Тяга игрока (drive=a, м/с^2): после контакта и до конца записи к скорости вдоль курса подхода
+// добавляется a*dt, пока скорость вдоль курса ниже заданной speed. Модель работающего двигателя,
+// который давит машину в стену или склон
+struct Drive {
+    float mAccel {};
+    float mDx {};
+    float mDy {};
+    float mTarget {};
+};
+Drive gDrive;
 
 Recording gRec;
 FrameCounters gCnt;
@@ -309,6 +322,15 @@ void AddHold(Vehicle* v, const Vector3& vel) {
 
 void ApplyHolds() {
     if (gContactSeen) {
+        if (gDrive.mAccel > 0.0f && gA) {
+            const float dt    = static_cast<float>(gFixedStepMs) / 1000.0f;
+            const float along = gA->mVelocity.x * gDrive.mDx + gA->mVelocity.y * gDrive.mDy;
+            if (along < gDrive.mTarget) {
+                const float add = std::min(gDrive.mAccel * dt, gDrive.mTarget - along);
+                Vector3 vel     = {gA->mVelocity.x + gDrive.mDx * add, gA->mVelocity.y + gDrive.mDy * add, gA->mVelocity.z};
+                gA->SetVelocity(&vel);
+            }
+        }
         return;
     }
     for (int i = 0; i < gHoldCount; ++i) {
@@ -492,6 +514,7 @@ bool RunWall(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FI
     const float gz     = GroundZ(v, room, pos.x, pos.y, q.mHitPoint.z, q.mHitPoint.z - hh);
     const float speed  = p.Get("speed", 20.0f);
     const Vector3 vel  = {hx * speed, hy * speed, 0.0f};
+    gDrive             = {p.Get("drive", 0.0f), hx, hy, speed};
     const Vector3 om   = {0.0f, 0.0f, p.Get("spin", 0.0f)};
     const Vector3 pp   = {pos.x, pos.y, gz + hh + p.Get("lift", 0.0f)};
     Place(v, room, pp, yaw, p.Get("pitch", 0.0f) * kDegToRad, p.Get("roll", 0.0f) * kDegToRad, vel, om);
@@ -689,6 +712,7 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
     gItem                 = nullptr;
     gCnt                  = FrameCounters();
     gHoldCount            = 0;
+    gDrive                = Drive();
     gContactSeen          = false;
 
     bool ok = true;
