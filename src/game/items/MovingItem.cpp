@@ -1942,11 +1942,39 @@ bool MovingItem::CanKeepSubStepPose() {
     return (mPosMatrixAlt.pos - mPrevPosMatrix.pos).LengthSq() < maxShift * maxShift;
 }
 
-// Удар бортом о мир у машины на подвеске прикладывается на высоте центра масс. Точки
-// борта сидят низко, а инерция крена кузова мала: удар кренит машину, кузов ложится
-// на точки у дороги, и гладкий удар о дорогу гасит их ход вниз линейной скоростью -
-// машину подбрасывает. Лобовые удары тангаж сохраняют.
-Vector3 MovingItem::WallResponsePoint() const {
+// Стена у точки удара тянется на всю ширину кузова: у угла, зеркального точке удара относительно
+// продольной оси, на плоскости стены есть та же поверхность. Столб и торец стены так не отличить
+// от угла ровной стены по одной точке контакта, второй угол у них не касается вовсе.
+bool MovingItem::IsWallAcrossBody(const Vector3& point, const Vector3& normal) {
+    const double lateral = (point - mCollisionPose.pos).DotD(mCollisionPose.right);
+    Vector3 corner       = point - mCollisionPose.right * static_cast<float>(2.0 * lateral);
+    corner -= normal * static_cast<float>((corner - point).DotD(normal));
+
+    const float reach          = gItemWallSettings.frontalWallProbeReach;
+    const Vector3 top          = corner + normal * reach;
+    const Vector3 below        = corner - normal * reach;
+    BlockContainer* const room = ResolveRoomForBoxSegment(static_cast<BlockContainer*>(GetBlock()), &mCollisionPose.pos, &top);
+    // Стены зданий и тоннелей - объекты, склоны и скалы - геометрия: проба идёт по обоим, как проба точек кузова
+    const auto sameWall = [&](const Vector3& hitNormal) { return std::fabs(hitNormal.DotD(normal)) > gItemWallSettings.frontalNormalCos; };
+    Vector3 hitPoint    = gZeroVector;
+    Vector3 hitNormal   = gZeroVector;
+    if (ProbeObjSegmentHit(room, &top, &below, &hitPoint, &hitNormal) != 0 && sameWall(hitNormal)) {
+        return true;
+    }
+    return (ProbeSceneSegmentHit(room, &top, &below, &hitPoint, &hitNormal) & kColHit) != 0 && sameWall(hitNormal);
+}
+
+// Удар о мир у машины на подвеске прикладывается не в угол кузова, а на его осях.
+// Бортом: точки борта сидят низко, а инерция крена кузова мала: удар кренит машину, кузов
+// ложится на точки у дороги, и гладкий удар о дорогу гасит их ход вниз линейной скоростью -
+// машину подбрасывает; удар берётся на высоте центра масс. Лобовой и кормовой удар о ровную
+// стену во всю ширину кузова касается передка по всей ширине, а решатель видит один угол:
+// по нему удар закручивает машину, и боковое плечо сокращается до доли frontalArmShare.
+// Доля сокращения - 1 при нормали стены в пределах frontalFullCos от продольной оси и плавно
+// падает до 0 к frontalNormalCos: при косом подходе машину разворачивает вдоль стены, и это
+// остаётся. У столба и торца стены (второй угол стены не касается) плечо не сокращается.
+// Тангаж лобовой удар сохраняет.
+Vector3 MovingItem::WallResponsePoint() {
     const Vector3& point  = mLastContact.mHitPoint;
     const Vector3& normal = mLastContact.mHitNormal;
     if (!mOnWheelSuspension || std::fabs(normal.z) > kSupportNormalZ) {
@@ -1954,11 +1982,17 @@ Vector3 MovingItem::WallResponsePoint() const {
     }
     const double side  = std::fabs(normal.DotD(mCollisionPose.right));
     const double front = std::fabs(normal.DotD(mCollisionPose.front));
-    if (!(side > front)) {
-        return point;
+    if (side > front) {
+        const double height = (point - mCollisionPose.pos).DotD(gWorldUp);
+        return point - gWorldUp * static_cast<float>(height);
     }
-    const double height = (point - mCollisionPose.pos).DotD(gWorldUp);
-    return point - gWorldUp * static_cast<float>(height);
+    const double edge = gItemWallSettings.frontalNormalCos;
+    if (front > edge && IsWallAcrossBody(point, normal)) {
+        const double axisShare = std::min(1.0, (front - edge) / std::max(gItemWallSettings.frontalFullCos - edge, 1e-3));
+        const double lateral   = (point - mCollisionPose.pos).DotD(mCollisionPose.right);
+        return point - mCollisionPose.right * static_cast<float>(lateral * axisShare * (1.0 - gItemWallSettings.frontalArmShare));
+    }
+    return point;
 }
 
 // 0x583FE0 (слот 33) - закрыть шаг: принять позу, пересадить предмет в комнату,
