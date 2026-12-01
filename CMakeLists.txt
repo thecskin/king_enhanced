@@ -17,6 +17,13 @@ project ("king_enhanced")
 # Только для отдельной папки сборки; exe называется king_harness и остаётся в ней
 option(KING_TEST_HARNESS "Build the scripted test harness into the game" OFF)
 
+# Кадровый журнал (src/core/FrameLog.cpp) пишет в шапку коммит сборки
+execute_process(COMMAND git rev-parse --short=10 HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} OUTPUT_VARIABLE KING_BUILD_SHA OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if (NOT KING_BUILD_SHA)
+    set(KING_BUILD_SHA unknown)
+endif()
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/core/FrameLog.cpp PROPERTIES COMPILE_DEFINITIONS KING_BUILD_SHA="${KING_BUILD_SHA}")
+
 file(
         GLOB_RECURSE game_sources
         ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c
