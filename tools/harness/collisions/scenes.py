@@ -1,0 +1,115 @@
+"""Матрица сцен проверки столкновений. Сцена - команда "phys" для test harness и группа,
+по которой metrics.py выбирает проверки.
+
+Скорости в км/ч, команда получает м/с. Всё на ровной земле у точки появления игрока;
+место с рельефом (горка) помечено terrain=True. Машина B, C - ближайшие машины трафика
+нужной массы: их ставит команда pair."""
+
+KMH = 1.0 / 3.6
+X0 = -3020.0
+Y0 = -4520.0
+# Тоннель dr у стадиона: вертикальные стены по обе стороны, дорога ровная; машина игрока
+# приходит туда командой goto (x, y, z, курс)
+TUNNEL = (-3139.7, -2635.0, 8.6, -161)
+# Каньон ac_037: крутая скальная стена сбоку от дороги (KE66 places W2)
+CANYON = (15.8, -2366.6, 189.6, 135)
+PLACES = {"tunnel": TUNNEL, "canyon": CANYON}
+X1 = TUNNEL[0]
+Y1 = TUNNEL[1]
+
+# массы: легковая игрока около 2200 кг, грузовик трафика - от 4000 кг
+TRUCK_MASS = 4000
+
+
+def ms(kmh):
+    return round(kmh * KMH, 2)
+
+
+def pair(name, group, kind, va, vb, gap=None, extra="", secs=8, maxm=None, **kw):
+    """Две машины. va, vb в км/ч; gap по умолчанию - 1.5 с сближения плюс запас"""
+    if gap is None:
+        gap = max(10.0, round((ms(va) + ms(vb)) * 0.8 + 6.5, 1))
+    if ("minm" in extra or "trailer" in extra) and gap:
+        gap += 6.0  # грузовик и прицеп длиннее легковой
+    if maxm:
+        extra += ",maxm=%d" % maxm
+    cmd = "pair,kind=%d,sa=%s,sb=%s,gap=%s,rot=90,x=%s,y=%s%s" % (kind, ms(va), ms(vb), gap, X0, Y0, extra)
+    return dict(name=name, group=group, cmd=cmd, secs=secs, va=ms(va), vb=ms(vb), **kw)
+
+
+def build():
+    sc = []
+    for v in (10, 20, 40):
+        sc.append(pair("head_car_%d" % v, "pair", 1, v, v, maxm=2600))
+        sc.append(pair("head_truck_%d" % v, "pair", 1, v, v // 2, extra=",minm=%d" % TRUCK_MASS))
+        sc.append(pair("rear_car_%d" % v, "pair", 2, v, v // 4, maxm=2600))
+        sc.append(pair("rear_truck_%d" % v, "pair", 2, v, 0, extra=",minm=%d" % TRUCK_MASS))
+        sc.append(pair("tbone_car_%d" % v, "pair", 3, v, v, maxm=2600, extra=",Y=%d" % max(10, int(ms(v) * 1.6)), gap=0))
+        sc.append(pair("tbone_truck_%d" % v, "pair", 3, v, v // 2, extra=",minm=%d,Y=%d" % (TRUCK_MASS, max(10, int(ms(v) * 1.6))), gap=0))
+        sc.append(pair("glance_%d" % v, "pair", 4, v, v, maxm=2600, extra=",ang=-8,off=1.6", gap=0))
+        sc.append(pair("trailer_rear_%d" % v, "pair", 2, v, 0, extra=",trailer=1"))
+        sc.append(pair("trailer_head_%d" % v, "pair", 1, v, v // 2, extra=",trailer=1"))
+    sc.append(pair("push_stopped_car", "pair", 5, 10, 0, extra=",maxm=2600", secs=10))
+    sc.append(pair("push_stopped_truck", "pair", 5, 10, 0, extra=",minm=%d" % TRUCK_MASS, secs=10))
+    # три стоящие впритык машины: скорости и позы не должны уходить (очередь трафика)
+    sc.append(dict(name="queue_3_rest", group="pair", cmd="pair,kind=6,sa=0,sb=0,sc=0,gap=4.55,gapc=4.55,hold=0,maxm=2600,rot=90,x=%s,y=%s" % (X0, Y0), secs=30, va=0.0, vb=0.0))
+    sc.append(pair("wedge_20", "pair", 6, 20, 0, extra=",sc=%s,gapc=14,gap=10" % ms(20), maxm=2600, secs=8))
+    sc.append(pair("wedge_40", "pair", 6, 20, 0, extra=",sc=%s,gapc=24,gap=10" % ms(40), maxm=2600, secs=8))
+
+    # стена: ang - угол подхода от нормали (0 = в лоб, 75 = скользящий)
+    for v in (20, 40, 72):
+        for impact, ang in ((90, 0), (45, 45), (15, 75)):
+            sc.append(dict(name="wall_%ddeg_%d" % (impact, v), group="wall",
+                           cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=%d" % (X1, Y1, ms(v), ang),
+                           secs=8, va=ms(v), place="tunnel"))
+    # стена под малым углом от нормали (20 и 10 градусов) и задним ходом: удар на оси не должен гасить разворот
+    for v in (40, 72):
+        for name, ang, extra in (("ang20", 20, ""), ("ang10", 10, ""), ("rear", 0, ",rev=1")):
+            sc.append(dict(name="wall_%s_%d" % (name, v), group="wall",
+                           cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=%d%s" % (X1, Y1, ms(v), ang, extra),
+                           secs=8, va=ms(v), place="tunnel"))
+    # попытки взобраться: нос вверх, крен, скорость
+    for name, extra, v in (("climb_pitch15_40", ",pitch=15", 40), ("climb_pitch30_72", ",pitch=30", 72), ("climb_lift_40", ",lift=0.8", 40), ("climb_roll20_72", ",roll=20", 72)):
+        sc.append(dict(name=name, group="wall", cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=0%s" % (X1, Y1, ms(v), extra), secs=8, va=ms(v), place="tunnel"))
+
+    # переворот: падение на ровное с креном
+    for roll, speed in ((90, 15), (135, 15), (180, 12), (100, 20)):
+        sc.append(dict(name="roll_drop_%d_%d" % (roll, speed), group="roll",
+                       cmd="drop,x=%s,y=%s,yaw=0,h=1.2,vz=-2,speed=%d,roll=%d" % (X0, Y0, speed, roll), secs=10, va=speed))
+    # посадки
+    for h, speed, pitch, roll in ((1.0, 0, 0, 0), (2.0, 0, 0, 0), (4.0, 0, 0, 0), (2.0, 15, 12, 0), (2.0, 15, 0, 10)):
+        sc.append(dict(name="land_h%s_s%d_p%d_r%d" % (h, speed, pitch, roll), group="land",
+                       cmd="drop,x=%s,y=%s,yaw=0,h=%s,speed=%d,pitch=%d,roll=%d" % (X0, Y0, h, speed, pitch, roll), secs=7, va=speed))
+    # на боку и на крыше: скольжение по ровной земле и в стену
+    for name, roll, speed in (("slide_side_25", 90, 25 * 1.0), ("slide_side_40", 90, 40.0), ("slide_side_60", 90, 60.0), ("slide_side_80", 90, 80.0), ("slide_roof_25", 180, 25.0), ("slide_roof_40", 180, 40.0), ("slide_roof_60", 180, 60.0), ("slide_roof_80", 180, 80.0)):
+        sc.append(dict(name=name, group="slide", cmd="drop,x=%s,y=%s,yaw=0,h=0.9,speed=%s,roll=%d" % (X0, Y0, ms(speed), roll), secs=10, va=ms(speed)))
+    # Дорога в каньоне ac_037 идёт по скату: две машины едут по ней в противоположные стороны
+    cx, cy = CANYON[0], CANYON[1]
+    for name, roll, h, yaw in (("slope_side_60_a", 90, 0.9, 135), ("slope_side_60_b", 90, 0.9, -45), ("slope_roofh_60_a", 180, 1.3, 135), ("slope_roofh_60_b", 180, 1.3, -45)):
+        sc.append(dict(name=name, group="slide", cmd="drop,x=%s,y=%s,yaw=%d,h=%s,speed=%s,roll=%d" % (cx, cy, yaw, h, ms(60.0), roll), secs=10, va=ms(60.0), place="canyon", terrain=True))
+    for name, speed in (("slide_roofh_40", 40.0), ("slide_roofh_60", 60.0), ("slide_roofh_80", 80.0)):
+        sc.append(dict(name=name, group="slide", cmd="drop,x=%s,y=%s,yaw=0,h=1.3,speed=%s,roll=180" % (X0, Y0, ms(speed)), secs=10, va=ms(speed)))
+    for name, roll, ang in (("slidewall_side_90", 90, 0), ("slidewall_roof_90", 180, 0), ("slidewall_side_45", 90, 45)):
+        sc.append(dict(name=name, group="slidewall", cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=%d,roll=%d,lift=0.2" % (X1, Y1, ms(40), ang, roll), secs=10, va=ms(40), place="tunnel"))
+
+    # крутой склон: попытки взобраться на скальную стену каньона (нормаль |n.z| < 0.5)
+    for v in (40, 72):
+        for name, extra in (("", ""), ("_pitch20", ",pitch=20")):
+            sc.append(dict(name="rock_%d%s" % (v, name), group="wall",
+                           cmd="wall,x=%s,y=%s,vert=1,maxnz=0.5,mind=2,dist=1.0,speed=%s,ang=0%s" % (CANYON[0], CANYON[1], ms(v), extra),
+                           secs=8, va=ms(v), place="canyon"))
+
+    # предметы: игрок едет в предмет, предмет летит в стену
+    for pick in range(6):
+        sc.append(dict(name="item%d_hit_40" % pick, group="item",
+                       cmd="item,pick=%d,x=%s,y=%s,h=0.6,sa=%s,gap=14,yaw=0" % (pick, X0, Y0, ms(40)), secs=6, va=ms(40)))
+    return sc
+
+
+def batches(scenes, per_batch=8):
+    """Пачки по месту: одна загрузка игры и один переезд на пачку"""
+    out = []
+    for place in ("depot", "tunnel", "canyon"):
+        group = [s for s in scenes if s.get("place", "depot") == place]
+        out += [group[i:i + per_batch] for i in range(0, len(group), per_batch)]
+    return out
