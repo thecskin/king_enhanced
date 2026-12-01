@@ -15,13 +15,15 @@
 #include "game/effects/blasts/TaskBlowBenzo.h"
 #include "game/items/ContactCollector.h"               // стековый сборщик контактов веток слота 17
 #include "game/items/ItemWallCollision.h"
-#include "game/items/MovingBox.h"                      // ResolveRoomForBoxSegment
+#include "game/items/ItemWallSettings.h"
+#include "game/items/MovingBox.h"     // ResolveRoomForBoxSegment
 #include "game/items/VrItems.h"
-#include "game/tasks/viewer/Viewer.h"                  // gViewerInstance - гейт диагностики set_V
+#include "game/tasks/viewer/Viewer.h" // gViewerInstance - гейт диагностики set_V
+#include "game/vehicle/PhysicsSettings.h"
 #include "game/vehicle/Vehicle.h"
-#include "game/vehicle/VehicleGlobals.h"               // gViewProvider - адресат рассылок
+#include "game/vehicle/VehicleGlobals.h" // gViewProvider - адресат рассылок
 #include "game/vehicle/VehicleList.h"
-#include "game/vehicle/carv/Car_V.h"                   // Check_V / Check_V_len (валидаторы длины)
+#include "game/vehicle/carv/Car_V.h"     // Check_V / Check_V_len (валидаторы длины)
 #include "game/vrstate/ModuleRegistry.h"
 #include "game/vrstate/VrStateObj.h"
 #include "game/world/CollisionQuery.h" // FindRoomForSegment
@@ -1665,8 +1667,17 @@ void MovingItem::MoveItem23(int32 flags, float dt) {
         // Часть нормали контакта, касательная к опоре: (g x n) x g
         const Vector3 nxy = ground.Cross(pushDir).Cross(ground);
 
-        if (!(cosA >= -0.7)) {       // и при NaN
+        // Пара наземных машин: выталкивание ограничено, нижняя машина стопки уходит вбок. Остальные предметы идут по правилам оригинала.
+        const bool vehiclePair = neighbour != nullptr && IsGroundVehicle(this) && IsGroundVehicle(neighbour);
+
+        if (!(cosA >= -0.7)) { // и при NaN
             pushDist = 0.0f;
+            // Нижнее тело стопки уходит вбок по опоре на ту же глубину: иначе верхняя машина остаётся на нём
+            const double sideLen = nxy.Length();
+            if (vehiclePair && sideLen > PhysicsConst::pairSidePushMinNormal && pushRaw > 0.0f) {
+                pushDir  = nxy / static_cast<float>(sideLen);
+                pushDist = static_cast<float>(pushRaw / sideLen);
+            }
         } else if (!(cosA >= 0.0)) { // и при NaN
             // Длина считается в double.
             const double inv = 1.0 / nxy.Length();
@@ -1680,6 +1691,9 @@ void MovingItem::MoveItem23(int32 flags, float dt) {
             }
         }
 
+        if (vehiclePair) {
+            pushDist = std::min(pushDist, gPhysicsSettings.pairPushMaxSpeed * mFrameDt);
+        }
         mPosMatrixAlt.pos += pushDir * pushDist;
 
         if (Check_V(&mPosMatrixAlt.pos, 10000.0f)) {
@@ -1796,8 +1810,12 @@ void MovingItem::MoveItem23(int32 flags, float dt) {
     const Vector3 pointVel = mw.Cross(arm) + mVelocity;
     const float approach   = pointVel.Dot(arm);
 
+    // Жёсткий удар считает контакт качением шара по углу кузова: касательная скорость уходит во вращение и подброс.
+    // У перевёрнутой машины, скользящей или падающей на бок и на крышу, его место занимает гладкий удар.
+    const bool overturnedVehicle = IsOverturnedVehicle(this, mCollisionPose);
+
     // "Жёсткий" удар - только при полном наборе упорядоченных условий.
-    if ((flags & kStepNoRoughHit) == 0 &&
+    if ((flags & kStepNoRoughHit) == 0 && !overturnedVehicle &&
         (mStepContactResult & kContactKindA) == 0 &&
         (GetGameTickCount() - mLastItemHitTime) >= 1.0 &&
         mLastContact.mHitNormal.z >= 0.6 &&
@@ -1902,11 +1920,75 @@ bool MovingItem::HasLateralItemContact() {
     return std::fabs(mLastContact.mHitNormal.z) <= kSupportNormalZ && HasItemContact();
 }
 
-// Удар бортом о мир у машины на подвеске прикладывается на высоте центра масс. Точки
-// борта сидят низко, а инерция крена кузова мала: удар кренит машину, кузов ложится
-// на точки у дороги, и гладкий удар о дорогу гасит их ход вниз линейной скоростью -
-// машину подбрасывает. Лобовые удары тангаж сохраняют.
-Vector3 MovingItem::WallResponsePoint() const {
+// Тело, которое каждый под-шаг заново находит тот же контакт (скольжение по грани-углу,
+// прижатие к стене), при откате висело бы на месте со своей скоростью. Поза под-шага уже
+// вытолкнута из контакта; у стены она берётся, если сдвиг от начала шага не больше хода на
+// скорости keptPoseMaxSpeed за время кадра. У земли (нормаль вверх) выталкивание не ограничено,
+// кроме машины на колёсах: скат в 45 градусов тоже "земля" по нормали, и пара метров выталкивания
+// кузова из откоса поднимала бы машину на него, где она оставалась. Вертолёт идёт прежним откатом.
+bool MovingItem::CanKeepSubStepPose() {
+    const Vehicle* const vehicle = VehicleFromContactItem(this);
+    if (vehicle != nullptr && vehicle->mCopter != nullptr) {
+        return false;
+    }
+    for (const Vector3* row : {&mPosMatrixAlt.right, &mPosMatrixAlt.front, &mPosMatrixAlt.up, &mPosMatrixAlt.pos}) {
+        if (!std::isfinite(row->x) || !std::isfinite(row->y) || !std::isfinite(row->z)) {
+            return false;
+        }
+    }
+    // mLastContact хранит контакт прошлых под-шагов: без бита попадания в этом шаге контакта с землёй нет
+    if ((mContactFlags & kContactHit) == 0) {
+        return false;
+    }
+    // Скат (нормаль выше опорной, но не ровная земля), задетый в этом шаге, выталкивает тело на метры за кадр:
+    // откос в 45 градусов тоже "земля" по нормали. Такая поза берётся, как у стены: не дальше хода за кадр на
+    // скорости самого тела плюс keptPoseMaxSpeed. Ровная земля без предела.
+    bool slope              = false;
+    const int32 lastContact = std::min(mSubStepIndex, static_cast<int32>(std::size(mSubStepContacts)) - 1);
+    for (int32 i = 0; i <= lastContact; ++i) {
+        const float nz = mSubStepContacts[i].mHitNormal.z;
+        slope          = slope || (nz > kSupportNormalZ && nz < ItemWallConst::flatGroundNormalZ);
+    }
+    if (mLastContact.mHitNormal.z > kSupportNormalZ && !slope) {
+        return true;
+    }
+    const double maxShift = (gItemWallSettings.keptPoseMaxSpeed + mVelocity.Length()) * mFrameDt;
+    return (mPosMatrixAlt.pos - mPrevPosMatrix.pos).LengthSq() < maxShift * maxShift;
+}
+
+// Стена у точки удара тянется на всю ширину кузова: у угла, зеркального точке удара относительно
+// продольной оси, на плоскости стены есть та же поверхность. Столб и торец стены так не отличить
+// от угла ровной стены по одной точке контакта, второй угол у них не касается вовсе.
+bool MovingItem::IsWallAcrossBody(const Vector3& point, const Vector3& normal) {
+    const double lateral = (point - mCollisionPose.pos).DotD(mCollisionPose.right);
+    Vector3 corner       = point - mCollisionPose.right * static_cast<float>(2.0 * lateral);
+    corner -= normal * static_cast<float>((corner - point).DotD(normal));
+
+    const float reach          = ItemWallConst::frontalWallProbeReach;
+    const Vector3 top          = corner + normal * reach;
+    const Vector3 below        = corner - normal * reach;
+    BlockContainer* const room = ResolveRoomForBoxSegment(static_cast<BlockContainer*>(GetBlock()), &mCollisionPose.pos, &top);
+    // Стены зданий и тоннелей - объекты, склоны и скалы - геометрия: проба идёт по обоим, как проба точек кузова
+    const auto sameWall = [&](const Vector3& hitNormal) { return std::fabs(hitNormal.DotD(normal)) > ItemWallConst::frontalNormalCos; };
+    Vector3 hitPoint    = gZeroVector;
+    Vector3 hitNormal   = gZeroVector;
+    if (ProbeObjSegmentHit(room, &top, &below, &hitPoint, &hitNormal) != 0 && sameWall(hitNormal)) {
+        return true;
+    }
+    return (ProbeSceneSegmentHit(room, &top, &below, &hitPoint, &hitNormal) & kColHit) != 0 && sameWall(hitNormal);
+}
+
+// Удар о мир у машины на подвеске прикладывается не в угол кузова, а на его осях.
+// Бортом: точки борта сидят низко, а инерция крена кузова мала: удар кренит машину, кузов
+// ложится на точки у дороги, и гладкий удар о дорогу гасит их ход вниз линейной скоростью -
+// машину подбрасывает; удар берётся на высоте центра масс. Лобовой и кормовой удар о ровную
+// стену во всю ширину кузова касается передка по всей ширине, а решатель видит один угол:
+// по нему удар закручивает машину, и боковое плечо сокращается до доли frontalArmShare.
+// Доля сокращения - 1 при нормали стены в пределах frontalFullCos от продольной оси и плавно
+// падает до 0 к frontalNormalCos: при косом подходе машину разворачивает вдоль стены, и это
+// остаётся. У столба и торца стены (второй угол стены не касается) плечо не сокращается.
+// Тангаж лобовой удар сохраняет.
+Vector3 MovingItem::WallResponsePoint() {
     const Vector3& point  = mLastContact.mHitPoint;
     const Vector3& normal = mLastContact.mHitNormal;
     if (!mOnWheelSuspension || std::fabs(normal.z) > kSupportNormalZ) {
@@ -1914,11 +1996,17 @@ Vector3 MovingItem::WallResponsePoint() const {
     }
     const double side  = std::fabs(normal.DotD(mCollisionPose.right));
     const double front = std::fabs(normal.DotD(mCollisionPose.front));
-    if (!(side > front)) {
-        return point;
+    if (side > front) {
+        const double height = (point - mCollisionPose.pos).DotD(gWorldUp);
+        return point - gWorldUp * static_cast<float>(height);
     }
-    const double height = (point - mCollisionPose.pos).DotD(gWorldUp);
-    return point - gWorldUp * static_cast<float>(height);
+    const double edge = ItemWallConst::frontalNormalCos;
+    if (front > edge && IsWallAcrossBody(point, normal)) {
+        const double axisShare = std::min(1.0, (front - edge) / std::max(ItemWallConst::frontalFullCos - edge, 1e-3));
+        const double lateral   = (point - mCollisionPose.pos).DotD(mCollisionPose.right);
+        return point - mCollisionPose.right * static_cast<float>(lateral * axisShare * (1.0 - gItemWallSettings.frontalArmShare));
+    }
+    return point;
 }
 
 // 0x583FE0 (слот 33) - закрыть шаг: принять позу, пересадить предмет в комнату,
@@ -1928,10 +2016,10 @@ Vector3 MovingItem::WallResponsePoint() const {
 void MovingItem::FinishStep(int32* out) {
     if (mSubStepIndex > mSubStepBudget + mSubStepBonus) {
         // Бюджет под-шагов исчерпан: поза откатывается на снимок прошлого кадра. Если
-        // последний под-шаг остановил сосед, берётся поза до точки касания с ним -
-        // откат на прошлый кадр замораживал бы машину, прижатую к соседу, целиком.
+        // последний под-шаг остановил сосед, стена или земля, берётся поза последнего
+        // под-шага - откат на прошлый кадр замораживал бы машину целиком.
         *out = 1;
-        if (HasItemContact()) {
+        if (HasItemContact() || CanKeepSubStepPose()) {
             mBlockA     = mBlockAlt;
             mPosMatrixA = mPosMatrixAlt;
         } else {

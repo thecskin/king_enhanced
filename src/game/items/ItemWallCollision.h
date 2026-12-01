@@ -10,6 +10,12 @@ class MovingItem;
 // Коллизия "предмет - стена" и "предмет - предмет": поддерево MovingItem::MoveItem23.
 // Все функции свободные, с явным указателем на объект.
 
+// Наземная машина (легковая, грузовик, прицеп): тело-машина без вертолётной ветки.
+bool IsGroundVehicle(MovingItem* item);
+
+// Наземная машина на боку или на крыше: ось up позы pose ниже overturnedUpZ.
+bool IsOverturnedVehicle(MovingItem* item, const Matrix& pose);
+
 // 0x57E260 - вытолкнуть предмет из стены и погасить нормальную составляющую
 // скорости. outPose получает mCollisionPose предмета со сдвинутой строкой pos.
 int32 PerformWallCollision(MovingItem* item, const ColPoint* col, Matrix* outPose);
@@ -19,6 +25,12 @@ int32 PerformItemWallRoughCollision(MovingItem* item, const Vector3* colPoint, c
 
 // 0x580980 - обёртка над PerformSmoothCollision.
 int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, const Vector3* colNormal);
+
+// Жёсткий удар тела о неподвижную точку: один импульс по нормали, упругость restitution.
+// Скорость линейная мировая, угловая - в осях тела и после удара сжимается ClampCollisionVelocity,
+// inertia - диагональ тензора инерции тела.
+// Возврат false: точка не сближается или импульс не определён, скорости не тронуты.
+bool ApplyRigidContactImpulse(const Matrix& pose, float mass, const Vector3& inertia, const Vector3& point, const Vector3& normal, float restitution, Vector3* linVel, Vector3* angVel);
 
 // 0x581850 - разложить относительный сдвиг двух поз: outDelta = a->pos - b->pos,
 // outRot = углы (a * rot) с обнулённой строкой pos в переставленном порядке компонент.

@@ -9,8 +9,11 @@
 #include "game/blocks/BlockSpace.h"
 #include "game/core/TheGame.h"           // полный тип: ctor'ы берут члены-реестры SyncGame
 #include "game/items/ContactCollector.h" // стековый сборщик контактов ветки слота 17
+#include "game/items/ItemWallCollision.h"
+#include "game/items/ItemWallSettings.h"
 #include "game/items/TreeBox.h"
 #include "game/tasks/viewer/Viewer.h"
+#include "game/vehicle/PhysicsSettings.h"
 #include "game/vehicle/VehicleGlobals.h"
 #include "game/vehicle/carv/Car_V.h"   // Check_V_len (валидатор длины скорости)
 #include "game/world/CollisionQuery.h" // ProbeSegmentForRoom
@@ -36,6 +39,11 @@ namespace {
 const float kGravityAccel = -9.8f;
 
 const float kColMissDepth = -1000.0f;
+
+// Касания усредняются в точку удара, если косинус между их нормалями выше этого; вес касания -
+// kContactWeightBase минус доля шага
+const double kSameDirectionCos  = 0.9999;
+const double kContactWeightBase = 1.01;
 
 // Косинус между нормалью попадания и осью кузова вверх, выше которого поверхность -
 // опора под колёсной точкой.
@@ -135,6 +143,11 @@ int32 CollectBoxPointContactsAll(MovingItem* self, Matrix* stepMatrix, ContactCo
             top    = pose.TransformPoint(pt);
             bottom = stepMatrix->TransformPoint(pt);
             room   = ResolveRoomForBoxSegment(static_cast<BlockContainer*>(root), &pose.pos, &top);
+            // Поза последнего шага оставляет точки перевёрнутой машины на самой поверхности: отрезок, начатый на ней или чуть ниже,
+            // поверхность не пересекает, и тело проваливается сквозь землю. Начало отрезка приподнимается над точкой.
+            if (IsOverturnedVehicle(self, pose)) {
+                top += gWorldUp * ItemWallConst::overturnedSweepLift;
+            }
         }
         if (room == nullptr) {
             room = static_cast<BlockContainer*>(root); // читается до CreateNode
@@ -1222,9 +1235,29 @@ int MovingBoxResolveContactFull(MovingItem* self, Matrix* stepMatrix, float* fra
     Vector3 normalCopy = gZeroVector;
 
     if (fromNeighbours != 0) {
-        // Проход по соседям сработал - точка контакта берётся как есть.
+        // Проход по соседям сработал - точка контакта берётся как есть, у пары стоящих на колёсах машин - центр касаний.
         col->mHitPoint  = cc.mPoints[best];
         col->mHitNormal = cc.mNormals[best];
+        // Две стоящие на колёсах машины лоб в лоб касаются сразу двумя углами одной грани: по одному углу удар скручивает обе машины.
+        // Точкой удара берётся центр всех касаний этого соседа по той же плоскости. Запись лучшего касания может быть и касанием
+        // мира, у которого владелец - не предмет: владелец проверяется по реестру.
+        MovingItem* const neighbourItem = MovingItem::ValidateRegistryPtr(static_cast<MovingItem*>(cc.mHitOwners[best]));
+        if (neighbourItem != nullptr && IsGroundVehicle(self) && IsGroundVehicle(neighbourItem) && std::fabs(bestNormal.z) < PhysicsConst::pairCentreMaxNormalZ &&
+            self->GetPosMatrix().up.z > PhysicsConst::pairCentreMinUpZ && neighbourItem->GetPosMatrix().up.z > PhysicsConst::pairCentreMinUpZ) {
+            Vector3 sum       = gZeroVector;
+            float weightTotal = 0.0f;
+            for (int32 i = 0; i < count; ++i) {
+                if (cc.mOwner[i] == 0 || cc.mHitOwners[i] != cc.mHitOwners[best] || !(cc.mNormals[i].DotD(bestNormal) > kSameDirectionCos)) {
+                    continue;
+                }
+                const float w = static_cast<float>(kContactWeightBase - cc.mFraction[i]);
+                sum += (cc.mPoints[i] - bestPoint) * w;
+                weightTotal += w;
+            }
+            if (weightTotal > 0.0f) {
+                col->mHitPoint = bestPoint + sum / weightTotal;
+            }
+        }
     } else {
         // Иначе точка усредняется по всем со-направленным записям; обход сверху вниз (от
         // count-1 к 0) - порядок сложений от этого зависит.
@@ -1232,12 +1265,12 @@ int MovingBoxResolveContactFull(MovingItem* self, Matrix* stepMatrix, float* fra
             if (cc.mOwner[i] == 0) {
                 continue;
             }
-            if (!(cc.mNormals[i].DotD(bestNormal) > 0.9999)) {
+            if (!(cc.mNormals[i].DotD(bestNormal) > kSameDirectionCos)) {
                 continue;
             }
-            const float w = static_cast<float>(1.01 - cc.mFraction[i]);
+            const float w = static_cast<float>(kContactWeightBase - cc.mFraction[i]);
             accum += (cc.mPoints[i] - bestPoint) * w;
-            weightSum = static_cast<float>((1.01 - cc.mFraction[i]) + weightSum);
+            weightSum = static_cast<float>((kContactWeightBase - cc.mFraction[i]) + weightSum);
         }
         accum /= weightSum; // при нулевой сумме весов - inf/NaN
         accum += bestPoint;
