@@ -12,6 +12,11 @@ bool Enabled();
 void FixedFrame(GameBase* game, int32 passes, double alpha, double elapsed);
 // Конец кадра без фиксированного шага
 void PlainFrame(GameBase* game);
+// Начало кадра игры: от него считается столбец workMs (проходы и отрисовка до записи строки)
+void FrameStart();
+// Present вернулся: по этим отметкам считается presentDt - интервал между показами кадров, то есть то,
+// что видит игрок; elapsed и dt меряют главный поток в других точках
+void Presented();
 // Событие: type - короткое имя, text - пояснение без запятых
 void Event(const char* type, const char* text);
 
