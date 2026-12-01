@@ -902,7 +902,7 @@ void Car_V::Run() {
             }
             // Штатное руление + регулятор скорости
             if ((mAiLaneFlags & kAiBlocked) != 0) {
-                SteerTowardPoint(0.0, 0.0, 0.0);
+                SteerTowardPoint(errGain, 0.0, roadAngle); // занятая полоса: без боковой поправки, но руль следует за дорогой
             } else {
                 SteerTowardPoint(errGain, mAiLateralOffset, roadAngle);
             }
