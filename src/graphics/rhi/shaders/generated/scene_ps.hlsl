@@ -340,14 +340,19 @@ float3 DialBacklight_0(VSOut_0 i_1, float3 color_0, float3 texel_6)
     return lerp(color_0, max(color_0, texel_6 * SceneEnvironment_0.gDialTint_0.xyz), (float3)saturate(lit_0 * SceneEnvironment_0.gDialTint_0.w));
 }
 
-float4 PSMain(VSOut_0 i_2) : SV_TARGET
+float4 SceneResult_0(VSOut_0 i_2, float4 color_1)
 {
-    float4 current_4 = i_2.diffuse_1;
+    return color_1;
+}
+
+float4 PSMain(VSOut_0 i_3) : SV_TARGET
+{
+    float4 current_4 = i_3.diffuse_1;
     float4 white_0 = float4(1.0, 1.0, 1.0, 1.0);
-    float4 t0_0 = tex0_0.Sample(tex0Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(0)].z));
-    float4 t1_0 = tex1_0.Sample(tex1Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(1)].z) + BumpOffsetFromConstants_0(int(0), t0_0));
-    float4 t2_0 = tex2_0.Sample(tex2Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(2)].z) + BumpOffsetFromConstants_0(int(1), t1_0));
-    float4 _S11 = tex3_0.Sample(tex3Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(3)].z) + BumpOffsetFromConstants_0(int(2), t2_0));
+    float4 t0_0 = tex0_0.Sample(tex0Sampler_0, SelectUv_0(i_3, SceneMaterial_0.gStageArg_0[int(0)].z));
+    float4 t1_0 = tex1_0.Sample(tex1Sampler_0, SelectUv_0(i_3, SceneMaterial_0.gStageArg_0[int(1)].z) + BumpOffsetFromConstants_0(int(0), t0_0));
+    float4 t2_0 = tex2_0.Sample(tex2Sampler_0, SelectUv_0(i_3, SceneMaterial_0.gStageArg_0[int(2)].z) + BumpOffsetFromConstants_0(int(1), t1_0));
+    float4 _S11 = tex3_0.Sample(tex3Sampler_0, SelectUv_0(i_3, SceneMaterial_0.gStageArg_0[int(3)].z) + BumpOffsetFromConstants_0(int(2), t2_0));
     float4 t0_1;
     if(SceneMaterial_0.gStageArg_0[int(0)].w == int(0))
     {
@@ -386,19 +391,19 @@ float4 PSMain(VSOut_0 i_2) : SV_TARGET
     }
     if(SceneMaterial_0.gStageOp_0[int(0)].x > int(1))
     {
-        float4 _S12 = StageFromConstants_0(int(0), current_4, t0_1, i_2.diffuse_1);
+        float4 _S12 = StageFromConstants_0(int(0), current_4, t0_1, i_3.diffuse_1);
         current_4 = _S12;
         if(SceneMaterial_0.gStageOp_0[int(1)].x > int(1))
         {
-            float4 _S13 = StageFromConstants_0(int(1), current_4, t1_1, i_2.diffuse_1);
+            float4 _S13 = StageFromConstants_0(int(1), current_4, t1_1, i_3.diffuse_1);
             current_4 = _S13;
             if(SceneMaterial_0.gStageOp_0[int(2)].x > int(1))
             {
-                float4 _S14 = StageFromConstants_0(int(2), current_4, t2_1, i_2.diffuse_1);
+                float4 _S14 = StageFromConstants_0(int(2), current_4, t2_1, i_3.diffuse_1);
                 current_4 = _S14;
                 if(SceneMaterial_0.gStageOp_0[int(3)].x > int(1))
                 {
-                    float4 _S15 = StageFromConstants_0(int(3), current_4, t3_0, i_2.diffuse_1);
+                    float4 _S15 = StageFromConstants_0(int(3), current_4, t3_0, i_3.diffuse_1);
                     current_4 = _S15;
                 }
             }
@@ -417,8 +422,8 @@ float4 PSMain(VSOut_0 i_2) : SV_TARGET
     {
         discard;
     }
-    current_4.xyz = saturate(current_4.xyz + i_2.specular_1.xyz);
-    current_4.xyz = lerp(SceneEnvironment_0.gFogColor_0.xyz, current_4.xyz, (float3)i_2.fog_0);
+    current_4.xyz = saturate(current_4.xyz + i_3.specular_1.xyz);
+    current_4.xyz = lerp(SceneEnvironment_0.gFogColor_0.xyz, current_4.xyz, (float3)i_3.fog_0);
     if(SceneEnvironment_0.gDialTint_0.w > 0.0)
     {
         _S16 = SceneMaterial_0.gStageArg_0[int(0)].w != int(0);
@@ -429,8 +434,8 @@ float4 PSMain(VSOut_0 i_2) : SV_TARGET
     }
     if(_S16)
     {
-        current_4.xyz = DialBacklight_0(i_2, current_4.xyz, t0_1.xyz);
+        current_4.xyz = DialBacklight_0(i_3, current_4.xyz, t0_1.xyz);
     }
-    return current_4;
+    return SceneResult_0(i_3, current_4);
 }
 
