@@ -63,6 +63,8 @@ struct DisplayLabels {
     const char* mMapIconScale;
     const char* mMapIconScaleTip;
     const char* mLightingTab;
+    const char* mCabLight;
+    const char* mCabLightTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
