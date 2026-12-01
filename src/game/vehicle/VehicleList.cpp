@@ -107,6 +107,8 @@ uint32 VehicleLeaveNearMode(Vehicle* veh, PlayerId playerId, uint32* flags) {
     task->ClearBoxFlag(MovingItem::kBoxAutoDetail);
     task->SetBoxCollisionDetail(MovingBox::kBoxDetailNone);
     veh->mInPose = task->GetPosMatrix();
+    // Отметка прогона далёкой позы относится к прежнему режиму. Телепорт без смены режима
+    // отметку не сбрасывает: его ловят проверка ширины дороги и устаревание отметки в Vehicle_Run
     veh->mFarPoseTime.reset();
     const Matrix pose = task->GetPosMatrix();
     const Vector3& V  = veh->mSupportPoint;

@@ -8,7 +8,7 @@
 #include "game/ai/AiSchemeLoad.h" // gVrIdentityRegistry (реестр "личностей")
 #include "game/ai/AiWorldStart.h" // gMpRestoreFromSave, SearchForNodeId
 #include "game/ai/EVehicle.h"
-#include "game/ai/GhostOverlapSettings.h"
+#include "game/ai/GhostSpawnSettings.h"
 #include "game/ai/PlayerGuilt.h"
 #include "game/config/GameCnfLoad.h" // gGameMode (пишет game.cnf)
 #include "game/core/Ran3.h"          // gAiRan3
@@ -3115,48 +3115,6 @@ void updateGhosts() {
         ai->mFlags |= AI_Player::kFlagDoomed;
     }
 
-    // Фаза A2: гост ближе overlapDist к другой записи AI на той же полосе - заспавнен
-    // на ней или въехал в неё, пока оба были далёкими телами (те не сталкиваются). Такого госта (младшего из пары)
-    // убираем вне видимости игрока, иначе пара доезжает до игрока наложенной и физика растаскивает кузова
-    // (машины взбираются друг на друга). Пару, вернувшуюся из сохранения наложенной, разбираем сразу,
-    // где бы она ни была: обе записи тогда моложе freshAge.
-    {
-        const double now = GetAiGameTime();
-        for (PlayerId p = gPlayersPool.begin(); p != gPlayersPool.end(); ++p) {
-            AI_Player* const ai = &*p;
-            if (!ai || ai->mRole != kRoleGhost || (ai->mFlags & AI_Player::kFlagDoomed) != 0) {
-                continue;
-            }
-            const bool fresh    = now - ai->mCreateTime < gGhostOverlapSettings.freshAge;
-            const bool nearMain = Distance(GetPlayerPos(p), mainPos) <= gGhostOverlapSettings.overlapFarDist;
-            if (!fresh && nearMain) {
-                continue;
-            }
-            const dVector3 ghostPos = GetPlayerPos(p);
-            for (PlayerId q = gPlayersPool.begin(); q != gPlayersPool.end(); ++q) {
-                AI_Player* const other = &*q;
-                if (!other || other == ai || (other->mFlags & AI_Player::kFlagDoomed) != 0 ||
-                    !(Distance(GetPlayerPos(q), ghostPos) < gGhostOverlapSettings.overlapDist)) {
-                    continue;
-                }
-                // Другая дорога, полоса или встречное направление - не наложение
-                if (!SharesLane(*other, *ai)) {
-                    continue;
-                }
-                // Рядом с игроком - только пара, вернувшаяся из сохранения
-                if (nearMain && !(fresh && now - other->mCreateTime < gGhostOverlapSettings.freshAge)) {
-                    continue;
-                }
-                // Младший из двух гостов уходит вместо старшего
-                if (other->mRole == kRoleGhost && other->mCreateTime > ai->mCreateTime) {
-                    continue;
-                }
-                ai->mFlags |= AI_Player::kFlagDoomed;
-                break;
-            }
-        }
-    }
-
     // Фаза B: в пробке сносим всех незаспавненных гостов
     if (gTrafficJam) {
         for (PlayerId p = gPlayersPool.begin(); p != gPlayersPool.end(); ++p) {
@@ -3251,7 +3209,7 @@ void updateGhosts() {
         // Точка занята другой записью AI - берём следующую попытку
         bool busy = false;
         for (PlayerId q = gPlayersPool.begin(); q != gPlayersPool.end() && !busy; ++q) {
-            busy = (&*q != nullptr) && Distance(GetPlayerPos(q), spotPos) < gGhostOverlapSettings.spawnClearDist;
+            busy = (&*q != nullptr) && Distance(GetPlayerPos(q), spotPos) < gGhostSpawnSettings.spawnClearDist;
         }
         if (busy) {
             continue;

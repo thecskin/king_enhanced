@@ -182,39 +182,28 @@ int Vehicle_Run(Vehicle* veh, uint32* flags) {
         // x-строка обратной матрицы на прошлую позицию машины (mInPose.pos)
         double prevX = inv.TransformPoint(veh->mInPose.pos).x;
 
-        // Время с прошлого прогона тела: задача дальней машины идёт не каждый кадр. Смена режима
-        // сбрасывает отметку, и после неё прошлого прогона нет - сход считается за один кадр
-        const double now   = GetGameTickCount();
-        const double gap   = veh->mFarPoseTime ? now - *veh->mFarPoseTime : 0.0;
-        const bool hasPrev = gap > 0.0;
-        const double dt    = hasPrev ? gap : gTheGame->mGlobalRate;
-        double roadPart    = ((double)roadIdx + 0.5) * carData->mShadowStep;
-        // Прошлая поза дальше ширины дороги - телепорт или возрождение на другую дорогу:
-        // тело ставится сразу, а не едет от старого места
+        // Задача дальней машины идёт не каждый кадр, поэтому сход считается по времени игры с прошлого
+        // прогона. Смена режима сбрасывает отметку: без прошлого прогона сход идёт за один кадр
+        const double now = GetGameTickCount();
+        const double gap = veh->mFarPoseTime ? now - *veh->mFarPoseTime : 0.0;
+        const double dt  = gap > 0.0 ? gap : gTheGame->mGlobalRate;
+        double roadPart  = carData->SlotOffset(2 * roadIdx, rp.mRoadWidth * 0.5, LaneFitHalfWidth(playerId, pos, rp.mRoadWidth * 0.5, playerId->mSpeed, carData->mAiAgainstRoad));
+        // Прошлая поза дальше ширины дороги - телепорт или возрождение: тело ставится сразу
         const bool teleported = std::fabs(prevX - roadPart) > rp.mRoadWidth;
-        // Плавный сход к центру полосы: после перехода из ближнего режима или смены полосы
-        // тело не перескакивает на метры за долю секунды
-        const double decay = teleported ? 0.0 : std::exp(-dt / gFarLaneSettings.farLaneBlendTime);
+        const double decay    = teleported ? 0.0 : std::exp(-dt / gFarLaneSettings.farLaneBlendTime);
         // S = дорожная часть * (1 - decay) + прошлая координата * decay
         double s           = roadPart * (1.0 - decay) + prevX * decay;
         const Vector3 sPos = (dVector3(gWorldRight) * s).ToVector3();
 
-        const Vector3 prevPos = veh->mInPose.pos;
-        veh->mInPose          = Matrix::Translation(sPos.x, sPos.y, sPos.z) * roadM;
+        veh->mInPose = Matrix::Translation(sPos.x, sPos.y, sPos.z) * roadM;
 
-        // Скорость тела - фактический ход ИИ вдоль дороги: между прогонами оно не уезжает
-        // вперёд и не откатывается назад на следующем. Телепорт, прогон без свежего прошлого
-        // и прыжок позы быстрее порога телепорта - прежняя скорость, развёрнутая вдоль дороги
+        // Скорость записи AI (вектор в осях мира, м/с, из шага AI; у held-записи ноль): по ней соседи
+        // с полной физикой видят далёкую машину, а вдоль дороги она же уходит в скорость тела
         const Vector3 tangent   = GetRoadTangent(pos).Normalized();
-        const double step       = (veh->mInPose.pos - prevPos).Dot(tangent);
-        const bool measured     = hasPrev && !teleported && gap <= gFarLaneSettings.farPoseMaxGap && std::fabs(step) <= gFarLaneSettings.farPoseTeleportSpeed * gap;
-        const double along      = measured ? step / gap : veh->mInVelocity.Dot(tangent);
-        veh->mInVelocity        = tangent * static_cast<float>(std::clamp(along, 0.0, static_cast<double>(gFarLaneSettings.farPoseMaxSpeed)));
+        veh->mWorldVelocity     = playerId->mVelocity.ToVector3();
+        veh->mInVelocity        = tangent * static_cast<float>(std::max(0.0, static_cast<double>(veh->mWorldVelocity.Dot(tangent))));
         veh->mFarPoseTime       = now;
         veh->mInAngularVelocity = gZeroVector;
-        // Скорость, по которой машину видят водители с полной физикой: без неё дальняя машина
-        // оставалась бы с последней скоростью полной физики (или нулём) и считалась бы стоящей
-        veh->mWorldVelocity = playerId->mVelocity.ToVector3();
 
         SetPlayerLaneSlot(playerId, roadIdx);
     }

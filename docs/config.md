@@ -56,10 +56,11 @@
 | `dev/simulation.json` | `SimulationTuning` (`game/core/SimulationTuning.h`) | [game-core.md](game-core.md#фиксированный-шаг-расчёта) |
 | `dev/itemwall.json` | `ItemWallSettings` (`game/items/ItemWallSettings.h`) | ниже |
 | `dev/physics.json` | `PhysicsSettings` (`game/vehicle/PhysicsSettings.h`) | ниже |
-| `dev/ghosts.json` | `GhostOverlapSettings` (`game/ai/GhostOverlapSettings.h`) | ниже |
+| `dev/ghosts.json` | `GhostSpawnSettings` (`game/ai/GhostSpawnSettings.h`) | ниже |
 | `dev/farlane.json` | `FarLaneSettings` (`game/vehicle/FarLaneSettings.h`) | ниже |
 | `dev/oncoming.json` | `OncomingSettings` (`game/vehicle/carv/OncomingSettings.h`) | ниже |
 | `dev/blockedbrake.json` | `BlockedBrakeSettings` (`game/vehicle/carv/BlockedBrakeSettings.h`) | ниже |
+| `dev/lanekeep.json` | `LaneKeepSettings` (`game/vehicle/carv/LaneKeepSettings.h`) | ниже |
 | `dev/cab.json` | `CabLightSettings` (`game/core/CabLightSettings.h`) | [graphics.md](graphics.md#свет-кабины) |
 | `dev/cartuning.json` | `CarTuningSettings` (`game/vehicle/CarTuningSettings.h`) | [objects.md](objects.md#колёса-и-сцепление-машины-игрока) |
 
@@ -96,9 +97,11 @@
 
 
 `physics.json`: упругость и трение ударов тел машин. Смысл и пределы полей - в подсказках раздела "Физика" отладочной панели.
-`ghosts.json`: машины трафика - расстояние, ближе которого новая машина не появляется, порог и возраст наложенной пары, дальность сноса вне видимости. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
+`ghosts.json`: машины трафика - расстояние, ближе которого новая машина не появляется. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
 
-`blockedbrake.json`: торможение машины трафика, у которой занята полоса и нельзя объехать: по расстоянию до занявшей слот машины или сразу, как в оригинале.
+`blockedbrake.json`: торможение машины трафика, у которой занята полоса: зазор остановки и зазор объезда стоящей машины.
+
+`lanekeep.json`: упреждение сужения дороги и предел боковой поправки руля машины трафика. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
 
 `farlane.json`: далёкие машины трафика - сход тела к центру полосы, устаревание прогона, предел скорости и телепорт. Смысл и пределы полей - в подсказках раздела "Машина" отладочной панели.
 
