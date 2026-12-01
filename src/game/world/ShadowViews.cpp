@@ -33,10 +33,8 @@ constexpr float kFrustumMarginTexels = 2.0f;
 // доли вклада лучшего претендента
 constexpr float kMinHoldTime = 0.5f;
 constexpr float kKeepShare   = 0.8f;
-// Карта луча чужой машины дальше этого расстояния от камеры рисуется через кадр, м
-constexpr float kAlternateFrameDistance = 40.0f;
-// Карта прожектора без движения в конусе перерисовывается раз в столько кадров
-constexpr uint32 kLampRedrawFrames = 30;
+// Карта чужого луча и прожектора без движения в конусе перерисовывается раз в столько кадров
+constexpr uint32 kStillRedrawFrames = 30;
 // Сфера машины для проверки "движется ли что-то в конусе прожектора", м
 constexpr float kVehicleRadius = 12.0f;
 // Прожектор шире этой половины угла одной картой не покрыть, рад (75 град)
@@ -487,15 +485,10 @@ void ShadowViews::Render(SceneElement* game) {
 }
 
 bool ShadowViews::CanReuse(const ShadowSource& source, const rhi::DeferredLightConstants& light) const {
-    if (!source.mMapValid || source.mMapGeneration != gShadowMaps.GetGeneration()) {
+    if (!source.mMapValid || source.mMapGeneration != gShadowMaps.GetGeneration() || source.mKind == ShadowSourceKind::PlayerBeam || source.mMapAge >= kStillRedrawFrames) {
         return false;
     }
-    if (source.mKind == ShadowSourceKind::Beam) {
-        return source.mMapAge == 1 && (source.mLight.mPosition - mCameraPos).LengthSq() > kAlternateFrameDistance * kAlternateFrameDistance;
-    }
-    if (source.mKind != ShadowSourceKind::Lamp || source.mMapAge >= kLampRedrawFrames) {
-        return false;
-    }
+    // Карта хранит позу света и машин прошлого кадра: сдвинулось что-то одно - тень отстаёт на кадр и скачет через кадр
     const bool samePose = (LightPosition(light) - source.mMapPosition).Length() < kLampPoseEpsilon && (LightDirection(light) - source.mMapDirection).Length() < kLampPoseEpsilon && std::fabs(light.position[3] - source.mMapRange) < kLampPoseEpsilon && std::fabs(light.spot[1] - source.mMapCos) < kLampPoseEpsilon;
     return samePose && !VehicleInFrustum(source.mFrustum);
 }
