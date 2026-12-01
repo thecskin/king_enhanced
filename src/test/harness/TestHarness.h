@@ -44,6 +44,9 @@ private:
     void Photo(const std::string& name);
     void Thumb(const std::string& name);
     void Teleport(const ScenarioStep& step);
+    void DumpMap();
+    void Goto(const ScenarioStep& step);
+    void Probe(const char* tag);
     void Quit();
 
     bool mActive {};

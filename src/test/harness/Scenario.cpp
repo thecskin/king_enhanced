@@ -25,7 +25,7 @@ bool Scenario::Load(const char* path) {
         }
         step.mCommand = command;
         step.mArg     = arg;
-        if (step.mCommand == "click" || step.mCommand == "move" || step.mCommand == "teleport") {
+        if (step.mCommand == "click" || step.mCommand == "move" || step.mCommand == "teleport" || step.mCommand == "goto") {
             const int read    = sscanf(text, "%u %63s %f %f %f %f", &step.mFrame, command, &step.mX, &step.mY, &step.mZ, &step.mYaw);
             step.mNumberCount = read > 2 ? read - 2 : 0;
         }
