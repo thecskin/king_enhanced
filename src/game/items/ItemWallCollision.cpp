@@ -15,7 +15,8 @@
 #include "game/items/Matrix4d.h"
 #include "game/items/MovingBox.h"
 #include "game/items/MovingItem.h"
-#include "game/items/TreeBox.h"          // ApplyTreeBend
+#include "game/items/TreeBox.h" // ApplyTreeBend
+#include "game/vehicle/PhysicsSettings.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleGlobals.h" // gViewProvider
 #include "game/vehicle/VehicleList.h"    // VehicleFromContactItem
@@ -35,6 +36,9 @@
 #include <cstring>
 
 namespace {
+
+// Скорость скольжения, ниже которой трение не считается, м/с
+constexpr float kMinSlideSpeed = 1e-5f;
 
 // 0x4E8B81 - удар тела о неподвижную поверхность в базисе контакта (axisT, axisB, armN):
 // нормальная скорость точки гасится упругостью bounce, остальное - линейная система 4x4
@@ -152,11 +156,171 @@ void ClampItemVector(Vector3& v, double lenSq, float maxLen) {
     v = v / static_cast<float>(std::sqrt(lenSq)) * maxLen;
 }
 
+// Тело в контакте: поза, плечо и нормаль в осях тела, обратная эффективная масса
+// 1/m + n.((I^-1 (r x n)) x r) по направлению импульса (dir).
+struct ContactBody {
+    Matrix pose;
+    Matrix inv;
+    Vector3 arm;
+    float mass;
+    Vector3 inertia;
+
+    ContactBody(const Matrix& bodyPose, float bodyMass, const Vector3& bodyInertia, const Vector3& point)
+        : pose(bodyPose), inv(bodyPose.GetInverse()), arm(inv.TransformDir(point - bodyPose.pos)), mass(bodyMass), inertia(bodyInertia) {}
+    ContactBody(const MovingItem* item, const Vector3& point)
+        : ContactBody(item->mCollisionPose, item->mBoxMass, item->mBoxInertia, point) {}
+
+    // Скорость точки контакта, мировая
+    Vector3 PointVelocity(const Vector3& linVel, const Vector3& angVel) const {
+        return linVel + pose.TransformDir(angVel.Cross(arm));
+    }
+    // Угловая добавка тела на единичный импульс по направлению dir (мировому); effective - обратная масса
+    Vector3 Spin(const Vector3& dir, float* effective) const {
+        const Vector3 local = inv.TransformDir(dir);
+        const Vector3 spin  = arm.Cross(local) / inertia;
+        *effective          = 1.0f / mass + local.Dot(spin.Cross(arm));
+        return spin;
+    }
+};
+
+// Удар двух машин: один импульс в точке контакта на оба тела (импульс тела на теле соседа
+// равен и противоположен), нормальная скорость сближения точек уходит в max(упругость *
+// скорость сближения, минимальная скорость расхождения), затем кулоновское трение между
+// телами по скорости скольжения точек. Нормаль направлена в первое тело.
+// Входные скорости ограничены (50 м/с, 10 рад/с), при настоящем сближении удар не прибавляет
+// энергии больше чем на 1%, у вращения предел ClampCollisionVelocity.
+// Возврат false: точки уже расходятся быстрее нужного или импульс не определён.
+bool ApplyPairContactImpulse(MovingItem* item, const Vector3& point, const Vector3& normal, MovingItem* other) {
+    if (!(item->mBoxMass > 0.0f) || !(other->mBoxMass > 0.0f)) {
+        return false;
+    }
+    // Плечо удара. Нормаль близка к продольной оси тела (удар спереди или сзади) - плечо как есть. Нормаль поперёк
+    // оси (удар бортом): плечо поперёк нормали плавно уходит в ноль, импульс идёт через центр тела: шины держат кузов
+    // от закрутки, а с плечом в точке касания пара закручивала бы машину в несколько раз сильнее.
+    const auto reach = [&](const MovingItem* body) {
+        const Vector3 arm  = point - body->mCollisionPose.pos;
+        const double axial = std::fabs(normal.DotD(body->mCollisionPose.front));
+        const float keep   = static_cast<float>(std::clamp((axial - PhysicsConst::pairSideFullCos) / (PhysicsConst::pairSideKeepCos - PhysicsConst::pairSideFullCos), 0.0, 1.0));
+        if (keep >= 1.0f) {
+            return point;
+        }
+        const Vector3 along = normal * static_cast<float>(arm.DotD(normal));
+        return body->mCollisionPose.pos + along + (arm - along) * keep;
+    };
+    const ContactBody b1(item, reach(item));
+    const ContactBody b2(other, reach(other));
+
+    // Входные скорости ограничены: 50 м/с и 10 рад/с
+    Vector3 lin1 = item->mVelocity;
+    Vector3 lin2 = other->mVelocity;
+    Vector3 ang1 = item->mAngularVelocity;
+    Vector3 ang2 = other->mAngularVelocity;
+    if (lin1.LengthSq() > 10000.0) {
+        ClampItemVector(lin1, lin1.LengthSq(), 50.0f);
+    }
+    if (lin2.LengthSq() > 10000.0) {
+        ClampItemVector(lin2, lin2.LengthSq(), 50.0f);
+    }
+    if (ang1.LengthSq() > 900.0) {
+        ClampItemVector(ang1, ang1.LengthSq(), 10.0f);
+    }
+    if (ang2.LengthSq() > 900.0) {
+        ClampItemVector(ang2, ang2.LengthSq(), 10.0f);
+    }
+
+    const Vector3 v1 = b1.PointVelocity(lin1, ang1);
+    const Vector3 v2 = b2.PointVelocity(lin2, ang2);
+    const float vn   = (v1 - v2).Dot(normal);
+
+    const float target = std::max(-gPhysicsSettings.pairRestitution * vn, PhysicsConst::pairSeparationSpeed);
+    if (!(vn < target)) {
+        return false;
+    }
+    float eff1          = 0.0f;
+    float eff2          = 0.0f;
+    const Vector3 spin1 = b1.Spin(normal, &eff1);
+    const Vector3 spin2 = b2.Spin(normal, &eff2);
+    if (!(eff1 + eff2 > 0.0f)) {
+        return false;
+    }
+    const float impulse = (target - vn) / (eff1 + eff2);
+
+    Vector3 dLin1 = normal * (impulse / b1.mass);
+    Vector3 dLin2 = normal * (-impulse / b2.mass);
+    Vector3 dAng1 = spin1 * impulse;
+    Vector3 dAng2 = spin2 * -impulse;
+
+    if (gPhysicsSettings.pairFriction > 0.0f) {
+        const Vector3 after1 = b1.PointVelocity(lin1 + dLin1, ang1 + dAng1);
+        const Vector3 after2 = b2.PointVelocity(lin2 + dLin2, ang2 + dAng2);
+        const Vector3 rel    = after1 - after2;
+        const Vector3 slide  = rel - normal * rel.Dot(normal);
+        const float slideLen = static_cast<float>(slide.Length());
+        if (slideLen > kMinSlideSpeed) {
+            const Vector3 dir    = slide / slideLen;
+            float tEff1          = 0.0f;
+            float tEff2          = 0.0f;
+            const Vector3 tSpin1 = b1.Spin(dir, &tEff1);
+            const Vector3 tSpin2 = b2.Spin(dir, &tEff2);
+            if (tEff1 + tEff2 > 0.0f) {
+                const float friction = std::min(slideLen / (tEff1 + tEff2), gPhysicsSettings.pairFriction * impulse);
+                dLin1 -= dir * (friction / b1.mass);
+                dLin2 += dir * (friction / b2.mass);
+                dAng1 -= tSpin1 * friction;
+                dAng2 += tSpin2 * friction;
+            }
+        }
+    }
+    const float sum = dLin1.x + dLin2.x + dAng1.x + dAng2.x + dLin1.y + dLin2.y + dAng1.y + dAng2.y + dLin1.z + dLin2.z + dAng1.z + dAng2.z;
+    if (!std::isfinite(sum)) {
+        return false;
+    }
+
+    Vector3 newV1 = lin1 + dLin1;
+    Vector3 newV2 = lin2 + dLin2;
+    Vector3 newW1 = ang1 + dAng1;
+    Vector3 newW2 = ang2 + dAng2;
+
+    // Удар не прибавляет энергии (больше чем на 1%). Минимальное расхождение у стоящих
+    // машин энергию прибавляет по замыслу, поэтому проверка только при настоящем сближении.
+    if (vn < -PhysicsConst::pairSeparationSpeed) {
+        const auto energy = [](const Vector3& v, const Vector3& w, const MovingItem* body) {
+            return (v.DotD(v) * body->mBoxMass + (body->mBoxInertia * w).DotD(w)) * 0.5;
+        };
+        const double before = energy(lin1, ang1, item) + energy(lin2, ang2, other);
+        const double after  = energy(newV1, newW1, item) + energy(newV2, newW2, other);
+        if (before > 0.0 && after / before > 1.01) {
+            const float scale = static_cast<float>(1.0 / (after / before + 0.1));
+            newV1 *= scale;
+            newV2 *= scale;
+            newW1 *= scale;
+            newW2 *= scale;
+        }
+    }
+    ClampCollisionVelocity(&newW1);
+    ClampCollisionVelocity(&newW2);
+    item->SetV(&newV1, "item_item_col #1");
+    item->SetIW(&newW1, "item_item_col #3");
+    other->SetV(&newV2, "item_item_col #2");
+    other->SetIW(&newW2, "item_item_col #4");
+    return true;
+}
+
 // 0x57EA60 - удар "предмет о предмет" (item_item_col). Импульсная схема в системе
 // центра масс: нормальная часть скорости обоих тел пересчитывается с упругостью
 // gDefaultRubberCoeff, вращательная - через обратный тензор инерции; итог гасится,
 // если суммарная кинетическая энергия выросла больше чем на 1%.
 void ResolveItemItemCollision(MovingItem* item, ColPoint* col, MovingItem* other) {
+    if (IsGroundVehicle(item) && IsGroundVehicle(other)) {
+        // Нормаль смотрит от соседа к первому телу; знак по центрам тел, а не по точке касания: точка - центр
+        // касаний грани, и у центра тела знак по ней неустойчив
+        Vector3 n = col->mHitNormal;
+        if ((item->mCollisionPose.pos - other->mCollisionPose.pos).DotD(n) < 0.0) {
+            n *= -1.0f;
+        }
+        ApplyPairContactImpulse(item, col->mHitPoint, n, other);
+        return;
+    }
     const Matrix m1   = item->mCollisionPose;
     const Matrix m2   = other->mCollisionPose;
     const Matrix inv1 = m1.GetInverse();
@@ -462,16 +626,15 @@ bool ApplyRigidContactImpulse(const Matrix& pose, float mass, const Vector3& ine
     if (!(mass > 0.0f)) {
         return false;
     }
-    const Matrix inv     = pose.GetInverse();
-    const Vector3 arm    = inv.TransformDir(point - pose.pos);
-    const Vector3 n      = inv.TransformDir(normal);
-    const Vector3 v      = inv.TransformDir(*linVel);
-    const float approach = (v + angVel->Cross(arm)).Dot(n);
+    const ContactBody body(pose, mass, inertia, point);
+    const Vector3 n      = body.inv.TransformDir(normal);
+    const Vector3 v      = body.inv.TransformDir(*linVel);
+    const float approach = (v + angVel->Cross(body.arm)).Dot(n);
     if (!(approach < 0.0f)) {
         return false;
     }
-    const Vector3 spin    = arm.Cross(n) / inertia;
-    const float effective = 1.0f / mass + n.Dot(spin.Cross(arm));
+    float effective    = 0.0f;
+    const Vector3 spin = body.Spin(normal, &effective);
     if (!(effective > 0.0f)) {
         return false;
     }
