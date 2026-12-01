@@ -4,6 +4,7 @@
 #include "core/config/Registry.h"
 #include "game/effects/DustSettings.h"
 #include "game/effects/TyreSmokeSettings.h"
+#include "game/items/ItemWallSettings.h"
 #include "game/tasks/viewer/CabViewSettings.h"
 #include "game/vehicle/ClodSettings.h"
 #include "game/vehicle/PhysicsSettings.h"
@@ -38,6 +39,7 @@ void RegisterSections() {
     Registry::AddDev("abs", gAbsSettings);
     Registry::AddDev("tyreSmoke", gTyreSmokeSettings);
     Registry::AddDev("physics", gPhysicsSettings);
+    Registry::AddDev("itemwall", gItemWallSettings);
 }
 
 } // namespace
