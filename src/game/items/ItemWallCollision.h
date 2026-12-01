@@ -10,6 +10,12 @@ class MovingItem;
 // Коллизия "предмет - стена" и "предмет - предмет": поддерево MovingItem::MoveItem23.
 // Все функции свободные, с явным указателем на объект.
 
+// Наземная машина (легковая, грузовик, прицеп): тело-машина без вертолётной ветки.
+bool IsGroundVehicle(MovingItem* item);
+
+// Наземная машина на боку или на крыше: ось up позы pose ниже overturnedUpZ.
+bool IsOverturnedVehicle(MovingItem* item, const Matrix& pose);
+
 // 0x57E260 - вытолкнуть предмет из стены и погасить нормальную составляющую
 // скорости. outPose получает mCollisionPose предмета со сдвинутой строкой pos.
 int32 PerformWallCollision(MovingItem* item, const ColPoint* col, Matrix* outPose);

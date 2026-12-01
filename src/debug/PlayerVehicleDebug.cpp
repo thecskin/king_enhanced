@@ -12,7 +12,6 @@
 #include "game/economy/Service.h"
 #include "game/economy/VehCoeff.h"
 #include "game/economy/VehicleOrders.h"
-#include "game/items/ItemWallSettings.h"
 #include "game/items/MovingBox.h"
 #include "game/ovl/OvlBase.h"
 #include "game/tasks/TaskTvCameraMonitor.h"
@@ -627,8 +626,6 @@ void DrawTechList(Vehicle* current) {
 } // namespace
 
 void DrawPlayerVehicleSection() {
-    ImGui::SeparatorText("Перевёрнутая машина у стены");
-    gItemWallSettings.DrawUi();
     ImGui::SeparatorText("ABS");
     gAbsSettings.DrawUi();
     ImGui::SeparatorText("Наложенные машины трафика");

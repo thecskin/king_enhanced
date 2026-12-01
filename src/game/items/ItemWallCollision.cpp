@@ -16,8 +16,9 @@
 #include "game/items/Matrix4d.h"
 #include "game/items/MovingBox.h"
 #include "game/items/MovingItem.h"
-#include "game/items/TreeBox.h"          // ApplyTreeBend
+#include "game/items/TreeBox.h" // ApplyTreeBend
 #include "game/vehicle/PhysicsSettings.h"
+#include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleGlobals.h" // gViewProvider
 #include "game/vehicle/VehicleList.h"    // VehicleFromContactItem
 #include "game/vehicle/VehicleNodes.h"   // GetBlockSpaceMatrix
@@ -187,6 +188,8 @@ struct ContactBody {
 // равен и противоположен), нормальная скорость сближения точек уходит в max(упругость *
 // скорость сближения, минимальная скорость расхождения), затем кулоновское трение между
 // телами по скорости скольжения точек. Нормаль направлена в первое тело.
+// Скорости не ограничиваются сверху: импульс определяется только скоростью сближения, у
+// вращения предел ClampCollisionVelocity.
 // Возврат false: точки уже расходятся быстрее нужного или импульс не определён.
 bool ApplyPairContactImpulse(MovingItem* item, const Vector3& point, const Vector3& normal, MovingItem* other) {
     if (!(item->mBoxMass > 0.0f) || !(other->mBoxMass > 0.0f)) {
@@ -261,7 +264,7 @@ bool ApplyPairContactImpulse(MovingItem* item, const Vector3& point, const Vecto
 // gDefaultRubberCoeff, вращательная - через обратный тензор инерции; итог гасится,
 // если суммарная кинетическая энергия выросла больше чем на 1%.
 void ResolveItemItemCollision(MovingItem* item, ColPoint* col, MovingItem* other) {
-    if (VehicleFromContactItem(item) != nullptr && VehicleFromContactItem(other) != nullptr) {
+    if (IsGroundVehicle(item) && IsGroundVehicle(other)) {
         // Нормаль смотрит в первое тело: (точка - центр) . n <= 0
         Vector3 n = col->mHitNormal;
         if ((col->mHitPoint - item->mCollisionPose.pos).DotD(n) > 0.0) {
@@ -455,6 +458,15 @@ void ResolveItemItemCollision(MovingItem* item, ColPoint* col, MovingItem* other
 
 } // namespace
 
+bool IsGroundVehicle(MovingItem* item) {
+    const Vehicle* const vehicle = VehicleFromContactItem(item);
+    return vehicle != nullptr && vehicle->mCopter == nullptr;
+}
+
+bool IsOverturnedVehicle(MovingItem* item, const Matrix& pose) {
+    return pose.up.z < gItemWallSettings.overturnedUpZ && IsGroundVehicle(item);
+}
+
 // 0x57E260. n = col->mHitNormal, P = col->mHitPoint + (col->mRadius + 0.001)*n;
 // d = pose.pos - P; новая pose.pos = P + (n x d) x n - проекция d на плоскость
 // стены. Возврат всегда 0: вызыватель результат не читает.
@@ -514,7 +526,7 @@ int32 PerformItemWallRoughCollision(MovingItem* item, const Vector3* colPoint, c
 // 0x580980. impulse = (|d|*m + |d|*m) / m считается в double без сокращения m/m:
 // при m == 0 получается NaN. Длина скольжения сравнивается с нулём неокруглённой,
 // NaN обнуляет скольжение. Коэффициент - mSlideCollisionCoeff, трение - 1.0f.
-// У перевёрнутого тела (ось up ниже overturnedUpZ) импульс - |d| * overturnedFriction, без деления на массу.
+// У перевёрнутой машины импульс - |d| * overturnedFriction, без деления на массу: NaN ей не грозит.
 int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, const Vector3* colNormal) {
     Matrix bodyM    = item->mCollisionPose;
     Matrix invBodyM = bodyM.GetInverse();
@@ -537,7 +549,7 @@ int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, 
     // Точка контакта машины расходится (решатель скоростей не тронул), а центр идёт в поверхность:
     // тело каждый под-шаг заново упирается в неё и висит. Нормальная скорость центра гасится.
     const float inward = outLinVel.Dot(n);
-    if (separating && inward < 0.0f && VehicleFromContactItem(item) != nullptr) {
+    if (separating && inward < 0.0f && IsGroundVehicle(item)) {
         outLinVel -= n * inward;
     }
 
@@ -545,7 +557,7 @@ int32 PerformItemWallSmoothCollision(MovingItem* item, const Vector3* colPoint, 
     // машине на боку или на крыше хватает overturnedFriction, чтобы скользить вдоль стены.
     const double a = std::fabs((dVector3(outLinVel) - dVector3(linVel)).Dot(dVector3(n)));
     float impulse  = static_cast<float>((a * mass + a * mass) / mass);
-    if (bodyM.up.z < gItemWallSettings.overturnedUpZ) {
+    if (IsOverturnedVehicle(item, bodyM)) {
         impulse = static_cast<float>(a * gItemWallSettings.overturnedFriction);
     }
 

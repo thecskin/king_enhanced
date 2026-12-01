@@ -394,11 +394,13 @@ public:
     bool HasLateralItemContact();
     // Поза последнего под-шага (mPosMatrixAlt) годится вместо отката при исчерпанном
     // бюджете под-шагов у контакта с миром.
-    bool CanKeepSubStepPose() const;
+    bool CanKeepSubStepPose();
     // Убрать из mStepTranslation ход внутрь соседей, задетых под-шагами этого шага.
     void ExcludeStepIntoItemContacts();
     // Точка, к которой прикладывается гладкий удар о мир по mLastContact.
-    Vector3 WallResponsePoint() const;
+    Vector3 WallResponsePoint();
+    // Стена у точки удара тянется на всю ширину кузова (не столб и не торец стены).
+    bool IsWallAcrossBody(const Vector3& point, const Vector3& normal);
 
     // Предмет стоит на колёсах с подвеской (машина под Car_V): опору держат колёса.
     void SetOnWheelSuspension(bool value) { mOnWheelSuspension = value; }
