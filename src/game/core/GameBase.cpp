@@ -247,7 +247,9 @@ void GameBase::ProcessRender() {
         ClearDevice(0);
     }
 
-    mTaskManager.Tick();
+    StepWorld();
+    RenderWorld();
+    FinishWorldFrame();
     gFrameRenderer.EndView();
 
     // Запись таймингов профайлера
@@ -267,6 +269,23 @@ void GameBase::ProcessRender() {
             mSessionEndPending = 0;
         }
     }
+}
+
+// Фаза расчёта: время кадра, машины и предметы, мир, погода, камера, эффекты
+void GameBase::StepWorld() {
+    mTaskManager.RunPhase(TaskPhase::Simulate);
+}
+
+// Фаза рисования: стадии отрисовки и задачи, привязанные к ним. Часть задач фазы считает (отложенные
+// эффекты, дворники, пейджер), а обход комнаты заводит искры сварки, контактные тени и звуки
+void GameBase::RenderWorld() {
+    mTaskManager.RunPhase(TaskPhase::Draw);
+}
+
+// Хвост кадра: конец кадра, тик мира AI, взрывы, светофоры, анимации; затем следующий кадр планировщика
+void GameBase::FinishWorldFrame() {
+    mTaskManager.RunPhase(TaskPhase::Tail);
+    mTaskManager.EndTick();
 }
 
 // 0x5DBA00 (слот 10)

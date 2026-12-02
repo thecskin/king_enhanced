@@ -228,6 +228,10 @@ public:
     virtual int ApplyNetMessageBlock(InetMessage* msg, int32 applyInterp, float t) { return 0; }
 
 private:
+    // Три части кадра планировщика (ProcessRender): расчёт, рисование, хвост
+    void StepWorld();
+    void RenderWorld();
+    void FinishWorldFrame();
     // Кадр при mRedrawOnly
     void RedrawFrame();
     // Отрисовочные половины BeginFrame и EndFrame

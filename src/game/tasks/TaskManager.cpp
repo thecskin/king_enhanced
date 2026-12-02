@@ -57,10 +57,7 @@ int TaskManager::TimePassedMs() {
 }
 
 // 0x5D37B0 - per-frame драйвер: прогнать готовые задачи обеих очередей, ++кадр
-int TaskManager::Tick() {
-    RunPhase(TaskPhase::Simulate);
-    RunPhase(TaskPhase::Draw);
-    RunPhase(TaskPhase::Tail);
+int TaskManager::EndTick() {
     while (mTimedQueue && mTimedQueue->mScheduledTick <= TimePassedMs()) {
         ProcessGameTask(mTimedQueue);
     }
