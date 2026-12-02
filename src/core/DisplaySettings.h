@@ -14,8 +14,24 @@ struct DisplaySettings : config::Section<DisplaySettings, config::Scope::User> {
         Deferred,
     };
 
-    static constexpr const char* kFrameSizeNames[] = {"monitor", "custom", "menu"};
-    static constexpr const char* kLightingNames[]  = {"forward", "deferred"};
+    // Сглаживание краёв трёхмерной сцены после её приведения к цвету кадра, до 2D поверх неё
+    enum class Antialiasing : uint8 {
+        Off,
+        Fxaa,
+        // По кадрам: сдвиг проекции, история по векторам движения, повышение резкости
+        Taa,
+        // По выборкам: сцена в цели с выборками, листва и решётки - долей выборок;
+        // при отложенном освещении - FXAA
+        Msaa,
+    };
+    static constexpr uint32 kAntialiasingModeCount = 4;
+    // Варианты GraphicsQualitySettings::msaaSamples
+    static constexpr uint32 kMsaaSampleChoiceCount                    = 3;
+    static constexpr int32 kMsaaSampleChoices[kMsaaSampleChoiceCount] = {2, 4, 8};
+
+    static constexpr const char* kFrameSizeNames[]                          = {"monitor", "custom", "menu"};
+    static constexpr const char* kLightingNames[]                           = {"forward", "deferred"};
+    static constexpr const char* kAntialiasingNames[kAntialiasingModeCount] = {"off", "fxaa", "taa", "msaa"};
 
     CONFIG_FIELD(int32, monitor, -1, {.min = -1, .max = 64, .label = "Монитор", .tooltip = "Номер монитора в порядке перечисления; -1 и номер вне списка - основной"})
     CONFIG_FIELD(FrameSize, frameSize, FrameSize::Monitor, {.label = "Размер кадра", .tooltip = "Размер кадра заезда: monitor - размер монитора, custom - width x height, menu - размер ступени [EFFECTS] video из truck.ini. На Android и iOS - всегда размер экрана", .names = kFrameSizeNames})
@@ -23,6 +39,17 @@ struct DisplaySettings : config::Section<DisplaySettings, config::Scope::User> {
     CONFIG_FIELD(int32, height, {}, {.min = 0, .max = 16384, .label = "Высота кадра", .tooltip = "Высота кадра при frameSize = custom; меньше 480 - размер монитора"})
     CONFIG_FIELD(bool, windowed, {}, {.label = "В окне", .tooltip = "Оконный режим; на Android и iOS - всегда полный экран"})
     CONFIG_FIELD(bool, vsync, true, {.label = "Вертикальная синхронизация"})
+    // Предел частоты кадров без vsync, кадров в секунду: kFpsLimitOff - без предела,
+    // kFpsLimitRefresh - частота монитора
+    static constexpr int32 kFpsLimitOff     = 0;
+    static constexpr int32 kFpsLimitRefresh = -1;
+    static constexpr int32 kMinFpsLimit     = 20;
+    static constexpr int32 kMaxFpsLimit     = 1000;
+    CONFIG_FIELD(int32, fpsLimit, kFpsLimitOff, {.min = kFpsLimitRefresh, .max = kMaxFpsLimit, .label = "Предел частоты кадров"})
+    // Окно без фокуса не останавливает игру
+    CONFIG_FIELD(bool, runInBackground, false, {.label = "Работать в фоне", .tooltip = "Окно без фокуса не останавливает игру"})
+    // Ролики во время игры на кадре шире 800 вписываются в кадр по своей форме; false - 800x600 по центру
+    CONFIG_FIELD(bool, fitMovies, true, {.label = "Ролики по форме кадра", .tooltip = "Ролики во время игры на кадре шире 800 вписываются в кадр по своей форме; выключено - 800x600 по центру"})
     CONFIG_FIELD(bool, showDialog, true, {.label = "Окно выбора при старте", .tooltip = "Выключено - окно открывают Shift при запуске или ключ командной строки -display"})
     CONFIG_FIELD(bool, noLod, true, {.label = "Без LOD", .tooltip = "Модели рисуются самым детальным уровнем; фонари, колёса и другие детали, которые оригинал убирает вдали, остаются на любом расстоянии (в тенях и отражениях окружения их нет); отсечение по области остаётся"})
 

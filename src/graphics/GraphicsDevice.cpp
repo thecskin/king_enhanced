@@ -19,6 +19,7 @@
 #include "platform/Platform.h"
 #include "platform/Window.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -82,10 +83,51 @@ void GraphicsDevice::PresentFrame() {
     }
     mDevice->InvalidateState();
     gFrameRenderer.ClosePass();
-    mDevice->Present(mPresentVsync && gDisplaySettings.vsync);
+    const bool vsync = mPresentVsync && gDisplaySettings.vsync;
+    LimitFrameRate(vsync);
+    mDevice->Present(vsync);
     gFrameRenderer.EndFrame();
     RevealWindow();
     gFrameProfiler.EndFrame(start != 0 ? platform::PerfCounter() - start : 0);
+}
+
+// Без vsync кадр выводится не раньше своего срока, сроки идут через период предела. Загрузка
+// (mPresentVsync снят) идёт без предела
+void GraphicsDevice::LimitFrameRate(bool vsync) {
+#ifdef KING_TEST_HARNESS
+    // Виртуальные часы харнесса идут от кадра к кадру: ждать по ним нечего
+    if (harness::IsActive() && !harness::ClockIsReal()) {
+        return;
+    }
+#endif
+    const int32 limit = gDisplaySettings.fpsLimit;
+    if (vsync || !mPresentVsync || limit == DisplaySettings::kFpsLimitOff) {
+        mNextPresentTick = 0;
+        return;
+    }
+    const float fps = limit == DisplaySettings::kFpsLimitRefresh ? platform::MainWindowRefreshRate() : static_cast<float>(std::max(limit, DisplaySettings::kMinFpsLimit));
+    if (fps <= 0.0f) {
+        mNextPresentTick = 0;
+        return;
+    }
+    // Запас на точность сна ОС
+    constexpr uint64 kSleepMarginMs = 1;
+    const uint64 frequency          = platform::PerfFrequency();
+    const uint64 period             = static_cast<uint64>(static_cast<double>(frequency) / fps);
+    uint64 now                      = platform::PerfCounter();
+    // Кадр опоздал больше чем на период: сроки начинаются заново, догонять нечего
+    if (mNextPresentTick == 0 || now > mNextPresentTick + period) {
+        mNextPresentTick = now + period;
+        return;
+    }
+    while (now < mNextPresentTick) {
+        const uint64 leftMs = (mNextPresentTick - now) * 1000 / frequency;
+        if (leftMs > kSleepMarginMs) {
+            platform::SleepMs(static_cast<uint32>(leftMs - kSleepMarginMs));
+        }
+        now = platform::PerfCounter();
+    }
+    mNextPresentTick += period;
 }
 
 void GraphicsDevice::MarkFrameComplete() {

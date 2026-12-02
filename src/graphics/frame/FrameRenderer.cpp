@@ -1,12 +1,14 @@
 #include "graphics/frame/FrameRenderer.h"
 
 #include "core/Log.h"
+#include "core/UserSettings.h"
 #include "graphics/DisplayState.h"
 #include "graphics/frame/DeferredRenderer.h"
 #include "graphics/frame/EnvProbe.h"
 #include "graphics/frame/Puddles.h"
 #include "graphics/frame/ReflectionSettings.h"
 #include "graphics/rhi/FrameCounters.h"
+#include "graphics/scene3d/MotionTracker.h"
 #include "graphics/scene3d/Scene3D.h"
 
 #include <cassert>
@@ -47,6 +49,8 @@ bool FrameRenderer::Init(rhi::Device* device) {
     mFrameSharpProgram = mDevice->CreateProgram(rhi::ProgramId::FrameSharp);
     mColorProgram      = mDevice->CreateProgram(rhi::ProgramId::Color2D);
     mCaptureProgram    = mDevice->CreateProgram(rhi::ProgramId::Capture2D);
+    mFxaaProgram       = mDevice->CreateProgram(rhi::ProgramId::FrameFxaa);
+    mFxaaRectProgram   = mDevice->CreateProgram(rhi::ProgramId::FrameFxaaRect);
     if (!mFrameProgram.IsValid() || !mFrameSharpProgram.IsValid() || !mColorProgram.IsValid() || !mCaptureProgram.IsValid()) {
         return false;
     }
@@ -65,6 +69,8 @@ bool FrameRenderer::Init(rhi::Device* device) {
     buffer.mBind      = rhi::BufferBind::Constant;
     buffer.mSize      = sizeof(rhi::CaptureConstants);
     mConstantsCapture = mDevice->CreateBuffer(buffer, nullptr);
+    buffer.mSize      = sizeof(rhi::FrameRectConstants);
+    mConstantsRect    = mDevice->CreateBuffer(buffer, nullptr);
     mVertexCapacity2D = kMaxVertices2D * (mDevice->HasPersistentBuffers() ? kPersistentRingFrames : 1);
     mVertexOffset2D   = 0;
     buffer.mBind      = rhi::BufferBind::Vertex;
@@ -75,6 +81,9 @@ bool FrameRenderer::Init(rhi::Device* device) {
     }
     if (mDeferredLighting) {
         mCaptureLightProgram = mDevice->CreateProgram(rhi::ProgramId::DeferredCapture);
+    }
+    if (!mTemporalAa.Init(mDevice)) {
+        DebugLog("FrameRenderer: temporal anti-aliasing is not available, taa falls back to fxaa");
     }
     return mSamplerLinear.IsValid() && mSamplerPoint.IsValid() && mConstantsCapture.IsValid() && mVertexBuffer2D.IsValid();
 }
@@ -92,17 +101,23 @@ void FrameRenderer::Shutdown() {
     mColorProgram         = {};
     mCaptureProgram       = {};
     mCaptureLightProgram  = {};
+    mFxaaProgram          = {};
+    mFxaaRectProgram      = {};
     mDepthClearPipeline   = {};
     mCapturePipeline      = {};
     mCaptureLightPipeline = {};
     mFramePipeline        = {};
     mFrameSharpPipeline   = {};
-    mSamplerLinear        = {};
-    mSamplerPoint         = {};
-    mVertexBuffer2D       = {};
-    mConstantsCapture     = {};
-    mVertexCapacity2D     = 0;
-    mVertexOffset2D       = 0;
+    mFxaaPipeline         = {};
+    mFxaaRectPipeline     = {};
+    mTemporalAa.Shutdown();
+    mSamplerLinear    = {};
+    mSamplerPoint     = {};
+    mVertexBuffer2D   = {};
+    mConstantsCapture = {};
+    mConstantsRect    = {};
+    mVertexCapacity2D = 0;
+    mVertexOffset2D   = 0;
 }
 
 void FrameRenderer::Resize(uint32 width, uint32 height, uint32 bytesPerPixel) {
@@ -162,14 +177,20 @@ void FrameRenderer::Resize(uint32 width, uint32 height, uint32 bytesPerPixel) {
 
 void FrameRenderer::ReleaseTargets() {
     ReleaseMirrorTarget();
+    ReleaseTaaTargets();
+    ReleaseMsaaTargets();
+    mMsaaFailedSamples = 0;
     gDeferredRenderer.ReleaseTargets();
     if (mDevice) {
         DestroyTarget(&mSceneTarget);
         DestroyTarget(&mFullFrameTarget);
+        DestroyTarget(&mAaTarget);
+        mDevice->DestroyTexture(mAaTexture);
         mDevice->DestroyTexture(mSceneDepth);
         mDevice->DestroyTexture(mSceneTexture);
         mDevice->DestroyTexture(mScene3D);
     }
+    mAaTexture     = {};
     mSceneDepth    = {};
     mSceneTexture  = {};
     mScene3D       = {};
@@ -213,12 +234,12 @@ void FrameRenderer::Clear(uint32 count, const Rect* rects, uint32 flags, uint32 
             mDepthClearPending = true;
             mDepthClearValue   = z;
         } else if (whole || mView == FrameView::Cab) {
-            if (UsePass(mSceneTarget)) {
+            if (UsePass(SceneTarget())) {
                 mDevice->ClearDepth(z);
             }
         } else {
             for (uint32 i = 0; i < count; ++i) {
-                ClearDepthRect(rects[i], z, mSceneTarget);
+                ClearDepthRect(rects[i], z, SceneTarget());
             }
         }
     }
@@ -251,6 +272,155 @@ void FrameRenderer::Clear(uint32 count, const Rect* rects, uint32 flags, uint32 
     }
 }
 
+void FrameRenderer::BeginGameFrame() {
+    mPhase           = FramePhase::Scene;
+    mTaaFrame        = gGraphicsQuality.antialiasing == DisplaySettings::Antialiasing::Taa && PrepareTaaTargets();
+    mTaaDrawn        = false;
+    mTaaResolved     = false;
+    mSideMirrorCount = 0;
+    // Отложенное освещение рисует G-буфер и свет без выборок: там msaa - это FXAA
+    const bool msaa = gGraphicsQuality.antialiasing == DisplaySettings::Antialiasing::Msaa;
+    if (msaa && mDeferredLighting) {
+        DebugLogOnce("FrameRenderer: msaa with deferred lighting falls back to fxaa");
+    }
+    if (!msaa && mMsaaTarget.IsValid()) {
+        ReleaseMsaaTargets();
+    }
+    mMsaaFrame = msaa && !mDeferredLighting && PrepareMsaaTargets();
+    mMsaaDirty = false;
+    if (mTaaFrame) {
+        gScene3D.SetJitter(mTemporalAa.GetJitterX(), mTemporalAa.GetJitterY(), static_cast<float>(SceneWidth()) / static_cast<float>(mWidth), static_cast<float>(SceneHeight()) / static_cast<float>(mHeight), mWidth, mHeight);
+    }
+    ApplyViewState();
+}
+
+// Сдвиг проекции и вектор движения - у видов кадра в цели сцены; боковые зеркала
+// рисуются без прошлого кадра, верхнее - в свою цель. Выборки - у видов в цели сцены
+void FrameRenderer::ApplyViewState() {
+    gScene3D.SetMultisampled(mMsaaFrame && mPhase == FramePhase::Scene && mView != FrameView::MirrorTop);
+    scene3d::MotionView view = scene3d::MotionView::None;
+    if (mTaaFrame && mPhase == FramePhase::Scene) {
+        switch (mView) {
+            case FrameView::Main:
+                view = scene3d::MotionView::Main;
+                break;
+            case FrameView::Cab:
+                view = scene3d::MotionView::Cab;
+                break;
+            case FrameView::MirrorSide:
+                view = scene3d::MotionView::Reject;
+                break;
+            case FrameView::MirrorTop:
+                break;
+        }
+    }
+    gScene3D.SetMotionView(view);
+}
+
+bool FrameRenderer::PrepareTaaTargets() {
+    if (!HasScene() || !mSceneTarget.IsValid() || !mTemporalAa.PrepareTargets(SceneWidth(), SceneHeight())) {
+        return false;
+    }
+    const rhi::Texture motion = mTemporalAa.GetMotionTexture();
+    if (mSceneMotionTarget.IsValid() && mSceneMotionTexture == motion) {
+        return true;
+    }
+    DestroyTarget(&mSceneMotionTarget);
+    gDeferredRenderer.ReleaseMotionTargets();
+    rhi::RenderTargetDesc target;
+    target.mColor[0]                       = SceneColor();
+    target.mColor[rhi::kSceneMotionTarget] = motion;
+    target.mDepth                          = mSceneDepth;
+    mSceneMotionTarget                     = mDevice->CreateRenderTarget(target);
+    mSceneMotionTexture                    = motion;
+    return mSceneMotionTarget.IsValid();
+}
+
+uint32 FrameRenderer::MsaaSamples() const {
+    const uint32 limit = mDevice ? mDevice->GetMaxSamples() : 1;
+    uint32 samples     = 1;
+    while (samples * 2 <= limit && static_cast<int32>(samples * 2) <= gGraphicsQuality.msaaSamples) {
+        samples *= 2;
+    }
+    return samples;
+}
+
+bool FrameRenderer::PrepareMsaaTargets() {
+    const uint32 samples = MsaaSamples();
+    if (samples < 2) {
+        DebugLogOnce("FrameRenderer: the device has no multisampled targets, msaa falls back to fxaa");
+        return false;
+    }
+    if (!HasScene() || !mSceneTarget.IsValid()) {
+        return false;
+    }
+    if (mMsaaTarget.IsValid() && mMsaaSamples == samples) {
+        return true;
+    }
+    if (samples == mMsaaFailedSamples) {
+        return false;
+    }
+    ReleaseMsaaTargets();
+    rhi::TextureDesc desc;
+    desc.mWidth   = SceneWidth();
+    desc.mHeight  = SceneHeight();
+    desc.mSamples = samples;
+    desc.mFormat  = rhi::Format::BGRA8;
+    desc.mFlags   = rhi::kTextureRenderTarget;
+    mMsaaColor    = mDevice->CreateTexture(desc);
+    desc.mFormat  = rhi::Format::D24S8;
+    desc.mFlags   = rhi::kTextureDepth;
+    mMsaaDepth    = mDevice->CreateTexture(desc);
+    if (mMsaaColor.IsValid() && mMsaaDepth.IsValid()) {
+        rhi::RenderTargetDesc target;
+        target.mColor[0] = mMsaaColor;
+        target.mDepth    = mMsaaDepth;
+        mMsaaTarget      = mDevice->CreateRenderTarget(target);
+    }
+    if (!mMsaaTarget.IsValid()) {
+        DebugLog("FrameRenderer: msaa x%u targets %ux%u were not created, msaa falls back to fxaa", samples, desc.mWidth, desc.mHeight);
+        ReleaseMsaaTargets();
+        mMsaaFailedSamples = samples;
+        return false;
+    }
+    mMsaaSamples = samples;
+    DebugLog("FrameRenderer: msaa x%u, scene %ux%u", samples, desc.mWidth, desc.mHeight);
+    return true;
+}
+
+void FrameRenderer::ReleaseMsaaTargets() {
+    if (mDevice) {
+        DestroyTarget(&mMsaaTarget);
+        mDevice->DestroyTexture(mMsaaColor);
+        mDevice->DestroyTexture(mMsaaDepth);
+    }
+    mMsaaTarget  = {};
+    mMsaaColor   = {};
+    mMsaaDepth   = {};
+    mMsaaSamples = 0;
+    mMsaaFrame   = false;
+    mMsaaDirty   = false;
+}
+
+void FrameRenderer::ResolveScene() {
+    if (!mMsaaFrame || !mMsaaDirty) {
+        return;
+    }
+    ClosePass();
+    mDevice->ResolveTexture(SceneColor(), mMsaaColor);
+    mMsaaDirty = false;
+}
+
+void FrameRenderer::ReleaseTaaTargets() {
+    if (mDevice) {
+        DestroyTarget(&mSceneMotionTarget);
+    }
+    gDeferredRenderer.ReleaseMotionTargets();
+    mTemporalAa.ReleaseTargets();
+    mSceneMotionTexture = {};
+    mTaaFrame           = false;
+}
+
 bool FrameRenderer::Bind3D(const Rect* viewport) {
     if (IsSceneScaled() && mPhase != FramePhase::Scene && !InMirrorTarget() && !mLate3DLogged) {
         // Кадр уже растянут: трёхмерное рисуется в него без глубины
@@ -260,7 +430,20 @@ bool FrameRenderer::Bind3D(const Rect* viewport) {
     if (mDeferredLighting && mView == FrameView::Main && mPhase == FramePhase::Scene && gScene3D.GetDeferredPhase() == scene3d::DeferredPhase::Off && !InOffscreenView()) {
         ++rhi::gFrameCounters.mDeferred.mBackground;
     }
-    return BindCurrent(viewport);
+    const rhi::RenderTarget target = CurrentTarget(true);
+    if (mTaaFrame && mView == FrameView::Main && (target == mSceneMotionTarget || target == gDeferredRenderer.GetGBufferMotionTarget())) {
+        mTaaDrawn = true;
+    }
+    if (mTaaFrame && mView == FrameView::MirrorSide && mPhase == FramePhase::Scene && !InOffscreenView() && viewport) {
+        bool known = false;
+        for (uint32 i = 0; i < mSideMirrorCount; ++i) {
+            known = known || memcmp(&mSideMirrors[i], viewport, sizeof(Rect)) == 0;
+        }
+        if (!known && mSideMirrorCount < kMaxSideMirrors) {
+            mSideMirrors[mSideMirrorCount++] = *viewport;
+        }
+    }
+    return BindTarget(target, viewport);
 }
 
 // Очередь 2D G-фазы рисуется после освещения; сброс посреди G-фазы или
@@ -282,6 +465,9 @@ bool FrameRenderer::InGBufferPhase() const {
 }
 
 bool FrameRenderer::IsSceneSized(rhi::RenderTarget target) const {
+    if (target.IsValid() && (target == mSceneMotionTarget || target == mMsaaTarget || target == gDeferredRenderer.GetGBufferMotionTarget() || target == gDeferredRenderer.GetLateMotionTarget())) {
+        return true;
+    }
     return target == mSceneTarget || target == gDeferredRenderer.GetGBufferTarget() || target == gDeferredRenderer.GetLightTarget() || target == gDeferredRenderer.GetLateTarget();
 }
 
@@ -293,7 +479,7 @@ void FrameRenderer::BeforeImageChange(rhi::Texture texture) {
     gScene3D.FlushBatchUsing(texture);
 }
 
-rhi::RenderTarget FrameRenderer::CurrentTarget() const {
+rhi::RenderTarget FrameRenderer::CurrentTarget(bool motion) const {
     if (InOffscreenView()) {
         return mOffscreenTarget;
     }
@@ -303,17 +489,18 @@ rhi::RenderTarget FrameRenderer::CurrentTarget() const {
     if (IsSceneScaled() && mPhase != FramePhase::Scene) {
         return mFullFrameTarget;
     }
+    const bool withMotion = motion && mTaaFrame && mPhase == FramePhase::Scene;
     if (mPhase == FramePhase::Scene) {
         switch (gScene3D.GetDeferredPhase()) {
             case scene3d::DeferredPhase::GBuffer:
-                return gDeferredRenderer.GetGBufferTarget();
+                return withMotion ? gDeferredRenderer.GetGBufferMotionTarget() : gDeferredRenderer.GetGBufferTarget();
             case scene3d::DeferredPhase::Late:
-                return gDeferredRenderer.GetLateTarget();
+                return withMotion ? gDeferredRenderer.GetLateMotionTarget() : gDeferredRenderer.GetLateTarget();
             case scene3d::DeferredPhase::Off:
                 break;
         }
     }
-    return mSceneTarget;
+    return withMotion ? mSceneMotionTarget : SceneTarget();
 }
 
 bool FrameRenderer::BindCurrent(const Rect* viewport) {
@@ -386,9 +573,10 @@ void FrameRenderer::CopyFrame(rhi::Texture dst) {
         DebugLog("CopyFrameToTexture: the frame is cleared and only partly drawn");
         assert(!"CopyFrameToTexture: the frame is cleared and only partly drawn");
     }
+    ResolveScene();
     if (InScaledScene() && !mSceneTargetFresh) {
         DebugLog("FrameRenderer: frame copied before the scene was stretched into it");
-        StretchScene();
+        StretchScene(mScene3D);
     }
     ClosePass();
     mDevice->CopyTexture(dst, mSceneTexture);
@@ -406,6 +594,9 @@ void GlassCapture::SetSourceRect(float x, float y, float width, float height) {
 }
 
 void FrameRenderer::CaptureGlass(const GlassCapture& capture, bool fromLight) {
+    if (!fromLight) {
+        ResolveScene();
+    }
     const float size = static_cast<float>(capture.mSize);
     // Источник - сцена в её размере: при уменьшенной сцене точки сетки
     // пересчитываются в её пиксели. Цель света - тоже в размере сцены
@@ -479,9 +670,10 @@ bool FrameRenderer::MapFrame(rhi::MappedData* mapped) {
     if (!mSceneTexture.IsValid()) {
         return false;
     }
+    ResolveScene();
     if (InScaledScene() && !mSceneTargetFresh) {
         DebugLog("FrameRenderer: frame read before the scene was stretched into it");
-        StretchScene();
+        StretchScene(mScene3D);
     }
     ClosePass();
     return mDevice->MapReadback(mSceneTexture, mapped);
@@ -559,12 +751,14 @@ void FrameRenderer::BeginView(FrameView view, const Rect* area) {
         gCanvas.Flush();
         PrepareMirrorTarget(static_cast<uint32>(area->right), static_cast<uint32>(area->bottom));
         mMirrorTargetFresh = true;
+        mMirrorAntialiased = false;
     }
     if (view == FrameView::Main) {
         gDeferredRenderer.BeginView();
     }
     mView = view;
     ++mViewSerial;
+    ApplyViewState();
 }
 
 void FrameRenderer::BeginOffscreenView(rhi::RenderTarget target, uint32 width, uint32 height) {
@@ -662,6 +856,11 @@ void FrameRenderer::BeginLitScene() {
     if (!gDeferredRenderer.PrepareTargets(SceneWidth(), SceneHeight())) {
         return;
     }
+    if (mTaaFrame && !gDeferredRenderer.PrepareMotionTargets(mSceneMotionTexture)) {
+        DebugLogOnce("FrameRenderer: G-buffer targets with motion were not created, taa falls back to fxaa");
+        mTaaFrame = false;
+        ApplyViewState();
+    }
     // Первое открытие цели сцены за кадр её очищает: фона могло и не быть
     if (!UsePass(mSceneTarget) || !UsePass(gDeferredRenderer.GetGBufferTarget())) {
         return;
@@ -735,6 +934,7 @@ void FrameRenderer::EndView() {
     if (InMirrorTarget()) {
         gCanvas.Flush();
         DiscardDepth(mMirrorTarget);
+        AntialiasMirror();
     }
     if (mView == FrameView::Main && InGBufferPhase()) {
         FinishLitScene();
@@ -750,6 +950,7 @@ void FrameRenderer::EndView() {
     }
     mView = FrameView::Main;
     ++mViewSerial;
+    ApplyViewState();
 }
 
 void FrameRenderer::RequestGlassCapture(const GlassCapture& request) {
@@ -767,14 +968,27 @@ void FrameRenderer::EndScene() {
     if (mPhase == FramePhase::Scene) {
         gCanvas.Flush();
         DrawGBufferView();
-        if (IsSceneScaled()) {
+        if (IsSceneScaled() || mMsaaFrame) {
             DiscardDepth(mSceneTarget);
-            if (!mSceneTargetFresh) {
-                StretchScene();
-            }
+        }
+        if (mMsaaFrame) {
+            ResolveScene();
+            // Трёхмерное после EndScene рисуется в mSceneTarget без глубины сцены
+            mSceneDepthStale = !IsSceneScaled();
+        }
+        const bool antialiased = !mSceneTargetFresh && AntialiasScene();
+        if (IsSceneScaled() && !mSceneTargetFresh) {
+            StretchScene(antialiased ? mAaTexture : mScene3D);
+        } else if (antialiased) {
+            ClosePass();
+            mDevice->CopyTexture(mSceneTexture, mAaTexture);
+        }
+        if (mTaaFrame) {
+            gScene3D.GetMotionTracker().EndFrame(mTaaResolved);
         }
     }
     mPhase = FramePhase::Overlay;
+    ApplyViewState();
 }
 
 void FrameRenderer::DrawGBufferView() {
@@ -798,7 +1012,7 @@ void FrameRenderer::FinishFrame() {
 }
 
 void FrameRenderer::DiscardDepth(rhi::RenderTarget target) {
-    if (mPassOpen && mPassTarget == target) {
+    if (mPassOpen && (mPassTarget == target || (target == mSceneTarget && IsSceneTarget(mPassTarget)))) {
         mDevice->SetPassStore(rhi::StoreAction::Keep, rhi::StoreAction::Discard);
     }
 }
@@ -812,6 +1026,10 @@ void FrameRenderer::EndFrame() {
     mGBufferViewDrawn     = 0;
     mView                 = FrameView::Main;
     ++mViewSerial;
+    mTaaFrame  = false;
+    mMsaaFrame = false;
+    mMsaaDirty = false;
+    mTemporalAa.EndFrame();
 }
 
 // Проход по цели; открытый по другой цели закрывается. Содержимое цели
@@ -832,7 +1050,18 @@ bool FrameRenderer::UsePass(rhi::RenderTarget target, const float* fillColor) {
     rhi::PassActions actions;
     bool* const fresh = FreshFlag(target);
     if (fresh && *fresh) {
-        *fresh             = false;
+        *fresh = false;
+        if (mTaaFrame && IsSceneTarget(target)) {
+            // Цель движения очищается вместе с первым открытием цели сцены: точки, где
+            // ничего не нарисовано, стоят на месте
+            rhi::PassActions clear;
+            clear.mColorLoad = rhi::LoadAction::Clear;
+            for (float& channel : clear.mClearColor) {
+                channel = 0.0f;
+            }
+            mDevice->BeginPass(mTemporalAa.GetMotionTarget(), clear);
+            mDevice->EndPass();
+        }
         actions.mColorLoad = rhi::LoadAction::Clear;
         if (fillColor) {
             for (uint32 i = 0; i < 4; ++i) {
@@ -846,22 +1075,29 @@ bool FrameRenderer::UsePass(rhi::RenderTarget target, const float* fillColor) {
             harness::OnFreshTargetClear(actions.mClearColor);
 #endif
         }
-        if (target == mSceneTarget) {
+        if (IsSceneTarget(target)) {
             actions.mDepthLoad  = rhi::LoadAction::Clear;
             actions.mClearDepth = mDepthClearPending ? mDepthClearValue : 1.0f;
             mDepthClearPending  = false;
+            mSceneDepthStale    = false;
         } else if (target == mMirrorTarget) {
             actions.mDepthLoad = rhi::LoadAction::Clear;
         }
+    } else if (target == mSceneTarget && mSceneDepthStale) {
+        actions.mDepthLoad = rhi::LoadAction::Clear;
+        mSceneDepthStale   = false;
     }
     mDevice->BeginPass(target, actions);
     mPassOpen   = true;
     mPassTarget = target;
+    if (target == mMsaaTarget) {
+        mMsaaDirty = true;
+    }
     return true;
 }
 
 bool* FrameRenderer::FreshFlag(rhi::RenderTarget target) {
-    if (target == mSceneTarget) {
+    if (IsSceneTarget(target)) {
         return &mSceneTargetFresh;
     }
     if (target == mFullFrameTarget) {
@@ -923,20 +1159,139 @@ void FrameRenderer::PrepareMirrorTarget(uint32 width, uint32 height) {
     mMirrorTarget    = mDevice->CreateRenderTarget(target);
 }
 
+void FrameRenderer::AntialiasMirror() {
+    mMirrorAntialiased = false;
+    // Зеркало в своей цели без истории и без выборок: при сглаживании по кадрам и по
+    // выборкам - FXAA
+    if (mMirrorTargetFresh || gGraphicsQuality.antialiasing == DisplaySettings::Antialiasing::Off || !PrepareColorTarget(&mMirrorAaColor, &mMirrorAaTarget, mMirrorWidth, mMirrorHeight)) {
+        return;
+    }
+    mMirrorAntialiased = DrawFxaa(mMirrorColor, mMirrorAaTarget, mMirrorWidth, mMirrorHeight);
+}
+
 void FrameRenderer::ReleaseMirrorTarget() {
     if (mDevice) {
         DestroyTarget(&mMirrorTarget);
+        DestroyTarget(&mMirrorAaTarget);
         mDevice->DestroyTexture(mMirrorColor);
         mDevice->DestroyTexture(mMirrorDepth);
+        mDevice->DestroyTexture(mMirrorAaColor);
     }
-    mMirrorTarget = {};
-    mMirrorColor  = {};
-    mMirrorDepth  = {};
-    mMirrorWidth  = 0;
-    mMirrorHeight = 0;
+    mMirrorTarget      = {};
+    mMirrorAaTarget    = {};
+    mMirrorColor       = {};
+    mMirrorDepth       = {};
+    mMirrorAaColor     = {};
+    mMirrorAntialiased = false;
+    mMirrorWidth       = 0;
+    mMirrorHeight      = 0;
 }
 
-void FrameRenderer::StretchScene() {
+bool FrameRenderer::PrepareColorTarget(rhi::Texture* texture, rhi::RenderTarget* target, uint32 width, uint32 height) {
+    if (target->IsValid()) {
+        return true;
+    }
+    rhi::TextureDesc desc;
+    desc.mWidth  = width;
+    desc.mHeight = height;
+    desc.mFormat = rhi::Format::BGRA8;
+    desc.mFlags  = rhi::kTextureSampled | rhi::kTextureRenderTarget;
+    *texture     = mDevice->CreateTexture(desc);
+    if (!texture->IsValid()) {
+        return false;
+    }
+    rhi::RenderTargetDesc color;
+    color.mColor[0] = *texture;
+    *target         = mDevice->CreateRenderTarget(color);
+    return target->IsValid();
+}
+
+// Сглаживание по кадрам без трёхмерного вида Main (меню поверх сцены) не идёт; без
+// своих целей - FXAA
+bool FrameRenderer::AntialiasScene() {
+    // Кадр msaa уже сглажен переносом из цели с выборками
+    if (gGraphicsQuality.antialiasing == DisplaySettings::Antialiasing::Off || mMsaaFrame || !PrepareColorTarget(&mAaTexture, &mAaTarget, SceneWidth(), SceneHeight())) {
+        return false;
+    }
+    if (mTaaFrame) {
+        if (!mTaaDrawn) {
+            return false;
+        }
+        ClosePass();
+        mTaaResolved = mTemporalAa.Resolve(SceneColor(), mAaTarget, gScene3D.GetMotionTracker(), gGraphicsQuality.taaSharpen, mSamplerLinear, mSamplerPoint);
+        for (uint32 i = 0; mTaaResolved && i < mSideMirrorCount; ++i) {
+            DrawFxaaRect(SceneColor(), mAaTarget, mSideMirrors[i]);
+        }
+        return mTaaResolved;
+    }
+    return DrawFxaa(SceneColor(), mAaTarget, SceneWidth(), SceneHeight());
+}
+
+bool FrameRenderer::DrawFxaa(rhi::Texture source, rhi::RenderTarget target, uint32 width, uint32 height) {
+    // Программа FXAA не собралась на этой видеокарте: кадр остаётся без сглаживания
+    if (!mFxaaProgram.IsValid()) {
+        DebugLogOnce("FrameRenderer: the fxaa program was not built, fxaa is off");
+        return false;
+    }
+    const rhi::Texture none;
+    mDevice->SetTextures(0, 1, &none);
+    if (!UsePass(target)) {
+        return false;
+    }
+    rhi::Viewport viewport;
+    viewport.mWidth  = static_cast<float>(width);
+    viewport.mHeight = static_cast<float>(height);
+    mDevice->SetViewport(viewport);
+    if (!mFxaaPipeline.IsValid()) {
+        rhi::PipelineDesc desc;
+        desc.mProgram = mFxaaProgram;
+        mFxaaPipeline = mDevice->CreatePipeline(desc);
+    }
+    mDevice->SetPipeline(mFxaaPipeline);
+    mDevice->SetTextures(0, 1, &source);
+    mDevice->SetSamplers(0, 1, &mSamplerLinear);
+    ++rhi::gFrameCounters.mDraws2D;
+    mDevice->Draw(3, 0);
+    mDevice->SetTextures(0, 1, &none);
+    ClosePass();
+    return true;
+}
+
+void FrameRenderer::DrawFxaaRect(rhi::Texture source, rhi::RenderTarget target, const Rect& rect) {
+    if (!mFxaaRectProgram.IsValid() || !mConstantsRect.IsValid() || rect.right <= rect.left || rect.bottom <= rect.top) {
+        return;
+    }
+    rhi::FrameRectConstants* const constants = static_cast<rhi::FrameRectConstants*>(mDevice->MapBuffer(mConstantsRect, 0, sizeof(rhi::FrameRectConstants), rhi::MapMode::Discard));
+    if (!constants) {
+        return;
+    }
+    constants->rect[0] = static_cast<float>(rect.left) / static_cast<float>(mWidth);
+    constants->rect[1] = static_cast<float>(rect.top) / static_cast<float>(mHeight);
+    constants->rect[2] = static_cast<float>(rect.right) / static_cast<float>(mWidth);
+    constants->rect[3] = static_cast<float>(rect.bottom) / static_cast<float>(mHeight);
+    mDevice->UnmapBuffer(mConstantsRect);
+    const rhi::Texture none;
+    mDevice->SetTextures(0, 1, &none);
+    if (!UsePass(target)) {
+        return;
+    }
+    SetSceneViewport();
+    if (!mFxaaRectPipeline.IsValid()) {
+        rhi::PipelineDesc desc;
+        desc.mProgram     = mFxaaRectProgram;
+        mFxaaRectPipeline = mDevice->CreatePipeline(desc);
+    }
+    mDevice->SetPipeline(mFxaaRectPipeline);
+    mDevice->SetConstantBuffer(rhi::kStageVertex, 0, mConstantsRect, 0, 0);
+    mDevice->SetTextures(0, 1, &source);
+    mDevice->SetSamplers(0, 1, &mSamplerLinear);
+    ++rhi::gFrameCounters.mDraws2D;
+    mDevice->Draw(6, 0);
+    mDevice->SetTextures(0, 1, &none);
+    ClosePass();
+}
+
+void FrameRenderer::StretchScene(rhi::Texture scene) {
     const rhi::Texture none;
     mDevice->SetTextures(0, 1, &none);
     if (!UsePass(mFullFrameTarget)) {
@@ -946,7 +1301,7 @@ void FrameRenderer::StretchScene() {
     viewport.mWidth  = static_cast<float>(mWidth);
     viewport.mHeight = static_cast<float>(mHeight);
     mDevice->SetViewport(viewport);
-    DrawFullscreen(mScene3D, mSamplerLinear);
+    DrawFullscreen(scene, mSamplerLinear);
     mDevice->SetTextures(0, 1, &none);
     ++rhi::gFrameCounters.mSceneStretches;
 }

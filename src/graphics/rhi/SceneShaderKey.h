@@ -25,6 +25,11 @@ enum SceneShaderFlags : uint32 {
     // Вариант пиксельной стадии G-прохода и отложенного прозрачного (SceneSurface)
     kScenePuddles = 0x800,
     kSceneWater   = 0x1000,
+    // Вариант с вектором движения (сглаживание по кадрам): стадии *_motion
+    kSceneMotion = 0x2000,
+    // Цветовой ключ и альфа-тест прямых программ долей выборок вместо discard
+    // (цель с выборками, BlendState::mAlphaToCoverage): пиксельная стадия *_a2c
+    kSceneAlphaCoverage = 0x4000,
 };
 
 // Вариант пиксельной стадии G-прохода и отложенного прозрачного: тяжёлый код
@@ -70,6 +75,10 @@ SceneShaderKey MakeSceneShaderKey(const SceneMaterialConstants& material, bool v
 std::string SceneShaderDefines(const SceneShaderKey& key);
 // Вариант с discard: цветовой ключ или альфа-тест
 bool SceneUsesDiscard(const SceneShaderKey& key);
+// Вариант с долей выборок вместо discard (kSceneAlphaCoverage)
+inline bool SceneUsesCoverage(const SceneShaderKey& key) {
+    return (key.mFlags & kSceneAlphaCoverage) != 0;
+}
 // Ненулевые дефайны строкой "ИМЯ=значение ...", для журнала и списка вариантов
 std::string SceneShaderKeyText(const SceneShaderKey& key);
 

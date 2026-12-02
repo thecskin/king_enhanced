@@ -143,6 +143,11 @@ bool OnWindowEvent(platform::WindowEvent& event) {
         case platform::WindowEventType::FrameActivate: // 0x5DD290
             return (app->mDrawFlags & GfxSurface::kFullScreen) && !app->mAltTab && !event.active;
         case platform::WindowEventType::Activate:      // 0x5DD2C0
+            // Игра в фоне: окно без фокуса идёт дальше со звуком, ввод с клавиатуры и мыши
+            // окну без фокуса не приходит сам
+            if (!event.active && gDisplaySettings.runInBackground) {
+                return false;
+            }
             platform::AudioDevice::SetFocusMuted(!event.active);
             if (gAppInitDone) {
                 app->mAppActive    = event.active ? 1 : 0;
@@ -189,6 +194,10 @@ int32 WinSetCursorPosition(int32 x, int32 y) {
     if (gFrameViewWidth > 0 && gFrameViewHeight > 0 && gDWidth > 0 && gDHeight > 0) {
         x = gFrameViewX + x * gFrameViewWidth / gDWidth;
         y = gFrameViewY + y * gFrameViewHeight / gDHeight;
+    }
+    // Игра в фоне: окно без фокуса указатель не забирает, он у другого окна
+    if (gDisplaySettings.runInBackground && !platform::IsMainWindowFocused()) {
+        return 0;
     }
     return platform::WarpMouse(x, y) ? 1 : 0;
 }

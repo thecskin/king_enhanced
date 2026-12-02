@@ -299,6 +299,15 @@ static void InitPaletteKeyColors(GraphicsPalette* palette) {
     gPaletteKeyColors[7] = MatchPaletteColor(palette, 0x00, 0x80, 0xFF);
 }
 
+// Обзор кабины: из настройки своего угла, иначе из ini
+static void LoadXpyramid() {
+    if (gCameraSettings.CustomCabFov()) {
+        gXpyramid = gCameraSettings.CabViewScale();
+    } else {
+        GetPrivateProfileFloat("EFFECTS", "xpyramid", 1.6, &gXpyramid, gGameApp.mConfigFileName);
+    }
+}
+
 // 0x597260 - FOV-множители текущей комнаты: X = 2.0 при Viewer::mCameraMode != 0, иначе ini EFFECTS/xpyramid
 // (1.6, читается один раз); Y = 3/4 от X; затем X расширяется под форму кадра. Второй вызыватель -
 // TaskTvCameraMonitor::Process. В кабине те же множители получает комната кабины
@@ -308,7 +317,7 @@ void UpdateRoomViewScale(TheGame* game) {
     } else {
         // < 0 или NaN
         if (!(gXpyramid >= 0.0)) {
-            GetPrivateProfileFloat("EFFECTS", "xpyramid", 1.6, &gXpyramid, gGameApp.mConfigFileName);
+            LoadXpyramid();
         }
         game->mCurrentRoom->SetViewScaleX(static_cast<float>(gXpyramid));
     }
@@ -317,12 +326,20 @@ void UpdateRoomViewScale(TheGame* game) {
     const float scaleY             = room->GetViewScaleX() * 0.75f;
     room->SetViewScaleX(scaleY * static_cast<float>(screen->mWidth) / static_cast<float>(screen->mHeight));
     room->SetViewScaleY(scaleY);
-    // Кабина рисуется своей комнатой: при cabZoom её обзор следует за обзором мира,
-    // иначе штатный, как в оригинале
+    // Кабина рисуется своей комнатой: при cabZoom или своём угле обзора её обзор следует за
+    // обзором мира, иначе штатный, как в оригинале
     if (gViewerInstance->mCameraMode == Viewer::kCameraCab && gRootRoom && gRootRoom != room) {
-        const bool follow = gCameraSettings.cabZoom;
+        const bool follow = gCameraSettings.cabZoom || gCameraSettings.CustomCabFov();
         gRootRoom->SetViewScaleX(follow ? room->GetViewScaleX() : kCabViewScaleX * GetRaceViewWideScreenFactor());
         gRootRoom->SetViewScaleY(follow ? scaleY : kCabViewScaleY);
+    }
+}
+
+void ApplyCabFovSetting() {
+    LoadXpyramid();
+    if (!gCameraSettings.CustomCabFov() && gRootRoom) {
+        gRootRoom->SetViewScaleX(kCabViewScaleX * GetWideScreenFactor());
+        gRootRoom->SetViewScaleY(kCabViewScaleY);
     }
 }
 

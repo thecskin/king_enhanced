@@ -177,6 +177,8 @@ layout(std140) uniform SceneObject
     ivec4 gObjectFlags;
     _Array_std140_vector_float_4_4 gEnvMatrix;
     vec4 gEnvCamera;
+    _MatrixStorage_float4x4_ColMajorstd140 gPrevWorld;
+    vec4 gObjectMotion;
 } SceneObject_1;
 
 layout(std140) uniform SceneMaterial
@@ -219,6 +221,8 @@ layout(std140) uniform SceneView
 {
     _MatrixStorage_float4x4_ColMajorstd140 gView;
     _MatrixStorage_float4x4_ColMajorstd140 gProj;
+    _MatrixStorage_float4x4_ColMajorstd140 gPrevViewProj;
+    vec4 gViewMotion;
 } SceneView_1;
 
 layout(std140) uniform ScenePuddles

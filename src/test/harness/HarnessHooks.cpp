@@ -31,6 +31,10 @@ platform::ClockTrack CurrentClockTrack() {
     return TestHarness::Get().GetClock().GetTrack();
 }
 
+bool ClockIsReal() {
+    return TestHarness::Get().GetClock().IsRealTime();
+}
+
 void OnPresent() {
     TestHarness::Get().OnPresent();
 }

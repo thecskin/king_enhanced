@@ -15,6 +15,7 @@
 #include "game/core/DashBacklight.h"
 #include "game/core/TheGame.h"
 #include "game/ovl/OvlBase.h"
+#include "game/tasks/viewer/CameraSettings.h"
 #include "game/tasks/viewer/Viewer.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleGlobals.h"
@@ -187,8 +188,14 @@ void CabChan::Init(TheGame* game) {
     IniGetVector("CAR", "Driver_Seat", &gZeroVector, &DriverSeatIni, ".\\truck.ini");
     DriverSeatIni = -DriverSeatIni;
 
-    gRootRoom->SetViewScaleX(kCabViewScaleX * GetRaceViewWideScreenFactor());
-    gRootRoom->SetViewScaleY(kCabViewScaleY);
+    if (gCameraSettings.CustomCabFov()) {
+        const float cabScale = static_cast<float>(gCameraSettings.CabViewScale());
+        gRootRoom->SetViewScaleX(cabScale * GetRaceViewWideScreenFactor());
+        gRootRoom->SetViewScaleY(cabScale * 0.75f);
+    } else {
+        gRootRoom->SetViewScaleX(kCabViewScaleX * GetRaceViewWideScreenFactor());
+        gRootRoom->SetViewScaleY(kCabViewScaleY);
+    }
 
     cabRWindowAngle_ = 0.0f;
 
@@ -232,7 +239,8 @@ void CabChan::InitNeckAngles() {
         mDriversNeckAngles[i] = gTechData[m_dwTechId].mDriversNeckAngles[i];
     }
     // Край широкого обзора при крайнем повороте головы - там же, где в 4:3: дальше кабина кончается
-    const float narrowing = static_cast<float>((std::atan(0.8 * GetRaceViewWideScreenFactor()) - std::atan(0.8)) * 180.0 / 3.14159265358979);
+    const double halfWidth = gCameraSettings.CustomCabFov() ? gCameraSettings.CabViewScale() * 0.5 : 0.8;
+    const float narrowing  = static_cast<float>((std::atan(halfWidth * GetRaceViewWideScreenFactor()) - std::atan(halfWidth)) * 180.0 / 3.14159265358979);
     for (const int32 i : {0, 6}) {
         const float offset    = mDriversNeckAngles[i] - mDriversNeckAngles[3];
         mDriversNeckAngles[i] = mDriversNeckAngles[3] + std::copysign(std::max(std::fabs(offset) - narrowing, 0.0f), offset);

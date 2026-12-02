@@ -24,6 +24,7 @@ enum class CommandType : uint16 {
     WriteTexture,
     GenerateMips,
     CopyTexture,
+    ResolveTexture,
     BeginPass,
     EndPass,
     SetPassStore,
@@ -165,6 +166,12 @@ struct CmdGenerateMips {
 
 struct CmdCopyTexture {
     static constexpr CommandType kType = CommandType::CopyTexture;
+    uint32 mDst;
+    uint32 mSrc;
+};
+
+struct CmdResolveTexture {
+    static constexpr CommandType kType = CommandType::ResolveTexture;
     uint32 mDst;
     uint32 mSrc;
 };

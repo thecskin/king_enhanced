@@ -236,6 +236,11 @@ void CommandPlayer::Execute(CommandType type, const void* payload) {
             mBackend->CopyTexture(Texture {Find(mTextures, cmd.mDst)}, Texture {Find(mTextures, cmd.mSrc)});
             break;
         }
+        case CommandType::ResolveTexture: {
+            const CmdResolveTexture& cmd = *static_cast<const CmdResolveTexture*>(payload);
+            mBackend->ResolveTexture(Texture {Find(mTextures, cmd.mDst)}, Texture {Find(mTextures, cmd.mSrc)});
+            break;
+        }
         case CommandType::BeginPass: {
             const CmdBeginPass& cmd = *static_cast<const CmdBeginPass*>(payload);
             const RenderTarget target {Find(mTargets, cmd.mTarget)};
@@ -445,6 +450,11 @@ void CommandPlayer::LogCommand(CommandType type, const void* payload) {
         case CommandType::CopyTexture: {
             const CmdCopyTexture& cmd = *static_cast<const CmdCopyTexture*>(payload);
             fprintf(log, "CopyTexture %u <- %u\n", cmd.mDst, cmd.mSrc);
+            break;
+        }
+        case CommandType::ResolveTexture: {
+            const CmdResolveTexture& cmd = *static_cast<const CmdResolveTexture*>(payload);
+            fprintf(log, "ResolveTexture %u <- %u\n", cmd.mDst, cmd.mSrc);
             break;
         }
         case CommandType::BeginPass: {

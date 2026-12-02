@@ -123,6 +123,8 @@ void SetMainWindowFrame(WindowFrame frame, bool visible);
 Rect GetMainWindowRect();
 Size GetMainWindowClientSize();
 bool IsMainWindowMinimized();
+// Частота обновления монитора окна, Гц; 0 - неизвестна
+float MainWindowRefreshRate();
 // Добавка рамки Framed к клиентской области по ширине и высоте
 bool GetFrameExtraSize(Size& extra);
 // Показать окно на экране. waitForPresent - дождаться, пока композитор выведет
@@ -147,6 +149,8 @@ void HideSystemCursor();
 // Системный курсор в клиентские координаты окна; порождает событие движения
 // мыши. false - окна нет или ОС отказала
 bool WarpMouse(int32 x, int32 y);
+// У главного окна есть фокус ввода
+bool IsMainWindowFocused();
 
 // --- мониторы и окно выбора при старте ---
 
@@ -206,6 +210,15 @@ struct DisplayChoice {
     bool cabWorldLight = true;
     // Лампы тоннелей: graphics.quality; действуют только при deferred
     bool tunnelLamps = true;
+    int32 cabFov           = 0;
+    int32 fpsLimit         = 0;
+    bool runInBackground   = false;
+    bool fitMovies         = true;
+    bool cleanTextureEdges = true;
+    // Номер режима сглаживания (DisplaySettings::Antialiasing)
+    int32 antialiasing = 0;
+    float taaSharpen   = 0.25f;
+    int32 msaaSamples  = 4;
 };
 
 enum class DisplayDialogResult : uint8 {
