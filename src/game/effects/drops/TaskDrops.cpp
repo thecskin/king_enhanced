@@ -67,6 +67,16 @@ TaskDrops::~TaskDrops() {
     delete mSnowEmitter;
 }
 
+void TaskDrops::ForgetGround() {
+    if (mSurfaceEmitter) {
+        mSurfaceEmitter->mZoneStatic.Clear();
+        mSurfaceEmitter->mZoneRay.Clear();
+    }
+    if (mSnowEmitter) {
+        mSnowEmitter->mZone.Clear();
+    }
+}
+
 // 0x4C42D0
 void TaskDrops::Process() {
     // Гейт по блоку-ссылке "rain_key": пустой активный список = осадков нет

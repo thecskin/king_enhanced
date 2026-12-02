@@ -1,5 +1,7 @@
 #include "game/effects/blasts/WetReflectionEffect.h"
 
+#include "game/blocks/BlockContainer.h"
+#include "game/blocks/BlockRoom.h"
 #include "game/effects/AEffects.h"
 #include "game/effects/shadows/BlockReflection.h"
 
@@ -21,6 +23,16 @@ void WetReflectionEffect::Queue(const Vector3* pos, float vBase, float width, co
     Push(new WetReflectionEffect(pos, vBase, width, dir, texColumn, root, hint, anchor));
 }
 
+void WetReflectionEffect::ForgetModule(const GameModule* module) {
+    const BlockBase* const root = mRoot;
+    if ((root && root->mModule == module) || (mHasHint && mHint.mRoomBlock && mHint.mRoomBlock->mModule == module)) {
+        mCancelled = true;
+    }
+}
+
 void WetReflectionEffect::Execute() {
+    if (mCancelled) {
+        return;
+    }
     DrawWetRoadLightReflection(&mPos, mVBase, mWidth, &mDir, mTexColumn, mRoot, mHasHint ? &mHint : nullptr, mAnchor);
 }

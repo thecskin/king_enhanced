@@ -3,6 +3,8 @@
 #include "core/GameClock.h"
 #include "core/Log.h"
 #include "game/ai/Player.h"
+#include "game/blocks/BlockContainer.h"
+#include "game/blocks/BlockRoom.h"
 #include "game/core/GameBase.h"
 #include "game/core/TheGame.h"
 #include "game/economy/Service.h"
@@ -60,6 +62,97 @@ Vehicle* VehicleFromContactItem(MovingItem* item) {
         return static_cast<Vehicle*>(static_cast<MovingBox*>(item));
     }
     return nullptr;
+}
+
+namespace {
+
+bool InModule(const BlockBase* block, const GameModule* module) {
+    return block != nullptr && block->mModule == module;
+}
+
+// Корень пробы колеса лежит в void* как BlockContainer*
+bool RootInModule(const void* root, const GameModule* module) {
+    return InModule(static_cast<const BlockContainer*>(root), module);
+}
+
+// У формы попадания (ShapeParams/ShapeData) ссылки на модуль нет: принадлежность узнаётся по комнате
+// попадания, а у колеса ещё и по корню пробы
+bool HitInModule(const ColPoint& hit, const GameModule* module) {
+    return InModule(hit.mRoomBlock, module);
+}
+
+bool WheelInModule(const CarVBase* car, int32 i, const GameModule* module) {
+    return RootInModule(car->mWheels[i].mProbeRoot, module) || RootInModule(car->mWheelsSnapshot[i].mProbeRoot, module) ||
+           RootInModule(car->mCurrentWheels[i].mProbeRoot, module) || HitInModule(car->mWheels[i].mStoredHit, module) ||
+           HitInModule(car->mWheelsSnapshot[i].mStoredHit, module) || HitInModule(car->mCurrentWheels[i].mStoredHit, module) ||
+           HitInModule(car->mWheelProbeCache[i], module);
+}
+
+// Контакт колеса, ссылавшийся на выгружаемый модуль: поверхность берётся у колеса той же машины, чей контакт
+// остался (шаг не теряет тягу и сцепку), форма и комната сбрасываются, корень пробы - комната блока машины.
+// Без такого колеса контакт гасится целиком: все признаки контакта согласованы, как при потере земли
+void ReplaceWheelContact(WheelContact& wheel, const ShapeParams* surface, void* root) {
+    if (!wheel.mHasContact) {
+        surface = nullptr;
+    }
+    wheel.mStoredHit.mHitShapeParams = const_cast<ShapeParams*>(surface);
+    wheel.mStoredHit.mHitShapeData   = nullptr;
+    wheel.mStoredHit.mRoomBlock      = nullptr;
+    wheel.mProbeRoot                 = root;
+    if (!surface) {
+        wheel.mHasContact     = 0;
+        wheel.mContactPending = 0;
+    }
+}
+
+void MoveCarOutOfModule(CarVBase* car, BlockBase* home, const GameModule* module) {
+    for (BlockBase** room : {&car->mPoseRoot, &car->mCurrentPoseRoot, &car->mRoomBlock}) {
+        if (InModule(*room, module)) {
+            *room = home;
+        }
+    }
+    if (InModule(car->mRoomHint, module)) {
+        car->mRoomHint = static_cast<BlockRoom*>(home);
+    }
+    bool affected[8]           = {};
+    const ShapeParams* surface = nullptr;
+    for (int32 i = 0; i < car->mWheelsCount; ++i) {
+        affected[i] = WheelInModule(car, i, module);
+        if (!affected[i] && !surface && car->mWheels[i].mHasContact) {
+            surface = car->mWheels[i].mStoredHit.mHitShapeParams;
+        }
+    }
+    void* const root = static_cast<BlockContainer*>(home);
+    for (int32 i = 0; i < car->mWheelsCount; ++i) {
+        if (!affected[i]) {
+            continue;
+        }
+        ReplaceWheelContact(car->mWheels[i], surface, root);
+        ReplaceWheelContact(car->mWheelsSnapshot[i], surface, root);
+        ReplaceWheelContact(car->mCurrentWheels[i], surface, root);
+        car->mWheelProbeCache[i].mHitShapeParams = const_cast<ShapeParams*>(surface);
+        car->mWheelProbeCache[i].mHitShapeData   = nullptr;
+        car->mWheelProbeCache[i].mRoomBlock      = nullptr;
+    }
+}
+
+} // namespace
+
+void MoveVehiclesOutOfModule(const GameModule* module) {
+    for (ListItem* link = gVehicleListHead; link; link = link->mNext) {
+        Vehicle* const veh    = VehicleFromLink(link);
+        BlockBase* const home = veh->GetTask()->mRootBlock;
+        // Машины, нарисованные в самом модуле, выгружает ModuleRegistry::NotifyUnloaded вслед за этим вызовом
+        if (home == nullptr || home->mModule == module) {
+            continue;
+        }
+        if (InModule(veh->mPoseRoot, module)) {
+            veh->mPoseRoot = home;
+        }
+        if (veh->mCarData != nullptr) {
+            MoveCarOutOfModule(veh->mCarData, home, module);
+        }
+    }
 }
 
 // Близость к игроку. "Ближний режим" (бит 1 во флагах игрока) = детальная
