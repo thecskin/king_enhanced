@@ -46,27 +46,30 @@ void EngineTask::Process() {
             break;
         case TaskId::kBackground:
             mTheGame->mStereoEye = 0;
-            mTheGame->UpdateBackgroundStage();
             mTheGame->RenderBackground();
             break;
         case TaskId::kBackground + 1:
             mTheGame->mStereoEye = 1;
-            mTheGame->UpdateBackgroundStage();
             mTheGame->RenderBackground();
             break;
         case TaskId::kForeground:
             mTheGame->mStereoEye = 0;
             mTheGame->RenderForeground();
-            if (mTheGame->UpdateForegroundStage()) {
-                mTheGame->DrawForegroundOverlay();
-            }
+            mTheGame->UpdateForegroundStage();
+            mTheGame->DrawForegroundOverlay();
             break;
         case TaskId::kForeground + 1:
             mTheGame->mStereoEye = 1;
             mTheGame->RenderForeground();
-            if (mTheGame->UpdateForegroundStage()) {
-                mTheGame->DrawForegroundOverlay();
-            }
+            mTheGame->UpdateForegroundStage();
+            mTheGame->DrawForegroundOverlay();
+            break;
+        case TaskId::kStepScene:
+            mTheGame->StepScene();
+            break;
+        case TaskId::kBackgroundEvents:
+        case TaskId::kBackgroundEvents - 1:
+            mTheGame->UpdateBackgroundStage();
             break;
         case TaskId::kEndFrame:
             mTheGame->EndFrame();

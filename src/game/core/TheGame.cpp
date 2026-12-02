@@ -964,7 +964,7 @@ void* TheGame::RenderRoom() {
 }
 
 // Логика слота 27 (0x4E09D0)
-bool TheGame::UpdateForegroundStage() {
+void TheGame::UpdateForegroundStage() {
     const ClockTrackScope clock(platform::ClockTrack::Logic);
     PumpMessagesAndReplay();
 
@@ -1000,7 +1000,6 @@ bool TheGame::UpdateForegroundStage() {
         }
         block = next;
     }
-    return true;
 }
 
 void TheGame::DrawForegroundOverlay() {
@@ -1009,6 +1008,12 @@ void TheGame::DrawForegroundOverlay() {
 
 void TheGame::PrepareFrame() {
     GameBase::PrepareFrame();
+    if (mCurrentRoom) {
+        TreeRender::PrepareFrame();
+    }
+}
+
+void TheGame::StepScene() {
     if (!mCurrentRoom) {
         return;
     }
@@ -1022,7 +1027,7 @@ void TheGame::PrepareFrame() {
     if (gMarineNode && gMarineNode->IsInRange(viewPos, range)) {
         gMarineNode->StepFrame(mGlobalRate);
     }
-    TreeRender::PrepareFrame(static_cast<float>(mGlobalRate));
+    TreeRender::StepWind(static_cast<float>(mGlobalRate));
 }
 
 // Логика слота 26 (0x4E0BD0)

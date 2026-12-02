@@ -39,10 +39,11 @@ void BuildTree(BlockGenerator* gen);
 void BuildModuleTrees(GameModule* module);
 // Снять генератор со списка построенных деревьев (деструктор генератора)
 void ForgetTree(BlockGenerator* gen);
-// Шаг кадра (TheGame::PrepareFrame): ветер всех построенных деревьев, время
-// качания крон и смена списка фонарей подсветки. Отрисовка в любом виде только
-// читает их
-void PrepareFrame(float dt);
+// Шаг ветра всех построенных деревьев (TheGame::StepScene); отрисовка только читает его
+void StepWind(float dt);
+// Подготовка кадра отрисовки (TheGame::PrepareFrame): время качания крон и смена списка
+// фонарей подсветки
+void PrepareFrame();
 // Очистить список фонарей подсветки перед видом, который рисуется без PrepareFrame
 void ResetLamps();
 } // namespace TreeRender

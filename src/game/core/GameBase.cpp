@@ -489,9 +489,7 @@ void GameBase::UpdateBackgroundStage() {
     }
 }
 
-bool GameBase::UpdateForegroundStage() {
-    return true;
-}
+void GameBase::UpdateForegroundStage() {}
 
 void GameBase::DrawForegroundOverlay() {
 }
@@ -625,6 +623,11 @@ void GameBase::InitInternalTasks() {
     }
     if (mIsViewUpdateTaskEnabled) {
         SpawnInternalTask(this, TaskId::kUpdateView);
+    }
+    SpawnInternalTask(this, TaskId::kStepScene);
+    SpawnInternalTask(this, TaskId::kBackgroundEvents);
+    if (gRenderStateFlags & kRenderStereo) {
+        SpawnInternalTask(this, TaskId::kBackgroundEvents - 1);
     }
 }
 

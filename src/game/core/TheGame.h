@@ -45,11 +45,13 @@ public:
 
     // Логика стадии переднего плана (часть слота 27 после отрисовки базы): прокачка сети (слот 54), "after events"
     // сетевых предметов реестра, отсев дальних TreeBox и снос спрайтов "winkerGlow" прошлого кадра из сортировщика
-    bool UpdateForegroundStage() override;
+    void UpdateForegroundStage() override;
     // 2D-слой HUD Viewer'а (хвост слота 27)
     void DrawForegroundOverlay() override;
-    // Ветер деревьев и список фонарей подсветки деревьев
+    // Список фонарей подсветки деревьев и время качания крон
     void PrepareFrame() override;
+    // Террейн, море и ветер деревьев
+    void StepScene() override;
 
     // 0x4E0C00 (слот 45) - стадия кадра 400: база GameBase::BeginFrame, gGameTimeBias (не читается) и сброс
     // четырёх групп счётчиков статистики. Возврат 0

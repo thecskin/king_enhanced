@@ -1137,11 +1137,14 @@ void TreeRender::ResetLamps() {
 // Ветер живых деревьев: [0..3] X-группа, [4..7] Z-группа {offset,vel,accel,time};
 // амплитуда - длина сегмента ствола. Сломанное дерево (TreeBox) уходит в 2-int
 // инстанс без ветра
-void TreeRender::PrepareFrame(float dt) {
+void TreeRender::PrepareFrame() {
     ResetLamps();
     if (gCrownBuilder) {
         gCrownBuilder->SetSwayTime((float)(GameTimeMs() * 0.001));
     }
+}
+
+void TreeRender::StepWind(float dt) {
     const std::lock_guard<std::mutex> lock(sLiveTreesMutex);
     for (BlockGenerator* const gen : sLiveTrees) {
         if (gen->mParams.mValueCount != 12) {

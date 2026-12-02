@@ -15,15 +15,17 @@ enum class TaskPhase {
 namespace TaskId {
 enum : int {
     // Фаза Simulate
-    kBeginFrame      = 400, // BeginFrame: шаг времени, начало отрисовки
-    kVehicleGlow     = 390, // огни машин: сбор до расчёта машин
-    kWorld           = 100, // светофоры, погода, грозы, система частиц; машины и движущиеся предметы идут от 100 (AllocMovingPriority)
-    kBlast           = 105, // взрыв
-    kViewer          = 99,  // камера и приборы
-    kTvCamera        = 99,
-    kEffects         = 98,  // частицы, осадки, капли, пыль, ветровой мусор
-    kTvCameraMonitor = 98,
-    kUpdateView      = 40,  // коллизия вида, смена комнаты камеры
+    kBeginFrame       = 400, // BeginFrame: шаг времени, начало отрисовки
+    kVehicleGlow      = 390, // огни машин: сбор до расчёта машин
+    kWorld            = 100, // светофоры, погода, грозы, система частиц; машины и движущиеся предметы идут от 100 (AllocMovingPriority)
+    kBlast            = 105, // взрыв
+    kViewer           = 99,  // камера и приборы
+    kTvCamera         = 99,
+    kEffects          = 98,  // частицы, осадки, капли, пыль, ветровой мусор
+    kTvCameraMonitor  = 98,
+    kUpdateView       = 40,  // коллизия вида, смена комнаты камеры
+    kBackgroundEvents = 37,  // очередь событий, заявка фоновой подгрузки; у стереопары на единицу меньше
+    kStepScene        = 35,  // террейн, море, ветер деревьев
     // Фаза Draw
     kBackground    = 30, // небо и фон; у стереопары на единицу больше
     kLightOnGlass  = 31, // блики на стекле
@@ -39,7 +41,7 @@ enum : int {
 };
 
 // Наименьший идентификатор фазы: задача с меньшим идентификатором относится к следующей фазе
-constexpr int kSimulateFloor = kUpdateView;
+constexpr int kSimulateFloor = kLightOnGlass + 1;
 constexpr int kDrawFloor     = kInfo;
 static_assert(kSimulateFloor > kDrawFloor && kDrawFloor > kEndFrame, "фазы идут по убыванию идентификаторов");
 

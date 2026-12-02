@@ -139,22 +139,23 @@ public:
     // 0x5DF660 (слот 25) - рендер текущей комнаты под матрицей вида. Живой путь - прямой вызов из
     // TheGame::RenderRoom
     void* RenderRoom() override;
-    // 0x5DFA00 (слот 26) - фон и скайдом с замером gBackgroundTime. Зовёт стадия 30 после UpdateBackgroundStage
+    // 0x5DFA00 (слот 26) - фон и скайдом с замером gBackgroundTime.
     void* RenderBackground() override;
     // 0x5DFF30 (слот 27) - передний план под обратной матрицей позы и база SceneElement с замером
-    // gForegroundTime. Зовёт стадия 10 перед UpdateForegroundStage
+    // gForegroundTime.
     void* RenderForeground() override;
 
-    // Логика стадий тика вокруг отрисовки фона и переднего плана (EngineTask 30/31
-    // и 10/11). Стадия 30: UpdateBackgroundStage -> RenderBackground. Стадия 10:
-    // RenderForeground -> UpdateForegroundStage -> DrawForegroundOverlay, если
-    // UpdateForegroundStage вернул true.
+    // Расчёт вокруг отрисовки: заявка и события фона и шаг сцены идут отдельными стадиями расчёта
+    // (EngineTask kBackgroundEvents, kStepScene), UpdateForegroundStage - в стадии переднего плана
+    // между его отрисовкой и HUD.
     // База: заявка фоновой подгрузки модуля мира по форме-маркеру у mStreamingPos
     virtual void UpdateBackgroundStage();
-    virtual bool UpdateForegroundStage();
+    virtual void UpdateForegroundStage();
     virtual void DrawForegroundOverlay();
-    // Подготовка кадра перед первым видом (стадия 20 до RenderRoom): всё, что шагает
-    // раз за кадр. Кабина и зеркала рисуют её результат без своего шага
+    // Шаг сцены раз за кадр (стадия kStepScene): то, что рисуют все виды кадра: террейн, море, ветер
+    virtual void StepScene() {}
+    // Подготовка отрисовки перед первым видом (стадия 20 до RenderRoom): счётчик кадра и сброс буферов.
+    // Кабина и зеркала рисуют её результат без своего шага
     virtual void PrepareFrame();
 
     // 0x5DF340 - разложить позу на mViewPos и углы; текущие углы вида подтягиваются к углам позы, оставаясь
