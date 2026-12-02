@@ -1,9 +1,11 @@
 #include "graphics/scene3d/DialMasks.h"
 
+#include "core/EmbeddedFile.h"
 #include "core/config/Registry.h"
 #include "graphics/SurfaceStore.h"
 #include "graphics/Texture.h"
 
+#include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_surface.h>
 #include <algorithm>
 #include <cctype>
@@ -13,6 +15,9 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+extern const EmbeddedFile kDashMaskFiles[];
+extern const uint32 kDashMaskFilesCount;
 
 namespace scene3d {
 
@@ -42,15 +47,25 @@ std::string LowerBaseName(const char* name) {
     return result;
 }
 
-// Файлы масок: имя без расширения в нижнем регистре -> путь. Каталог читается один раз
-const std::unordered_map<std::string, std::string>& MaskFiles() {
-    static const std::unordered_map<std::string, std::string> files = [] {
-        std::unordered_map<std::string, std::string> result;
+// Откуда читать маску: файл в каталоге игры (path) или вшитая в exe (embedded)
+struct MaskSource {
+    std::string path;
+    const EmbeddedFile* embedded = nullptr;
+};
+
+// Маски: имя без расширения в нижнем регистре -> источник. Сначала вшитые в exe, затем файлы каталога
+// config/dash_masks рядом с exe: файл с тем же именем заменяет вшитую маску (для модов кабин). Каталог читается один раз
+const std::unordered_map<std::string, MaskSource>& MaskFiles() {
+    static const std::unordered_map<std::string, MaskSource> files = [] {
+        std::unordered_map<std::string, MaskSource> result;
+        for (uint32 i = 0; i < kDashMaskFilesCount; ++i) {
+            result[LowerBaseName(kDashMaskFiles[i].mName)].embedded = &kDashMaskFiles[i];
+        }
         std::error_code error;
         const std::string directory = config::Registry::PathOf(kMaskDirectory);
         for (const auto& entry : std::filesystem::directory_iterator(directory, error)) {
             if (entry.is_regular_file() && entry.path().extension() == ".png") {
-                result[LowerBaseName(entry.path().filename().string().c_str())] = entry.path().string();
+                result[LowerBaseName(entry.path().filename().string().c_str())] = {entry.path().string(), nullptr};
             }
         }
         return result;
@@ -73,9 +88,9 @@ float SampleMask(const std::vector<uint8_t>& grey, int width, int height, float 
     return (a * (1.0f - fy) + b * fy) / 255.0f;
 }
 
-// Серый PNG маски в массив яркостей; false - файла нет или он не читается
-bool LoadGrey(const std::string& path, std::vector<uint8_t>& grey, int& width, int& height) {
-    SDL_Surface* const loaded = SDL_LoadPNG(path.c_str());
+// Серый PNG маски в массив яркостей; false - маски нет или она не читается
+bool LoadGrey(const MaskSource& source, std::vector<uint8_t>& grey, int& width, int& height) {
+    SDL_Surface* const loaded = source.embedded ? SDL_LoadPNG_IO(SDL_IOFromConstMem(source.embedded->mData, source.embedded->mSize), true) : SDL_LoadPNG(source.path.c_str());
     if (!loaded) {
         return false;
     }
@@ -97,18 +112,18 @@ bool LoadGrey(const std::string& path, std::vector<uint8_t>& grey, int& width, i
     return true;
 }
 
-// Текстура света из масок циферблата (dialPath) и стрелок (needlePath), любой из них может быть пустым путём
-RenderSurface* Build(const Texture& texture, const std::string& dialPath, const std::string& needlePath) {
+// Текстура света из масок циферблата (dial) и стрелок (needle), любая из них может быть nullptr
+RenderSurface* Build(const Texture& texture, const MaskSource* dial, const MaskSource* needle) {
     std::vector<uint8_t> grey(1, 0);
     std::vector<uint8_t> needleGrey(1, 0);
     int maskWidth    = 1;
     int maskHeight   = 1;
     int needleWidth  = 1;
     int needleHeight = 1;
-    if (!dialPath.empty() && !LoadGrey(dialPath, grey, maskWidth, maskHeight)) {
+    if (dial && !LoadGrey(*dial, grey, maskWidth, maskHeight)) {
         return nullptr;
     }
-    if (!needlePath.empty() && !LoadGrey(needlePath, needleGrey, needleWidth, needleHeight)) {
+    if (needle && !LoadGrey(*needle, needleGrey, needleWidth, needleHeight)) {
         return nullptr;
     }
     std::vector<uint32> source;
@@ -203,7 +218,7 @@ RenderSurface* DialMaskSurface(const Texture& texture) {
     const auto dial        = files.find(name);
     const auto needle      = files.find(name + kNeedleSuffix);
     if (dial != files.end() || needle != files.end()) {
-        surface = Build(texture, dial != files.end() ? dial->second : std::string(), needle != files.end() ? needle->second : std::string());
+        surface = Build(texture, dial != files.end() ? &dial->second : nullptr, needle != files.end() ? &needle->second : nullptr);
     }
     cache[&texture] = surface;
     return surface;
