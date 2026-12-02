@@ -11,6 +11,7 @@ CareerSettings& gCareerSettings                 = gUserSettings.career;
 EffectsUserSettings& gEffectsUserSettings       = gUserSettings.effects;
 HudSettings& gHudSettings                       = gUserSettings.hud;
 SimulationSettings& gSimulationSettings         = gUserSettings.simulation;
+AudioSettings& gAudioSettings                   = gUserSettings.audio;
 ControlsSettings& gControlsSettings             = gUserSettings.controls;
 NetSettings& gNetSettings                       = gUserSettings.net;
 

@@ -20,6 +20,9 @@ platform::ClockTrack CurrentClockTrack();
 // Часы прогона идут по настоящему времени (замер, KING_HARNESS_REALTIME после начала игры)
 bool ClockIsReal();
 
+// Запись звука эффектов в sound.wav папки прогона (KING_HARNESS_WAV): устройство вывода
+// не открывается, звук забирает харнесс по часам прогона
+bool CapturesSound();
 // Кадр собран и сейчас уйдёт в окно
 void OnPresent();
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "audio/AudioSettings.h"
 #include "core/DisplaySettings.h"
 #include "core/config/Section.h"
 #include "game/ai/CareerSettings.h"
@@ -53,6 +54,7 @@ struct UserSettings : config::Section<UserSettings, config::Scope::User> {
     CONFIG_FIELD(EffectsUserSettings, effects, {}, {.label = "Эффекты"})
     CONFIG_FIELD(HudSettings, hud, {}, {.label = "Интерфейс"})
     CONFIG_FIELD(SimulationSettings, simulation, {}, {.label = "Расчёт мира"})
+    CONFIG_FIELD(AudioSettings, audio, {}, {.label = "Звук"})
     CONFIG_FIELD(ControlsSettings, controls, {}, {.label = "Управление"})
     CONFIG_FIELD(NetSettings, net, {}, {.label = "Сеть"})
 
