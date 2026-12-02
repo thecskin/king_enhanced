@@ -318,14 +318,19 @@ float4 StageFromConstants_0(int index_3, float4 current_3, float4 texel_5, float
     return Stage_0(op_1.x, op_1.y, op_1.z, op_1.w, arg_1.x, arg_1.y, current_3, texel_5, diffuse_4, SceneMaterial_0.gTextureFactor_0);
 }
 
-float4 PSMain(VSOut_0 i_1) : SV_TARGET
+float4 SceneResult_0(VSOut_0 i_1, float4 color_0)
 {
-    float4 current_4 = i_1.diffuse_1;
+    return color_0;
+}
+
+float4 PSMain(VSOut_0 i_2) : SV_TARGET
+{
+    float4 current_4 = i_2.diffuse_1;
     float4 white_0 = float4(1.0, 1.0, 1.0, 1.0);
-    float4 t0_0 = tex0_0.Sample(tex0Sampler_0, SelectUv_0(i_1, SceneMaterial_0.gStageArg_0[int(0)].z));
-    float4 t1_0 = tex1_0.Sample(tex1Sampler_0, SelectUv_0(i_1, SceneMaterial_0.gStageArg_0[int(1)].z) + BumpOffsetFromConstants_0(int(0), t0_0));
-    float4 t2_0 = tex2_0.Sample(tex2Sampler_0, SelectUv_0(i_1, SceneMaterial_0.gStageArg_0[int(2)].z) + BumpOffsetFromConstants_0(int(1), t1_0));
-    float4 _S8 = tex3_0.Sample(tex3Sampler_0, SelectUv_0(i_1, SceneMaterial_0.gStageArg_0[int(3)].z) + BumpOffsetFromConstants_0(int(2), t2_0));
+    float4 t0_0 = tex0_0.Sample(tex0Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(0)].z));
+    float4 t1_0 = tex1_0.Sample(tex1Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(1)].z) + BumpOffsetFromConstants_0(int(0), t0_0));
+    float4 t2_0 = tex2_0.Sample(tex2Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(2)].z) + BumpOffsetFromConstants_0(int(1), t1_0));
+    float4 _S8 = tex3_0.Sample(tex3Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(3)].z) + BumpOffsetFromConstants_0(int(2), t2_0));
     float4 t0_1;
     if(SceneMaterial_0.gStageArg_0[int(0)].w == int(0))
     {
@@ -368,19 +373,19 @@ float4 PSMain(VSOut_0 i_1) : SV_TARGET
     }
     if(SceneMaterial_0.gStageOp_0[int(0)].x > int(1))
     {
-        float4 _S9 = StageFromConstants_0(int(0), current_4, t0_1, i_1.diffuse_1);
+        float4 _S9 = StageFromConstants_0(int(0), current_4, t0_1, i_2.diffuse_1);
         current_4 = _S9;
         if(SceneMaterial_0.gStageOp_0[int(1)].x > int(1))
         {
-            float4 _S10 = StageFromConstants_0(int(1), current_4, t1_1, i_1.diffuse_1);
+            float4 _S10 = StageFromConstants_0(int(1), current_4, t1_1, i_2.diffuse_1);
             current_4 = _S10;
             if(SceneMaterial_0.gStageOp_0[int(2)].x > int(1))
             {
-                float4 _S11 = StageFromConstants_0(int(2), current_4, t2_1, i_1.diffuse_1);
+                float4 _S11 = StageFromConstants_0(int(2), current_4, t2_1, i_2.diffuse_1);
                 current_4 = _S11;
                 if(SceneMaterial_0.gStageOp_0[int(3)].x > int(1))
                 {
-                    float4 _S12 = StageFromConstants_0(int(3), current_4, t3_0, i_1.diffuse_1);
+                    float4 _S12 = StageFromConstants_0(int(3), current_4, t3_0, i_2.diffuse_1);
                     current_4 = _S12;
                 }
             }
@@ -399,8 +404,8 @@ float4 PSMain(VSOut_0 i_1) : SV_TARGET
     {
         discard;
     }
-    current_4.xyz = saturate(current_4.xyz + i_1.specular_1.xyz);
-    current_4.xyz = lerp(SceneEnvironment_0.gFogColor_0.xyz, current_4.xyz, (float3)i_1.fog_0);
-    return current_4;
+    current_4.xyz = saturate(current_4.xyz + i_2.specular_1.xyz);
+    current_4.xyz = lerp(SceneEnvironment_0.gFogColor_0.xyz, current_4.xyz, (float3)i_2.fog_0);
+    return SceneResult_0(i_2, current_4);
 }
 

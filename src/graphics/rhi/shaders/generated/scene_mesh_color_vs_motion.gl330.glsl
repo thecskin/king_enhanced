@@ -37,14 +37,6 @@ layout(std140) uniform SceneObject
     vec4 gObjectMotion;
 } SceneObject_1;
 
-layout(std140) uniform SceneView
-{
-    _MatrixStorage_float4x4_ColMajorstd140 gView;
-    _MatrixStorage_float4x4_ColMajorstd140 gProj;
-    _MatrixStorage_float4x4_ColMajorstd140 gPrevViewProj;
-    vec4 gViewMotion;
-} SceneView_1;
-
 layout(std140) uniform SceneEnvironment
 {
     vec4 gAmbient;
@@ -52,7 +44,18 @@ layout(std140) uniform SceneEnvironment
     vec4 gFogRange;
     ivec4 gLightCount;
     _Array_std140_Light8 gLights;
+    vec4 gCabDimming;
+    vec4 gDialTint;
+    vec4 gDialParams;
 } SceneEnvironment_1;
+
+layout(std140) uniform SceneView
+{
+    _MatrixStorage_float4x4_ColMajorstd140 gView;
+    _MatrixStorage_float4x4_ColMajorstd140 gProj;
+    _MatrixStorage_float4x4_ColMajorstd140 gPrevViewProj;
+    vec4 gViewMotion;
+} SceneView_1;
 
 struct RhiConstants_std140
 {
@@ -79,79 +82,89 @@ out vec4 vMotionPrev;
 
 void main()
 {
-    vec4 _571 = inDiffuse.zyxw;
-    vec4 _572 = vec4(0.0);
-    vec2 _573 = vec2(0.0);
-    vec2 _574 = vec2(0.0);
-    vec2 _575 = vec2(0.0);
-    float _577 = 1.0;
-    vec4 _315 = (vec4(inPos, 1.0) * mat4(vec4(SceneObject_1.gWorld.data[0].x, SceneObject_1.gWorld.data[1].x, SceneObject_1.gWorld.data[2].x, SceneObject_1.gWorld.data[3].x), vec4(SceneObject_1.gWorld.data[0].y, SceneObject_1.gWorld.data[1].y, SceneObject_1.gWorld.data[2].y, SceneObject_1.gWorld.data[3].y), vec4(SceneObject_1.gWorld.data[0].z, SceneObject_1.gWorld.data[1].z, SceneObject_1.gWorld.data[2].z, SceneObject_1.gWorld.data[3].z), vec4(SceneObject_1.gWorld.data[0].w, SceneObject_1.gWorld.data[1].w, SceneObject_1.gWorld.data[2].w, SceneObject_1.gWorld.data[3].w))) * mat4(vec4(SceneView_1.gView.data[0].x, SceneView_1.gView.data[1].x, SceneView_1.gView.data[2].x, SceneView_1.gView.data[3].x), vec4(SceneView_1.gView.data[0].y, SceneView_1.gView.data[1].y, SceneView_1.gView.data[2].y, SceneView_1.gView.data[3].y), vec4(SceneView_1.gView.data[0].z, SceneView_1.gView.data[1].z, SceneView_1.gView.data[2].z, SceneView_1.gView.data[3].z), vec4(SceneView_1.gView.data[0].w, SceneView_1.gView.data[1].w, SceneView_1.gView.data[2].w, SceneView_1.gView.data[3].w));
-    vec4 _319 = _315 * mat4(vec4(SceneView_1.gProj.data[0].x, SceneView_1.gProj.data[1].x, SceneView_1.gProj.data[2].x, SceneView_1.gProj.data[3].x), vec4(SceneView_1.gProj.data[0].y, SceneView_1.gProj.data[1].y, SceneView_1.gProj.data[2].y, SceneView_1.gProj.data[3].y), vec4(SceneView_1.gProj.data[0].z, SceneView_1.gProj.data[1].z, SceneView_1.gProj.data[2].z, SceneView_1.gProj.data[3].z), vec4(SceneView_1.gProj.data[0].w, SceneView_1.gProj.data[1].w, SceneView_1.gProj.data[2].w, SceneView_1.gProj.data[3].w));
-    vec4 _570 = vec4(_319.x, _319.y * rhi.flipY, (2.0 * _319.z) - _319.w, _319.w);
-    vec4 _578 = vec4(_319.xy - (SceneView_1.gViewMotion.xy * _319.w), _319.zw);
-    vec4 _579 = (vec4(inPos, 1.0) * mat4(vec4(SceneObject_1.gPrevWorld.data[0].x, SceneObject_1.gPrevWorld.data[1].x, SceneObject_1.gPrevWorld.data[2].x, SceneObject_1.gPrevWorld.data[3].x), vec4(SceneObject_1.gPrevWorld.data[0].y, SceneObject_1.gPrevWorld.data[1].y, SceneObject_1.gPrevWorld.data[2].y, SceneObject_1.gPrevWorld.data[3].y), vec4(SceneObject_1.gPrevWorld.data[0].z, SceneObject_1.gPrevWorld.data[1].z, SceneObject_1.gPrevWorld.data[2].z, SceneObject_1.gPrevWorld.data[3].z), vec4(SceneObject_1.gPrevWorld.data[0].w, SceneObject_1.gPrevWorld.data[1].w, SceneObject_1.gPrevWorld.data[2].w, SceneObject_1.gPrevWorld.data[3].w))) * mat4(vec4(SceneView_1.gPrevViewProj.data[0].x, SceneView_1.gPrevViewProj.data[1].x, SceneView_1.gPrevViewProj.data[2].x, SceneView_1.gPrevViewProj.data[3].x), vec4(SceneView_1.gPrevViewProj.data[0].y, SceneView_1.gPrevViewProj.data[1].y, SceneView_1.gPrevViewProj.data[2].y, SceneView_1.gPrevViewProj.data[3].y), vec4(SceneView_1.gPrevViewProj.data[0].z, SceneView_1.gPrevViewProj.data[1].z, SceneView_1.gPrevViewProj.data[2].z, SceneView_1.gPrevViewProj.data[3].z), vec4(SceneView_1.gPrevViewProj.data[0].w, SceneView_1.gPrevViewProj.data[1].w, SceneView_1.gPrevViewProj.data[2].w, SceneView_1.gPrevViewProj.data[3].w));
+    vec4 _610 = inDiffuse.zyxw;
+    if (SceneEnvironment_1.gCabDimming.x != 0.0)
+    {
+        vec4 _327 = _610;
+        vec3 _332 = _327.xyz * (1.0 - SceneEnvironment_1.gCabDimming.x);
+        vec4 _693 = _327;
+        _693.x = _332.x;
+        _693.y = _332.y;
+        _693.z = _332.z;
+        _610 = _693;
+    }
+    vec4 _611 = vec4(0.0);
+    vec2 _612 = vec2(0.0);
+    vec2 _613 = vec2(0.0);
+    vec2 _614 = vec2(0.0);
+    float _616 = 1.0;
+    vec4 _354 = (vec4(inPos, 1.0) * mat4(vec4(SceneObject_1.gWorld.data[0].x, SceneObject_1.gWorld.data[1].x, SceneObject_1.gWorld.data[2].x, SceneObject_1.gWorld.data[3].x), vec4(SceneObject_1.gWorld.data[0].y, SceneObject_1.gWorld.data[1].y, SceneObject_1.gWorld.data[2].y, SceneObject_1.gWorld.data[3].y), vec4(SceneObject_1.gWorld.data[0].z, SceneObject_1.gWorld.data[1].z, SceneObject_1.gWorld.data[2].z, SceneObject_1.gWorld.data[3].z), vec4(SceneObject_1.gWorld.data[0].w, SceneObject_1.gWorld.data[1].w, SceneObject_1.gWorld.data[2].w, SceneObject_1.gWorld.data[3].w))) * mat4(vec4(SceneView_1.gView.data[0].x, SceneView_1.gView.data[1].x, SceneView_1.gView.data[2].x, SceneView_1.gView.data[3].x), vec4(SceneView_1.gView.data[0].y, SceneView_1.gView.data[1].y, SceneView_1.gView.data[2].y, SceneView_1.gView.data[3].y), vec4(SceneView_1.gView.data[0].z, SceneView_1.gView.data[1].z, SceneView_1.gView.data[2].z, SceneView_1.gView.data[3].z), vec4(SceneView_1.gView.data[0].w, SceneView_1.gView.data[1].w, SceneView_1.gView.data[2].w, SceneView_1.gView.data[3].w));
+    vec4 _358 = _354 * mat4(vec4(SceneView_1.gProj.data[0].x, SceneView_1.gProj.data[1].x, SceneView_1.gProj.data[2].x, SceneView_1.gProj.data[3].x), vec4(SceneView_1.gProj.data[0].y, SceneView_1.gProj.data[1].y, SceneView_1.gProj.data[2].y, SceneView_1.gProj.data[3].y), vec4(SceneView_1.gProj.data[0].z, SceneView_1.gProj.data[1].z, SceneView_1.gProj.data[2].z, SceneView_1.gProj.data[3].z), vec4(SceneView_1.gProj.data[0].w, SceneView_1.gProj.data[1].w, SceneView_1.gProj.data[2].w, SceneView_1.gProj.data[3].w));
+    vec4 _609 = vec4(_358.x, _358.y * rhi.flipY, (2.0 * _358.z) - _358.w, _358.w);
+    vec4 _617 = vec4(_358.xy - (SceneView_1.gViewMotion.xy * _358.w), _358.zw);
+    vec4 _618 = (vec4(inPos, 1.0) * mat4(vec4(SceneObject_1.gPrevWorld.data[0].x, SceneObject_1.gPrevWorld.data[1].x, SceneObject_1.gPrevWorld.data[2].x, SceneObject_1.gPrevWorld.data[3].x), vec4(SceneObject_1.gPrevWorld.data[0].y, SceneObject_1.gPrevWorld.data[1].y, SceneObject_1.gPrevWorld.data[2].y, SceneObject_1.gPrevWorld.data[3].y), vec4(SceneObject_1.gPrevWorld.data[0].z, SceneObject_1.gPrevWorld.data[1].z, SceneObject_1.gPrevWorld.data[2].z, SceneObject_1.gPrevWorld.data[3].z), vec4(SceneObject_1.gPrevWorld.data[0].w, SceneObject_1.gPrevWorld.data[1].w, SceneObject_1.gPrevWorld.data[2].w, SceneObject_1.gPrevWorld.data[3].w))) * mat4(vec4(SceneView_1.gPrevViewProj.data[0].x, SceneView_1.gPrevViewProj.data[1].x, SceneView_1.gPrevViewProj.data[2].x, SceneView_1.gPrevViewProj.data[3].x), vec4(SceneView_1.gPrevViewProj.data[0].y, SceneView_1.gPrevViewProj.data[1].y, SceneView_1.gPrevViewProj.data[2].y, SceneView_1.gPrevViewProj.data[3].y), vec4(SceneView_1.gPrevViewProj.data[0].z, SceneView_1.gPrevViewProj.data[1].z, SceneView_1.gPrevViewProj.data[2].z, SceneView_1.gPrevViewProj.data[3].z), vec4(SceneView_1.gPrevViewProj.data[0].w, SceneView_1.gPrevViewProj.data[1].w, SceneView_1.gPrevViewProj.data[2].w, SceneView_1.gPrevViewProj.data[3].w));
     if ((SceneObject_1.gObjectFlags.w & 1) != 0)
     {
-        _577 = clamp((SceneEnvironment_1.gFogRange.y - abs(_315.z)) / (SceneEnvironment_1.gFogRange.y - SceneEnvironment_1.gFogRange.x), 0.0, 1.0);
+        _616 = clamp((SceneEnvironment_1.gFogRange.y - abs(_354.z)) / (SceneEnvironment_1.gFogRange.y - SceneEnvironment_1.gFogRange.x), 0.0, 1.0);
     }
-    vec4 _622 = _570;
-    vec4 _623 = _571;
-    vec4 _624 = _572;
-    vec2 _625 = _573;
-    vec2 _626 = _574;
-    vec2 _627 = _575;
-    float _629 = _577;
-    vec4 _630 = _578;
-    vec4 _631 = _579;
-    vec2 _526;
+    vec4 _661 = _609;
+    vec4 _662 = _610;
+    vec4 _663 = _611;
+    vec2 _664 = _612;
+    vec2 _665 = _613;
+    vec2 _666 = _614;
+    float _668 = _616;
+    vec4 _669 = _617;
+    vec4 _670 = _618;
+    vec2 _565;
     if (0 < SceneObject_1.gObjectFlags.z)
     {
-        _526 = inUv0;
+        _565 = inUv0;
     }
     else
     {
-        _526 = vec2(0.0);
+        _565 = vec2(0.0);
     }
-    _625 = _526;
-    vec2 _537;
+    _664 = _565;
+    vec2 _576;
     if (1 < SceneObject_1.gObjectFlags.z)
     {
-        _537 = inUv1;
+        _576 = inUv1;
     }
     else
     {
-        _537 = vec2(0.0);
+        _576 = vec2(0.0);
     }
-    _626 = _537;
-    vec2 _548;
+    _665 = _576;
+    vec2 _587;
     if (2 < SceneObject_1.gObjectFlags.z)
     {
-        _548 = inUv2;
+        _587 = inUv2;
     }
     else
     {
-        _548 = vec2(0.0);
+        _587 = vec2(0.0);
     }
-    _627 = _548;
-    vec2 _559;
+    _666 = _587;
+    vec2 _598;
     if (3 < SceneObject_1.gObjectFlags.z)
     {
-        _559 = inUv3;
+        _598 = inUv3;
     }
     else
     {
-        _559 = vec2(0.0);
+        _598 = vec2(0.0);
     }
-    gl_Position = _622;
-    vDiffuse = _623;
-    vSpecular = _624;
-    vUv0 = _625;
-    vUv1 = _626;
-    vUv2 = _627;
-    vUv3 = _559;
-    vFog = _629;
-    vMotionCur = _630;
-    vMotionPrev = _631;
+    gl_Position = _661;
+    vDiffuse = _662;
+    vSpecular = _663;
+    vUv0 = _664;
+    vUv1 = _665;
+    vUv2 = _666;
+    vUv3 = _598;
+    vFog = _668;
+    vMotionCur = _669;
+    vMotionPrev = _670;
     gl_PointSize = 1.0;
 }
 
