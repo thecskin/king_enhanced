@@ -1,5 +1,6 @@
 #include "game/ai/AiWorldStart.h"
 
+#include "core/GameClock.h"
 #include "core/GameHeap.h" // gPoolFreeLists
 #include "core/LoadTimer.h"
 #include "core/Log.h"
@@ -1130,6 +1131,7 @@ int xAiStartWorld(CfbStorage* saveStorage, int flags, AiWorldStartInfo* info) {
     gObstaclesNextTime = 0.0;
     gAiTimeCache       = t;
     gPrevTickTime      = t;
+    ForceFullEntityLoad(); // время мира началось заново
 
     if (saveStorage && gMpRestoreFromSave) {
         // Может поднять gObstaclesNextTime из сохранения
@@ -1269,7 +1271,8 @@ int xAiStartWorld(CfbStorage* saveStorage, int flags, AiWorldStartInfo* info) {
 // updateWorld - один тик AI-мира. Особенности, которые сохраняются:
 //  - следующая запись читается после тела итерации: удаление текущей записи
 //    внутри ActOnArrival/ActOnSemiArrival даёт чтение освобождённой памяти;
-//  - xLoadEntities зовётся дважды за тик при взведённом gByte66C60A;
+//  - xLoadEntities зовётся дважды за тик при взведённом gByte66C60A; второй вызов того же тика
+//    полного прохода не даёт (прошло 0 с), но считался в период стримера, см. ниже;
 //  - gAiActivityCenter без главного игрока не обновляется и остаётся прошлым;
 //  - гейт kFlagRemoteOwned работает только в сетевой игре.
 
@@ -2931,10 +2934,13 @@ void updateWorld() {
         gAiActivityCenter.z = ai.mCabPos.z;
     }
 
-    ++gDword68D154;                  // читателей нет
+    ++gDword68D154; // читателей нет
     if (gByte66C60A) {
-        gLoadEntitiesThrottle = 200; // ближайший проход полный
+        ForceFullEntityLoad();
         xLoadEntities();
+        // Второй вызов тика, в конце updateWorld, засчитывался в период: следующий проход
+        // идёт на кадр раньше обычного
+        gLoadEntitiesLastTime -= GetClampedFrameDt();
         gByte66C60A = 0;
     }
 

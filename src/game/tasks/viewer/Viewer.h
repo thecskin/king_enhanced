@@ -86,10 +86,10 @@ public:
     Matrix mCameraMatrix;           // 0x34 - текущая матрица камеры (из TheGame::GetViewMatrix)
     // 0x64 - блок текущей комнаты
     BlockBase* mRoomBlock;
-    int mVehTechId {-1};     // 0x68 - tech-id привязанной машины (-1 = нет)
-    int mSideViewStepRun {}; // 0x6C
-    int mFfbActive {1};      // 0x70 - force feedback не на паузе (0/1, make_sounds)
-    int mAirBrakeOn {};      // 0x74 - прошлое состояние "газ/пневмо" для шипения pss/pss2 (attach: car->mIsHandbrakeOn)
+    int mVehTechId {-1};         // 0x68 - tech-id привязанной машины (-1 = нет)
+    double mSideViewStepTime {}; // время последнего шага бокового обзора, с
+    int mFfbActive {1};          // 0x70 - force feedback не на паузе (0/1, make_sounds)
+    int mAirBrakeOn {};          // 0x74 - прошлое состояние "газ/пневмо" для шипения pss/pss2 (attach: car->mIsHandbrakeOn)
     // Генератор шума FFB Driftage (MakeSounds): пробег колеса с прошлого толчка, порог пробега
     // до следующего, разброс и база порога, амплитуда толчка. Живые - элементы [0] и [1]
     // (передние колёса), [2]/[3] пишут только AttachVehicle и MakeSounds
@@ -114,8 +114,8 @@ public:
     // апгрейде) и его лампа ("RD_LampKey", яркость 0..3)
     BlockContainer* mAntiRadarKey;
     BlockContainer* mAntiRadarLampKey;
-    int mAntiRadarBlinkStart;      // 0x1C0 - тик начала фазы мигания лампы антирадара (ctor: тик создания)
-    int mAntiRadarBlinkPeriod {2}; // 0x1C4 - период мигания в тиках задачи
+    double mAntiRadarBlinkStart;     // время начала фазы мигания лампы антирадара, с (ctor: время создания)
+    double mAntiRadarBlinkPeriod {}; // период мигания, с
     // 0x1C8 - направление выброса дыма машины: -gWorldFront, в EmitVehicleSmokePlume умножается
     // на 10 и поворачивается базисом машины.
     Vector3 mSmokeEmitDir;

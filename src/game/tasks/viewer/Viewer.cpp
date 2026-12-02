@@ -130,7 +130,7 @@ Viewer::Viewer(int taskid, TheGame* game, GameApp* gameApp)
     mAntiRadarKey     = BlockContainer::FindBlockByName<BlockContainer>(nullptr, "RD_Key");
     mAntiRadarLampKey = BlockContainer::FindBlockByName<BlockContainer>(nullptr, "RD_LampKey");
 
-    mAntiRadarBlinkStart = gTheGame->mTaskManager.mTickCount;
+    mAntiRadarBlinkStart = mGameInstance->mTimePassed;
 }
 
 // 0x5323E0 - инициализация приборной панели: HUD-маски по видеорежиму (msk\ / m16\ / без
@@ -161,8 +161,8 @@ void Viewer::Init() {
             std::sprintf(name, "m16\\m_rul_%02d.msk", i);
         mRulMask[i - 1] = NamedResourceStorage::GetByName<Mask>(name);
     }
-    mSideView        = 0;
-    mSideViewStepRun = 0;
+    mSideView         = 0;
+    mSideViewStepTime = 0.0;
 
     // Цифровые маски приборов (big/small/smallr/gear) 0..9.
     for (int i = 0; i < 10; ++i) {
@@ -768,6 +768,9 @@ static void EmitVehicleSmokePlume(Vehicle* veh, const Vector3* dir) {
     }
 }
 
+// Интервал автоповтора клавиш бокового обзора, с
+static constexpr double kSideViewRepeatPeriod = 0.05;
+
 // 0x536310 - главный покадровый шаг камеры. Фазы: A валидация -> B темп кадра -> C боковой
 // обзор -> D переключение вида -> E настройки и saddle-подрыв -> F снимок -> G поза камеры
 // (интерьер либо погоня) -> H публикация -> I точка обзора и дорога -> J HUD, свет, звук ->
@@ -782,16 +785,8 @@ void Viewer::Process() {
 
     // ---- B - темп кадра и порог автоповтора клавиш обзора ----
     const float globalRate = (float)mGameInstance->mGlobalRate;
-    // Каскад трёхступенчатый, но вторая и третья ступени в обоих исходах оставляют 0: фактически
-    // это !(dt >= 0.06) ? 1 : 0 ценой до трёх вызовов GetClampedFrameDt. NaN уходит в живую ветку.
-    int32 repeatThreshold = 0;
-    if (!(GetClampedFrameDt() >= 0.06)) {
-        repeatThreshold = 1;
-    } else if (!(GetClampedFrameDt() >= 0.10001)) {
-        repeatThreshold = 0;
-    } else if (!(GetClampedFrameDt() >= 0.2)) {
-        repeatThreshold = 0;
-    }
+    // Автоповтор клавиш обзора идёт по времени, а не по числу кадров
+    const double now = mGameInstance->mTimePassed;
 
     // ---- C - машина состояний бокового обзора ----
     if (mCameraMode != kCameraCab) {
@@ -801,7 +796,7 @@ void Viewer::Process() {
         mSideView          = 0;
     } else {
         if (mSideView == 0) {
-            mSideViewStepRun = mRunCount;
+            mSideViewStepTime = now;
         }
         if (GetActionKeyState(kActionCamLeft) || GetActionKeyState(kActionCamRight)) {
             if (gMenuControls->GetRecordPlayState() <= kRecordOn) {
@@ -812,17 +807,17 @@ void Viewer::Process() {
             const int32 shift = mSideView;
             if (shift < 0) {
                 mSideView = 0;
-            } else if (shift == 0 || mRunCount - mSideViewStepRun > repeatThreshold) {
-                mSideViewStepRun = mRunCount;
-                mSideView        = shift + 1;
+            } else if (shift == 0 || now - mSideViewStepTime >= kSideViewRepeatPeriod || now < mSideViewStepTime) {
+                mSideViewStepTime = now;
+                mSideView         = shift + 1;
             }
         } else if (GetActionKeyState(kActionCamRight)) {
             const int32 shift = mSideView;
             if (shift > 0) {
                 mSideView = 0;
-            } else if (shift == 0 || mRunCount - mSideViewStepRun > repeatThreshold) {
-                mSideViewStepRun = mRunCount;
-                mSideView        = shift - 1;
+            } else if (shift == 0 || now - mSideViewStepTime >= kSideViewRepeatPeriod || now < mSideViewStepTime) {
+                mSideViewStepTime = now;
+                mSideView         = shift - 1;
             }
         } else {
             // Клавиши отпущены - шаг обратно к центру (2 -> 1, -2 -> -1, иначе 0).

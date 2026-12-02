@@ -86,15 +86,14 @@ void Viewer::UpdateAntiRadar(Vehicle* veh) {
         brightness = 1;
     }
 
-    const int32 tick = gTheGame->mTaskManager.mTickCount;
-    if (tick >= mAntiRadarBlinkStart + mAntiRadarBlinkPeriod) {
-        mAntiRadarBlinkStart     = tick;
-        const float blinkSeconds = (float)(1.0f / (level * 5.0f + 2.0f));
-        mAntiRadarBlinkPeriod    = (int32)(blinkSeconds / GetClampedFrameDt());
+    // Время игры может начаться заново (сессия, запись): тогда фаза мигания начинается сначала
+    const double now = mGameInstance->mTimePassed;
+    if (now >= mAntiRadarBlinkStart + mAntiRadarBlinkPeriod || now < mAntiRadarBlinkStart) {
+        mAntiRadarBlinkStart  = now;
+        mAntiRadarBlinkPeriod = 1.0f / (level * 5.0f + 2.0f);
     }
-    const float volume   = mCameraMode != kCameraCab ? 0.5f : 1.0f;
-    const int32 litUntil = mAntiRadarBlinkStart + mAntiRadarBlinkPeriod / 2;
-    const bool lit       = (mAntiRadarBlinkPeriod & 1) ? tick <= litUntil : tick < litUntil;
+    const float volume = mCameraMode != kCameraCab ? 0.5f : 1.0f;
+    const bool lit     = now < mAntiRadarBlinkStart + mAntiRadarBlinkPeriod * 0.5;
     if (lit) {
         UpdateSoundWithMenuVolume(gViewerSounds.mAntiRadar, volume);
         BlockRef::SetActiveList(mAntiRadarLampKey, brightness);

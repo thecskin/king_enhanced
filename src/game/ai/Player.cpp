@@ -3211,8 +3211,8 @@ void updateGhosts() {
     SpawnGhostPlayer(spot);
 }
 
-// 0x4247A0. Работа - раз в 9 вызовов; перед первым проходом сессии троттл 200
-// и нулевой порог gStreamDistanceGate, то есть "грузим всё".
+// 0x4247A0. Полный проход - не чаще раза в kLoadEntitiesPeriod; перед первым проходом сессии
+// ForceFullEntityLoad и нулевой порог gStreamDistanceGate, то есть "грузим всё".
 
 // 0x68D1D4 - счётчик полных проходов, читателей нет.
 static int32 gLoadEntitiesRunCount = 0;
@@ -3466,11 +3466,11 @@ void PrimeLoadEntities() {
             job->mNextTime = GetAiGameTime() - job->mPeriod * 0.01;
         }
     }
-    gLoadEntitiesThrottle = 200;
-    gStreamDistanceGate   = 0.0;
-    gGhostsEnabled        = 0;
-    gByte66C60A           = 1;
-    gTrafficJam           = 0;
+    ForceFullEntityLoad();
+    gStreamDistanceGate = 0.0;
+    gGhostsEnabled      = 0;
+    gByte66C60A         = 1;
+    gTrafficJam         = 0;
     ReUncontradict();
 }
 
@@ -3587,6 +3587,10 @@ static int32 ResolveCandidateVrId(const EntityCandidate& e) {
 
 static const char* const kLoadEntitiesName = "xLoadEntities()";
 
+// Период полных проходов стримера, с: девять кадров при 30 кадрах/с. Чуть меньше 0.3, чтобы
+// дрожание длины кадра не сдвигало проход на следующий кадр
+static constexpr double kLoadEntitiesPeriod = 0.29;
+
 static void XLoadEntitiesComplete() {
     StateDumpMark("\r\nCOMPL:");
     gStateDumpFile.WriteString(kLoadEntitiesName);
@@ -3596,14 +3600,12 @@ void xLoadEntities() {
     StateDumpMark("\r\nSTART:");
     gStateDumpFile.WriteString(kLoadEntitiesName);
 
-    const int32 tick      = gLoadEntitiesThrottle + 1;
-    gLoadEntitiesThrottle = tick;
-    if (tick > 8) {
-        gLoadEntitiesThrottle = 0;
-    } else if (tick != 0) {
+    const double now = GetAiGameTime();
+    if (now - gLoadEntitiesLastTime < kLoadEntitiesPeriod) {
         XLoadEntitiesComplete();
         return;
     }
+    gLoadEntitiesLastTime = now;
 
     ++gLoadEntitiesRunCount;
 

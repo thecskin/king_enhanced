@@ -19,6 +19,7 @@
 #include <cmath> // std::sqrt - DistanceToNearestCityAnchor ниже
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -427,9 +428,14 @@ inline uint8 gGhostsEnabled = 0;
 // главного игрока; в конце каждого прохода стример возвращает 150.0.
 inline double gStreamDistanceGate = 0.0;
 
-// 0x68D15C - троттл стримера xLoadEntities: работа делается раз в 9 вызовов.
-// 200 - ближайший проход полный.
-inline int32 gLoadEntitiesThrottle = 0;
+// 0x68D15C - время мира AI последнего полного прохода стримера xLoadEntities; до первого прохода
+// сессии - минус бесконечность, то есть ближайший проход полный
+inline double gLoadEntitiesLastTime = -std::numeric_limits<double>::infinity();
+
+// Ближайший проход стримера полный
+inline void ForceFullEntityLoad() {
+    gLoadEntitiesLastTime = -std::numeric_limits<double>::infinity();
+}
 
 // 0x401C50 - подготовка мира после смены главного игрока (job соревнований
 // вперёд, полный проход стримера, разведение игроков вокруг нового главного).
