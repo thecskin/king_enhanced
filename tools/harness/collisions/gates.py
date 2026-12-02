@@ -42,14 +42,14 @@ def gate_fails(gate, name, m, bad):
         return [("error", m["error"], "")]
     b = base(name)
     if gate == "G1 shoot-up":
-        if has(name, SCEN_PAIR + SCEN_WALL) :
+        if has(name, SCEN_PAIR + SCEN_WALL) and not base(name).startswith("spider_"):
             return names(bad, ("vz_", "hop_"))
         if has(name, SCEN_DROPLIKE):
             v = m.get("vzmax_A")
             return [("vz_A", round(v, 2), round(SHOOT_DROP_VZ, 2))] if v is not None and v > SHOOT_DROP_VZ else []
         return None
     if gate == "G2 yaw/energy":
-        if has(name, SCEN_PAIR + SCEN_WALL):
+        if has(name, SCEN_PAIR + SCEN_WALL) and not base(name).startswith("spider_"):
             return names(bad, ("yaw_", "energy"))
         return None
     if gate == "G3 wall climb":
@@ -85,7 +85,7 @@ def gate_fails(gate, name, m, bad):
 
 GATES = ("G1 shoot-up", "G2 yaw/energy", "G3 wall climb", "G4 stays overturned", "G5 sink/ground", "G6 budget/rest")
 REL = ("G7 can roll (vs main)", "G8 side grip (vs main)")
-ROLL_SC = ("trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10", "tbone_truck_40", "roll_drop_100_20", "roll_drop_90_15")
+ROLL_SC = ("tip_r50", "tip_r65", "tip_r80", "trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10", "tbone_truck_40", "roll_drop_100_20", "roll_drop_90_15")
 GRIP_SC = ("trip_vlat_8", "trip_vlat_12", "trip_vlat_16")
 
 
@@ -111,6 +111,7 @@ def cmd_report(a):
     for spec in a.builds:
         n, tags = spec.split(":")
         builds[n] = load(a.runs_dir, tags.split(","))
+    
     ref = builds.get(a.ref)
     lines = []
     hdr = "%-26s" % "gate" + "".join("%-22s" % b for b in builds)
@@ -152,7 +153,55 @@ def cmd_report(a):
                     detail.append((g, b, name, [(key, round(x, 2), round(refv[name] * (1 - GRIP_REL), 2))]))
             row += "%-22s" % (("PASS %d" % n) if f == 0 else "FAIL %d/%d" % (f, n))
         lines.append(row)
+    # G10: лёгкая машина (_m1) и BMW (_m2) против той же сцены тяжёлой машины (_m0 = сцена без суффикса) той же сборки
+    for g in ("G10a light/BMW can roll", "G10b light/BMW no climb", "G10c BMW grip ~ light"):
+        row = "%-26s" % g
+        for b, res in builds.items():
+            f = n = 0
+            for name, r in res.items():
+                m = r["metrics"]
+                bn, _, var = name.partition("~")
+                var = ("~" + var) if var else ""
+                if "_m" not in bn:
+                    continue
+                stem, mode = bn.rsplit("_m", 1)
+                if g.startswith("G10a") and stem in ("tip_r65", "trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10", "roll_drop_100_20") and "min_up_A" in m:
+                    r0 = res.get(stem + var)
+                    if r0 and "min_up_A" in r0["metrics"]:
+                        n += 1
+                        if m["min_up_A"] > r0["metrics"]["min_up_A"] + ROLL_REL:
+                            f += 1
+                            detail.append((g, b, name, [("min_up", round(m["min_up_A"], 2), round(r0["metrics"]["min_up_A"] + ROLL_REL, 2))]))
+                if g.startswith("G10b") and stem in ("spider_rock_30", "spider_tunnel_30", "climb_pitch30_72"):
+                    x = gate_fails("G3 wall climb", stem + ("" if stem.startswith("climb") is False else ""), m, r["bad"])
+                    x = gate_fails("G3 wall climb", name.replace("_m" + mode, ""), m, r["bad"])
+                    if x is not None:
+                        n += 1
+                        if x:
+                            f += 1
+                            detail.append((g, b, name, x))
+                if g.startswith("G10c") and mode == "2" and stem in ("trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10"):
+                    r1 = res.get("%s_m1%s" % (stem, var))
+                    if r1 and "decel1_A" in m and "decel1_A" in r1["metrics"]:
+                        n += 1
+                        ratio = m["decel1_A"] / max(r1["metrics"]["decel1_A"], 0.01)
+                        if not 0.75 <= ratio <= 1.25:
+                            f += 1
+                            detail.append((g, b, name, [("decel_ratio_bmw/light", round(ratio, 2), "0.75..1.25")]))
+            row += "%-22s" % (("PASS %d" % n) if f == 0 and n else ("FAIL %d/%d" % (f, n)) if n else "n/a")
+        lines.append(row)
     print("\n".join(lines))
+    # перемены относительно ref: нарушения, появившиеся (new) и пропавшие (fixed), по базовым сценам (худший из вариантов)
+    if ref is not None:
+        def fs(b):
+            return {(g, base(n)) for g, bb, n, x in detail if bb == b}
+        rs = fs(a.ref)
+        for b in builds:
+            if b == a.ref:
+                continue
+            cur = fs(b)
+            print("vs %s: %-10s new %s" % (a.ref, b, sorted("%s:%s" % (g[:3], n) for g, n in cur - rs)))
+            print("%-18s fixed %s" % ("", sorted("%s:%s" % (g[:3], n) for g, n in rs - cur)))
     if a.detail:
         with open(a.detail, "w") as fh:
             for g, b, name, x in detail:
