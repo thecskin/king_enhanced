@@ -2,7 +2,6 @@
 
 #include "BlockSpace.h"
 #include "game/blocks/collision/ColPoint.h"
-#include "game/core/DashBacklight.h"
 #include "game/world/NamedResourceStorage.h"
 #include "graphics/Renderer.h"
 #include "io/GameFile.h"
@@ -48,7 +47,6 @@ int BlockStaticContainer::Render(int renderFlags, Renderer* renderer) {
 
     Matrix* world = mAttachSpace->GetMatrix(local);
     renderer->SetupWorldTransform(&local, world);
-    gDashBacklight.OnSpaceDrawn(mAttachSpace, *renderer, mPos);
     if (renderer->IsPointVisible(&mPos)) {
         RenderChildList(0, renderFlags, renderer);
     }
@@ -111,7 +109,6 @@ int BlockStaticContainer::PreRender(int renderFlags, Matrix* nodeMatrix, Matrix*
     *nodeMatrix  = local * (*viewMatrix);
 
     renderer->SetupWorldTransform(&local, result);
-    gDashBacklight.OnSpaceDrawn(mAttachSpace, *renderer, mPos);
     PreRenderChildList(0, renderFlags, nodeMatrix, viewMatrix, renderer);
     renderer->ResetWorldTransform();
 

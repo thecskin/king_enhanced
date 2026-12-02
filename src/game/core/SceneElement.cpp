@@ -6,7 +6,6 @@
 #include "core/GameApp.h"
 #include "core/GameClock.h"
 #include "core/Log.h"
-#include "core/StringCompare.h"
 #include "game/ai/Player.h" // gStateDumpFile
 #include "game/blocks/BlockAnmObj.h"
 #include "game/blocks/BlockBase.h"
@@ -20,7 +19,6 @@
 #include "game/blocks/model/ModelElement.h"
 #include "game/blocks/model/StaticMeshBuilder.h"
 #include "game/core/CabChan.h"
-#include "game/core/DashFaces.h"
 #include "game/core/GameBase.h" // GetFullPath (mGamePath - поле уровня GameBase)
 #include "game/core/ModuleLoadContext.h"
 #include "game/core/TheGame.h"
@@ -726,12 +724,6 @@ static int BuildRenderDataCallback(BlockBase* block, void* context) {
     RenderBuildContext* ctx = static_cast<RenderBuildContext*>(context);
     switch (block->mType) {
         case BlockType::ModelElement: {
-            // Грани для лица циферблата: у модуля кабин все, у модуля машин только контейнеров с пространством
-            // (BlockModel6) - остальные грани кузовов не нужны, а их почти все треугольники
-            const bool inSpace = block->mParentBlock && block->mParentBlock->mType == BlockType::Model6;
-            if (ctx->mKeepDashFaces || (ctx->mKeepDashSpace && inSpace)) {
-                dashfaces::Scan(*(ModelElement*)block, ctx->mMaterials);
-            }
             PaintedLamps::Scan(*(ModelElement*)block, ctx->mMaterials);
             ((ModelElement*)block)->BuildRenderData(ctx);
             break;
@@ -871,10 +863,8 @@ GameModule* SceneElement::LoadGameModule(char* modulePath, char* b3dName, char* 
     GraphicsPalette* basePalette = *mGameModules->mPaletteTextures;
 
     RenderBuildContext context;
-    context.mMaterials     = module->mMaterials;
-    context.mBasePalette   = basePalette->mColors;
-    context.mKeepDashFaces = CompareNoCase(module->mModuleName, "cabines") == 0;
-    context.mKeepDashSpace = CompareNoCase(module->mModuleName, "trucks") == 0;
+    context.mMaterials   = module->mMaterials;
+    context.mBasePalette = basePalette->mColors;
     module->TraverseTree(BuildRenderDataCallback, &context);
     BuildModuleStaticMeshes(module);
 

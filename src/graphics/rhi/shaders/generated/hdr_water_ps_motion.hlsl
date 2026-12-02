@@ -139,7 +139,7 @@ struct Light_0
     float4 spot_0;
 };
 
-struct SLANG_ParameterGroup_SceneEnvironment_natural_0
+struct SLANG_ParameterGroup_SceneEnvironment_0
 {
     float4 gAmbient_0;
     float4 gFogColor_0;
@@ -147,15 +147,13 @@ struct SLANG_ParameterGroup_SceneEnvironment_natural_0
     int4 gLightCount_0;
     Light_0  gLights_0[int(8)];
     float4 gCabDimming_0;
-    float4  gDials_0[int(6)];
     float4 gDialTint_0;
-    _MatrixStorage_float4x4natural_0 gDialClipToWorld_0;
-    float4 gDialViewport_0;
+    float4 gDialParams_0;
 };
 
 cbuffer SceneEnvironment_0 : register(b1)
 {
-    SLANG_ParameterGroup_SceneEnvironment_natural_0 SceneEnvironment_0;
+    SLANG_ParameterGroup_SceneEnvironment_0 SceneEnvironment_0;
 }
 struct DeferredLight_0
 {

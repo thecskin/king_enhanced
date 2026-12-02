@@ -158,9 +158,9 @@ void CabChan::RenderCabView() {
     }
     gFrameRenderer.BeginView(FrameView::Cab);
     gCabLight.Begin(*m_pTheGame, *gViewerInstance);
-    gDashBacklight.Begin(*gViewerInstance, gCabLight.GetSunLight(), gTaskWeather ? gTaskWeather->mSunHeight : 0.0);
+    dashbacklight::Begin(*gViewerInstance, gCabLight.GetSunLight(), gTaskWeather ? gTaskWeather->mSunHeight : 0.0);
     SceneElement::ProcessRender();
-    gDashBacklight.End();
+    dashbacklight::End();
     gCabLight.End();
     gFrameRenderer.EndView();
     if (mGlassElement) {

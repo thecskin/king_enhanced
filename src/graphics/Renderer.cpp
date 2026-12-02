@@ -4,7 +4,6 @@
 #include "core/Log.h"
 #include "debug/LightCapture.h"
 #include "game/blocks/BlockLamp.h"
-#include "game/core/DashBacklight.h"
 #include "game/core/TheGame.h"
 #include "game/ovl/Cluster.h"
 #include "game/ovl/OvlRoom.h"
@@ -126,7 +125,6 @@ void Renderer::SetCameraTransform(Matrix* view, Matrix* proj) {
     gScene3D.SetView(*view * Matrix::RotationX(-1.5707963f) * Matrix::Scale(1.0f, 1.0f, -1.0f));
     gScene3D.SetWorld(mWorldMatrixStack[mWorldMatrixTop]);
     gScene3D.CaptureViewBase();
-    gDashBacklight.OnCameraSet();
 }
 
 // 0x5AE510 - push мировой матрицы. relative != nullptr - localMat домножается на текущую

@@ -125,6 +125,8 @@ enum class ProgramId : uint8 {
 constexpr uint32 kSceneProgramCount = 15;
 constexpr uint32 kSceneStages       = 4;
 constexpr uint32 kSceneMaxLights    = 8;
+// Бит материала со стадией света подсветки приборов в flags[3]
+constexpr int32 kSceneMaterialDial = 0x100;
 
 struct LightConstants {
     float diffuse[4];
@@ -167,14 +169,12 @@ struct SceneViewConstants {
 struct SceneEnvironmentConstants {
     float ambient[4];
     float fogColor[4];
-    float fogRange[4];         // начало, конец
-    int32 lightCount[4];       // [0]
+    float fogRange[4];   // начало, конец
+    int32 lightCount[4]; // [0]
     LightConstants lights[kSceneMaxLights];
-    float cabDimming[4];       // вид из кабины: доли затемнения собственного света и потолка освещённого
-    float dials[6][4];         // подсветка приборов: на циферблат центр и радиус, нормаль и полутолщина слоя
-    float dialTint[4];         // оттенок подсветки, w - сила
-    float dialClipToWorld[16]; // пиксель вида из кабины (NDC и глубина) -> мировые оси вида
-    float dialViewport[4];     // вьюпорт вида из кабины в пикселях цели
+    float cabDimming[4]; // вид из кабины: доли затемнения собственного света и потолка освещённого
+    float dialTint[4];   // подсветка приборов: оттенок, w - сила
+    float dialParams[4]; // не используется, сила свечения поля, усиление цвета печати
 };
 
 struct SceneMaterialConstants {
@@ -190,7 +190,7 @@ struct SceneMaterialConstants {
     float params[4];  // степень блика, туман включён, 1 - прозрачность материала (статический меш)
     int32 sources[4]; // источники цвета: рассеянного, фонового, собственного, блика
     // Освещение включено, блик включён, альфа-тест, стадии с bump-матрицей от времени
-    // (бит на стадию: в stageBump амплитуда и частота поворота)
+    // (бит на стадию: в stageBump амплитуда и частота поворота; в flags[3] ещё бит kSceneMaterialDial)
     int32 flags[4];
     // Анимация наборов UV статического меша: режим (scene3d::UvAnimation), сдвиг
     // по u и v и скорость поворота, точка поворота и масштабы развёртки

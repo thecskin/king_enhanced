@@ -2,6 +2,7 @@
 
 #include "graphics/CpuSurface.h"
 #include "graphics/DisplayState.h"
+#include "graphics/Material.h"
 #include "graphics/canvas/Canvas.h"
 #include "graphics/canvas/CanvasImageSource.h"
 #include "graphics/frame/DeferredRenderer.h"
@@ -629,15 +630,12 @@ void Scene3D::SetCabDimming(float own, float ceiling) {
     }
 }
 
-void Scene3D::SetDials(const float (&dials)[6][4], const float (&tint)[4], const float (&clipToWorld)[16], const float (&viewport)[4]) {
+void Scene3D::SetBacklight(const float (&tint)[4], const float (&params)[4]) {
     const rhi::SceneEnvironmentConstants& current = mEnvironment.mCurrent;
-    if (memcmp(current.dials, dials, sizeof(dials)) != 0 || memcmp(current.dialTint, tint, sizeof(tint)) != 0 || memcmp(current.dialClipToWorld, clipToWorld, sizeof(clipToWorld)) != 0 ||
-        memcmp(current.dialViewport, viewport, sizeof(viewport)) != 0) {
+    if (memcmp(current.dialTint, tint, sizeof(tint)) != 0 || memcmp(current.dialParams, params, sizeof(params)) != 0) {
         rhi::SceneEnvironmentConstants& edit = Edit(mEnvironment, rhi::kSceneBlockEnvironment);
-        memcpy(edit.dials, dials, sizeof(dials));
         memcpy(edit.dialTint, tint, sizeof(tint));
-        memcpy(edit.dialClipToWorld, clipToWorld, sizeof(clipToWorld));
-        memcpy(edit.dialViewport, viewport, sizeof(viewport));
+        memcpy(edit.dialParams, params, sizeof(params));
     }
 }
 
@@ -925,6 +923,9 @@ void Scene3D::FillMaterial(const MaterialDesc& desc, const uint8* present, bool 
     c.sources[2] = desc.mLit ? MATSRC_MATERIAL : MATSRC_COLOR1;
     c.sources[3] = MATSRC_MATERIAL;
     c.flags[0]   = 1;
+    if (desc.mDialMask) {
+        c.flags[3] |= rhi::kSceneMaterialDial;
+    }
     // Смешиваемая текстура с записью глубины: полностью прозрачные точки (дым, края вывесок)
     // не пишут глубину и не закрывают то, что рисуется за ними позже. Цвет не меняется: при
     // смешивании по альфе такая точка ничего не добавляет

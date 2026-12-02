@@ -44,15 +44,10 @@ cbuffer SceneEnvironment : register(b1) {
     // Вид из кабины, вне его нули. x - на какую долю темнее собственный свет кабины (цвет
     // вершин, эмиссия и фоновый свет), y - на какую долю ниже 1 потолок освещённого цвета
     float4 gCabDimming;
-    // Подсветка приборов в виде из кабины: на циферблат центр в мировых осях вида (xyz) и радиус (w),
-    // нормаль (xyz) и полутолщина слоя вдоль неё (w); радиус 0 - циферблата нет
-    float4 gDials[6];
-    // rgb - оттенок подсветки, w - сила; 0 - подсветки нет
+    // Подсветка приборов в виде из кабины: rgb - оттенок лампы, w - сила (0 - подсветки нет);
+    // x параметров - порог яркости шкалы, y - сила свечения поля циферблата, z - усиление цвета печати
     float4 gDialTint;
-    // Пиксель вида из кабины -> мировые оси вида: обратная к виду и проекции, вьюпорт в
-    // пикселях цели (x, y, ширина, высота)
-    RHI_MATRIX gDialClipToWorld;
-    float4 gDialViewport;
+    float4 gDialParams;
 };
 
 cbuffer SceneMaterial : register(b2) {
@@ -594,39 +589,22 @@ float2 SelectUv(VSOut i, int index) {
     return uv;
 }
 
-// Подсветка приборов: внутри диска циферблата (и тонкого слоя вдоль его нормали, чтобы
-// обод руля перед ним остался тёмным) тексель стадии 0 светится сам с оттенком лампы.
-// Чёрное поле циферблата остаётся чёрным, светятся шкала, цифры и стрелка
-// Позиция пикселя восстанавливается по его месту в кадре и глубине: лишний выход вершинной
-// стадии меняет округление растеризации всех видов. Вид из кабины рисуется в цель сцены
-// (текстуру), где RhiPosition уже перевернул y, поэтому строка пикселя в GL та же, что в D3D
-float3 DialWorldPosition(float4 fragment) {
-    float2 ndc   = float2((fragment.x - gDialViewport.x) / gDialViewport.z * 2.0 - 1.0, 1.0 - (fragment.y - gDialViewport.y) / gDialViewport.w * 2.0);
-    float4 world = MulRow(float4(ndc, fragment.z, 1.0), gDialClipToWorld);
-    return world.xyz / world.w;
-}
+// Подсветка приборов: материал со стадией света (цвет печати панели, умноженный на область циферблата, в альфе
+// сама область) прибавляет к цвету свет лампы: цвет печати с оттенком лампы, один множитель по самому яркому
+// каналу не даёт уйти в белое и оставляет оттенок, у тёмного поля - слабое ровное свечение по области
+static const int kDialMaterial   = 0x100;
+static const float kDialMaxChannel = 0.8;
 
-static const float kDialMinFacing  = 0.7;
-static const float kDialFullFacing = 0.9;
-
-float3 DialBacklight(VSOut i, float3 color, float3 texel) {
-    float3 position = DialWorldPosition(i.pos);
-    // Геометрическая нормаль поверхности: грань, которая режет слой наискосок (ступица руля у верхнего края циферблата),
-    // не подсвечивается, лицо циферблата лежит почти параллельно слою
-    float3 surface  = normalize(cross(ddx(position), ddy(position)));
-    float lit       = 0.0;
-    for (int k = 0; k < 3; k++) {
-        float4 center = gDials[2 * k];
-        float4 normal = gDials[2 * k + 1];
-        if (center.w > 0.0) {
-            float3 d     = position - center.xyz;
-            float along  = dot(d, normal.xyz);
-            float radius = length(d - along * normal.xyz);
-            float facing  = smoothstep(kDialMinFacing, kDialFullFacing, abs(dot(surface, normal.xyz)));
-            lit          = max(lit, facing * (1.0 - smoothstep(center.w * 0.8, center.w, radius)) * (1.0 - smoothstep(normal.w * 0.6, normal.w, abs(along))));
-        }
+float4 DialLight(float4 light, float4 base) {
+    if ((gMatFlags.w & kDialMaterial) == 0) {
+        return light;
     }
-    return lerp(color, max(color, texel * gDialTint.rgb), saturate(lit * gDialTint.w));
+    float3 lamp = light.rgb * gDialParams.z * gDialTint.rgb;
+    float peak  = max(max(lamp.r, lamp.g), max(lamp.b, 0.001));
+    lamp *= kDialMaxChannel * (1.0 - exp(-peak / kDialMaxChannel)) / peak;
+    float luma  = dot(base.rgb, float3(0.299, 0.587, 0.114));
+    lamp += gDialTint.rgb * (gDialParams.y * light.a * (1.0 - luma));
+    return float4(lamp * gDialTint.w, light.a);
 }
 
 // Сдвиг координат следующей стадии по карте смещений этой стадии
@@ -709,6 +687,9 @@ SCENE_OUT PSMain(VSOut i) SCENE_TARGET {
     float4 keyAlpha = float4(t0.a, t1.a, t2.a, t3.a);
     float4 keyWidth = fwidth(keyAlpha);
 #endif
+    if (gStageArg[1].w != 0) {
+        t1 = DialLight(t1, t0);
+    }
     if (gStageOp[0].x > 1) {
         current = StageFromConstants(0, current, t0, diffuse);
         if (gStageOp[1].x > 1) {
@@ -735,9 +716,6 @@ SCENE_OUT PSMain(VSOut i) SCENE_TARGET {
 #endif
     current.rgb = saturate(current.rgb + i.specular.rgb);
     current.rgb = lerp(gFogColor.rgb, current.rgb, i.fog);
-    if (gDialTint.w > 0.0 && gStageArg[0].w != 0) {
-        current.rgb = DialBacklight(i, current.rgb, t0.rgb);
-    }
     return SceneResult(i, current);
 }
 
@@ -829,7 +807,7 @@ SCENE_OUT PSVariant(VSOut i) SCENE_TARGET {
                 full1 = tex1Full.Sample(uv);
                 t1    = Relaxed(full1);
             } else {
-                t1 = tex1.Sample(uv);
+                t1 = DialLight(tex1.Sample(uv), t0);
             }
         }
     }
@@ -956,13 +934,6 @@ SCENE_OUT PSVariant(VSOut i) SCENE_TARGET {
     if (FOG != 0) {
         float3 fogColor = Relaxed(gFogColor.rgb);
         current.rgb     = lerp(fogColor, current.rgb, i.fog);
-    }
-    if (STAGES > 0) {
-        if (S0_TEX != 0) {
-            if (gDialTint.w > 0.0) {
-                current.rgb = DialBacklight(i, current.rgb, t0.rgb);
-            }
-        }
     }
     return SceneResult(i, current);
 }

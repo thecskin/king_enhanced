@@ -3,7 +3,6 @@
 #include "game/blocks/BlockSpace.h"
 #include "game/blocks/collision/ColPoint.h"
 #include "game/blocks/model/ModelElement.h"
-#include "game/core/DashBacklight.h"
 #include "game/world/NamedResourceStorage.h"
 #include "graphics/Renderer.h"
 #include "io/GameFile.h"
@@ -75,7 +74,6 @@ int BlockModel6::Render(int renderFlags, Renderer* renderer) {
 
     Matrix* world = mSpace->GetMatrix(local);
     renderer->SetupWorldTransform(&local, world);
-    gDashBacklight.OnSpaceDrawn(mSpace, *renderer, mPos);
 
     gPrimNormalMode = mFormatFlag;
     gPrimVertsCount = mVerticesCount;
@@ -147,7 +145,6 @@ int BlockModel6::PreRender(int renderFlags, Matrix* nodeMatrix, Matrix* viewMatr
     *nodeMatrix  = local * (*viewMatrix);
 
     renderer->SetupWorldTransform(&local, result);
-    gDashBacklight.OnSpaceDrawn(mSpace, *renderer, mPos);
     PreRenderChildList(0, renderFlags, nodeMatrix, viewMatrix, renderer);
     renderer->ResetWorldTransform();
 

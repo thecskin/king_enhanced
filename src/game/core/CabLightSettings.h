@@ -12,7 +12,7 @@ inline constexpr BacklightTint kDefaultBacklightTint = {1.3f, 1.12f, 0.8f};
 inline constexpr float kDefaultNightShare = 0.6f;
 
 // Свет вида из кабины: файл config/dev/cab.json. Доли - от света кабины оригинала. Параметры
-// подсветки приборов (backlight*, dialReach) лежат в том же файле
+// подсветки приборов (backlight*) лежат в том же файле
 struct CabLightSettings : config::Section<CabLightSettings> {
     CONFIG_FIELD(float, dayShare, 0.8f, {.min = 0.0, .max = 1.0, .label = "Свет днём", .tooltip = "Доля собственного света кабины днём в ясную погоду", .format = "%.2f"})
     // Ночью собственный свет кабины - доля nightShare дневного
@@ -40,7 +40,7 @@ struct CabLightSettings : config::Section<CabLightSettings> {
     CONFIG_FIELD(float, otherBeamShare, 0.1f, {.min = 0.0, .max = 1.0, .label = "Чужие фары в кабине", .tooltip = "Доля света фар других машин на капоте и в кабине", .format = "%.2f"})
     // Подсветка приборов при включённых фарах
     CONFIG_FIELD(float, backlight, 1.0f, {.min = 0.0, .max = 4.0, .label = "Подсветка приборов", .tooltip = "Сила подсветки циферблатов ночью; 1 - шкала и цифры в цвете своей текстуры, умноженном на оттенок", .format = "%.2f"})
-    CONFIG_FIELD(float, backlightDayShare, 0.12f, {.min = 0.0, .max = 1.0, .label = "Подсветка на солнце", .tooltip = "Доля подсветки под ярким солнцем; в сумерки, в грозу и без солнца - полная", .format = "%.2f"})
+    CONFIG_FIELD(float, backlightDayShare, 0.0f, {.min = 0.0, .max = 1.0, .label = "Подсветка на солнце", .tooltip = "Доля подсветки под ярким солнцем; в сумерки, в грозу и без солнца - полная", .format = "%.2f"})
     // Подсветка гаснет под солнцем: сила лампы солнца, с которой она начинает гаснуть и до которой гаснет
     // (ясным днём около 1, в пасмурную погоду 0.5, в грозу 0.1)
     CONFIG_FIELD(float, backlightSunDim, 0.35f, {.min = 0.0, .max = 2.0, .label = "Подсветка: солнце от", .tooltip = "Сила солнца, с которой подсветка приборов начинает гаснуть", .format = "%.2f"})
@@ -50,10 +50,8 @@ struct CabLightSettings : config::Section<CabLightSettings> {
     // В непогоду солнце для подсветки приборов слабее ещё на эту долю: мир плоский и светлый
     CONFIG_FIELD(float, sunCloudDimming, 0.3f, {.min = 0.0, .max = 1.0, .label = "Солнце в непогоду", .tooltip = "На какую долю слабее солнце для подсветки приборов в непогоду", .format = "%.2f"})
     CONFIG_FIELD(BacklightTint, backlightTint, kDefaultBacklightTint, {.min = 0.0, .max = 4.0, .label = "Оттенок подсветки", .tooltip = "Множитель цвета текселя циферблата: тёплая лампа за прибором; больше 1 - серые шкалы светлее", .ui = config::Ui::Color})
-    CONFIG_FIELD(float, dialReach, 0.98f, {.min = 0.1, .max = 3.0, .label = "Радиус циферблата", .tooltip = "Радиус подсвеченного диска в длинах стрелки, когда край циферблата по его текстуре не найден", .format = "%.2f"})
-    // Полутолщина слоя подсветки, м: грань под стрелкой и сама стрелка над ней, но не обод руля; у циферблатов больше slabReference м слой толще пропорционально
-    CONFIG_FIELD(float, slabDepth, 0.07f, {.min = 0.005, .max = 0.5, .label = "Толщина слоя подсветки, м", .tooltip = "Половина толщины слоя подсветки вдоль оси стрелки: грань под стрелкой и сама стрелка над ней, но не обод руля", .format = "%.3f"})
-    CONFIG_FIELD(float, slabReference, 0.2f, {.min = 0.01, .max = 2.0, .label = "Опорный радиус слоя, м", .tooltip = "У циферблатов больше этого радиуса слой подсветки толще пропорционально; запас держит циферблат, повёрнутый к водителю", .format = "%.2f"})
+    CONFIG_FIELD(float, backlightGlow, 0.02f, {.min = 0.0, .max = 1.0, .label = "Подсветка: свечение поля", .tooltip = "Ровное слабое свечение поля циферблата до оправы (в долях оттенка); 0 - светится только шкала", .format = "%.2f"})
+    CONFIG_FIELD(float, backlightLamp, 2.2f, {.min = 0.0, .max = 4.0, .label = "Подсветка: усиление печати", .tooltip = "Во сколько раз светлее цвет печати циферблата (цифры, штрихи) при подсветке; форма и цвет печати сохраняются", .format = "%.2f"})
 };
 
 inline CabLightSettings gCabLightSettings;

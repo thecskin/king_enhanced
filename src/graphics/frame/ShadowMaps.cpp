@@ -2,7 +2,6 @@
 
 #include "core/Log.h"
 #include "graphics/scene3d/Scene3D.h"
-#include "math/MatrixInvert.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,6 +26,52 @@ void Multiply(const Matrix4& a, const Matrix4& b, Matrix4& out) {
             out[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c] + a[r][3] * b[3][c];
         }
     }
+}
+
+// Гаусс - Жордан с выбором главного элемента; false - матрица вырождена
+bool Invert(const Matrix4& in, Matrix4& out) {
+    double work[4][8];
+    for (uint32 r = 0; r < 4; ++r) {
+        for (uint32 c = 0; c < 4; ++c) {
+            work[r][c]     = in[r][c];
+            work[r][c + 4] = r == c ? 1.0 : 0.0;
+        }
+    }
+    for (uint32 c = 0; c < 4; ++c) {
+        uint32 pivot = c;
+        for (uint32 r = c + 1; r < 4; ++r) {
+            if (std::fabs(work[r][c]) > std::fabs(work[pivot][c])) {
+                pivot = r;
+            }
+        }
+        if (std::fabs(work[pivot][c]) < 1.0e-12) {
+            return false;
+        }
+        if (pivot != c) {
+            for (uint32 k = 0; k < 8; ++k) {
+                std::swap(work[c][k], work[pivot][k]);
+            }
+        }
+        const double scale = 1.0 / work[c][c];
+        for (uint32 k = 0; k < 8; ++k) {
+            work[c][k] *= scale;
+        }
+        for (uint32 r = 0; r < 4; ++r) {
+            if (r == c || work[r][c] == 0.0) {
+                continue;
+            }
+            const double factor = work[r][c];
+            for (uint32 k = 0; k < 8; ++k) {
+                work[r][k] -= factor * work[c][k];
+            }
+        }
+    }
+    for (uint32 r = 0; r < 4; ++r) {
+        for (uint32 c = 0; c < 4; ++c) {
+            out[r][c] = work[r][c + 4];
+        }
+    }
+    return true;
 }
 
 } // namespace
@@ -287,7 +332,7 @@ void ShadowMaps::Upload(const RenderMatrix& mainView, bool valid) {
     Matrix4 viewMatrix;
     Matrix4 viewToWorld;
     ToDouble(mainView, viewMatrix);
-    const bool inverted = valid && InvertMatrix4(viewMatrix, viewToWorld);
+    const bool inverted = valid && Invert(viewMatrix, viewToWorld);
     const uint32 count  = inverted ? mViewCount : 0;
     const double atlas  = mAtlasSize ? static_cast<double>(mAtlasSize) : 1.0;
     for (uint32 i = 0; i < count; ++i) {
