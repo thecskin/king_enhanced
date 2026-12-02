@@ -360,6 +360,11 @@ void PlaceTrailerAfter(Tractor* t, const Matrix& oldTractor, BlockBase* room, co
 void LogBody(const char* tag, const MovingItem* it) {
     if (gEvents && it) {
         fprintf(gEvents, "%s,%u,body,%s,-,0,0,0,%.4f,%.4f,%.4f,%.1f,%.1f\n", gRec.mScene.c_str(), gFrame, tag, it->mBoxInertia.x, it->mBoxInertia.y, it->mBoxInertia.z, it->mBoxMass, dynamic_cast<const Vehicle*>(it) ? 1.0f : 0.0f);
+        // режим поверхности (2 - BMW M5) и признак машины игрока: от них зависят сцепление и притяжение колёс
+        const Vehicle* const veh = dynamic_cast<const Vehicle*>(it);
+        if (veh && veh->mCarData) {
+            fprintf(gEvents, "%s,%u,carmode,%s,-,0,0,0,0,0,0,%d,%d\n", gRec.mScene.c_str(), gFrame, tag, veh->mCarData->mCabState.mSurfaceMode, veh->mCarData->mCabState.mIsPlayerDriven);
+        }
     }
 }
 

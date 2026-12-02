@@ -78,7 +78,7 @@ def run_batch(args, tag, idx, batch):
 
 
 def select(args):
-    sc = scenes.build()
+    sc = scenes.gate_build(tuple(args.variants)) if args.gate else scenes.build()
     if args.only:
         sc = [s for s in sc if any(o in s["name"] for o in args.only)]
     return sc
@@ -108,7 +108,7 @@ def cmd_run(args):
 def cmd_reanalyse(args):
     """Метрики и проверки заново по готовым phys.csv прогона (после правки порогов или метрик)"""
     runs = os.path.abspath(args.runs_dir)
-    byname = {s["name"]: s for s in scenes.build()}
+    byname = {s["name"]: s for s in scenes.gate_build((0, 1, 2)) + scenes.build()}
     result = {}
     for d in sorted(os.listdir(runs)):
         if d.startswith(args.tag + "_b") and os.path.exists(os.path.join(runs, d, "phys.csv")):
@@ -189,6 +189,8 @@ def main():
     r.add_argument("--timeout", type=int, default=3000)
     r.add_argument("--wrap")
     r.add_argument("--only", nargs="*")
+    r.add_argument("--gate", action="store_true", help="сцены гейтов KE127 (scenes.GATE_SCENES) с вариантами --variants")
+    r.add_argument("--variants", nargs="+", type=int, default=[0, 1, 2])
     r.set_defaults(fn=cmd_run)
     q = sub.add_parser("report")
     q.add_argument("--tags", nargs="+", required=True)

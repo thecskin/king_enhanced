@@ -103,7 +103,72 @@ def build():
     for pick in range(6):
         sc.append(dict(name="item%d_hit_40" % pick, group="item",
                        cmd="item,pick=%d,x=%s,y=%s,h=0.6,sa=%s,gap=14,yaw=0" % (pick, X0, Y0, ms(40)), secs=6, va=ms(40)))
+    # KE127: гейты - сцены с тягой и боковым скольжением
+    for v in (8, 12, 16):
+        for rn, roll in (("", 0), ("_r10", 10)):
+            if v == 8 and roll:
+                continue
+            sc.append(dict(name="trip_vlat_%d%s" % (v, rn), group="roll",
+                           cmd="drop,x=%s,y=%s,yaw=0,h=0.55,speed=0,vlat=%d,roll=%d" % (X0, Y0, v, roll), secs=8, va=v))
+    # тяга drive=4 м/с^2 давит машину в склон до конца записи (двигатель, который не отпускают)
+    sc.append(dict(name="spider_rock_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,maxnz=0.5,mind=2,dist=1.0,speed=%s,ang=0,drive=4" % (CANYON[0], CANYON[1], ms(30)), secs=10, va=ms(30), place="canyon"))
+    sc.append(dict(name="spider_slope_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,maxnz=0.8,mind=2,dist=1.0,speed=%s,ang=0,drive=4" % (CANYON[0], CANYON[1], ms(30)), secs=10, va=ms(30), place="canyon"))
+    sc.append(dict(name="spider_tunnel_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=0,drive=4" % (X1, Y1, ms(30)), secs=10, va=ms(30), place="tunnel"))
+    sc.append(dict(name="spider_tunnel_pitch_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=0,pitch=15,drive=4" % (X1, Y1, ms(30)), secs=10, va=ms(30), place="tunnel"))
     return sc
+
+
+# Гейты KE127: сцены, которые берёт gates.py (имена как в build())
+GATE_SCENES = (
+    "head_car_40", "head_truck_20", "rear_truck_40", "tbone_car_40", "tbone_truck_40", "glance_40", "wedge_40",
+    "push_stopped_truck", "queue_3_rest", "trailer_rear_20", "trailer_head_20",
+    "wall_90deg_72", "wall_90deg_40", "wall_ang20_72", "wall_rear_72",
+    "climb_pitch15_40", "climb_pitch30_72", "climb_lift_40", "rock_40", "rock_72",
+    "spider_rock_30", "spider_slope_30", "spider_tunnel_30", "spider_tunnel_pitch_30",
+    "slide_side_60", "slide_roofh_60",
+    "roll_drop_90_15", "roll_drop_135_15", "roll_drop_180_12", "roll_drop_100_20",
+    "trip_vlat_8", "trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10",
+    "land_h4.0_s0_p0_r0", "land_h2.0_s15_p12_r0")
+# Отклонения варианта k (k=1, 2): множитель скорости, сдвиг, поворот в градусах, сдвиг места в м
+VARIANTS = {1: (0.9, 0.6, 3, (3.0, 2.0)), 2: (1.1, -0.6, -3, (-3.0, -2.0))}
+
+
+def vary(sc, k):
+    """Копия сцены с вариантом k: скорость, боковой сдвиг у стены, угол, место на земле"""
+    if k == 0:
+        return sc
+    mult, shift, dang, (dx, dy) = VARIANTS[k]
+    out = dict(sc)
+    out["name"] = "%s~%d" % (sc["name"], k)
+    parts = sc["cmd"].split(",")
+    verb = parts[0]
+    kv = dict(p.split("=", 1) for p in parts[1:])
+    if verb == "pair":
+        for key in ("sa", "sb", "sc"):
+            if key in kv:
+                kv[key] = str(round(float(kv[key]) * mult, 2))
+    elif verb == "wall":
+        kv["speed"] = str(round(float(kv["speed"]) * mult, 2))
+        kv["shift"] = str(shift)
+        kv["ang"] = str(int(float(kv.get("ang", 0))) + dang)
+    elif verb == "drop":
+        kv["x"] = str(round(float(kv["x"]) + dx, 1))
+        kv["y"] = str(round(float(kv["y"]) + dy, 1))
+        kv["yaw"] = str(float(kv.get("yaw", 0)) + 5 * dang)
+        for key in ("speed", "vlat"):
+            if key in kv:
+                kv[key] = str(round(float(kv[key]) * mult, 2))
+    out["cmd"] = ",".join([verb] + ["%s=%s" % (a, b) for a, b in kv.items()])
+    for key in ("va", "vb"):
+        if key in out and isinstance(out[key], (int, float)):
+            out[key] = round(out[key] * mult, 2)
+    return out
+
+
+def gate_build(variants=(0, 1, 2)):
+    """Сцены гейтов с вариантами; порядок один и тот же для всех сборок (состав пачек одинаков)"""
+    base = {s["name"]: s for s in build()}
+    return [vary(base[n], k) for n in GATE_SCENES for k in variants]
 
 
 def batches(scenes, per_batch=8):

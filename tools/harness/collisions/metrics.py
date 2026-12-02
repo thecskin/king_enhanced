@@ -267,7 +267,35 @@ def analyse(scene, bodies, events):
         rr = after("I")
         m["item_speed_max"] = max(speed(r) for r in rr) if rr else 0.0
         m["item_vz_max"] = max(fl(r, "vz") for r in rr) if rr else 0.0
+    gate_extras(m, bodies, frames[0], t0)
     return m
+
+
+def gate_extras(m, bodies, f0, t0):
+    """Показатели для гейтов KE127 (gates.py): переворот, подъём, провал, подъём после баллистики.
+    min_up - наименьший up.z (1 - на колёсах, 0 - на боку, -1 - на крыше); zgain - подъём центра
+    после первого контакта; ball_excess - подъём сверх v^2/2g скорости при контакте (должен быть <= запас);
+    late_climb - подъём центра между contact+2 с и концом записи; sink_dip - насколько центр ниже
+    своей конечной высоты"""
+    for tag in ("A", "B", "TA"):
+        rr = bodies.get(tag, [])
+        if len(rr) < 3:
+            continue
+        z = [fl(r, "pz") for r in rr]
+        up = [fl(r, "uz") for r in rr]
+        fr = [int(r["frame"]) for r in rr]
+        m["min_up_" + tag] = min(up)
+        end = sorted(z[-max(3, len(z) // 10):])[len(z[-max(3, len(z) // 10):]) // 2]
+        m["sink_dip_" + tag] = max(0.0, end - min(z))
+        if tag != "A":
+            continue
+        ic = next((i for i, f in enumerate(fr) if f >= t0), 0)
+        vc = norm(vec(rr[ic], "vx", "vy", "vz"))
+        post = z[ic:]
+        m["zgain_A"] = max(post) - z[ic]
+        m["ball_excess_A"] = m["zgain_A"] - vc * vc / (2 * G)
+        il = next((i for i, f in enumerate(fr) if f >= t0 + 2.0 * FPS), None)
+        m["late_climb_A"] = (max(z[il:]) - z[il]) if il is not None and il < len(z) - 1 else 0.0
 
 
 def verdict(scene, m):
