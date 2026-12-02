@@ -591,7 +591,8 @@ float2 SelectUv(VSOut i, int index) {
 
 // Подсветка приборов: материал со стадией света (цвет печати панели, умноженный на область циферблата, в альфе
 // сама область) прибавляет к цвету свет лампы: цвет печати с оттенком лампы, один множитель по самому яркому
-// каналу не даёт уйти в белое и оставляет оттенок, у тёмного поля - слабое ровное свечение по области
+// каналу не даёт уйти в белое и оставляет оттенок, у тёмного поля - слабое ровное свечение по области;
+// стрелка (альфа выше 0.5) - свой цвет без оттенка лампы, усиление gDialParams.w
 static const int kDialMaterial   = 0x100;
 static const float kDialMaxChannel = 0.8;
 
@@ -599,11 +600,15 @@ float4 DialLight(float4 light, float4 base) {
     if ((gMatFlags.w & kDialMaterial) == 0) {
         return light;
     }
-    float3 lamp = light.rgb * gDialParams.z * gDialTint.rgb;
+    // Альфа текстуры света: область циферблата - до 0.5, стрелка - выше
+    bool needle = light.a > 0.5;
+    float3 lamp = light.rgb * (needle ? float3(gDialParams.w, gDialParams.w, gDialParams.w) : gDialParams.z * gDialTint.rgb);
     float peak  = max(max(lamp.r, lamp.g), max(lamp.b, 0.001));
     lamp *= kDialMaxChannel * (1.0 - exp(-peak / kDialMaxChannel)) / peak;
-    float luma  = dot(base.rgb, float3(0.299, 0.587, 0.114));
-    lamp += gDialTint.rgb * (gDialParams.y * light.a * (1.0 - luma));
+    if (!needle) {
+        float luma = dot(base.rgb, float3(0.299, 0.587, 0.114));
+        lamp += gDialTint.rgb * (gDialParams.y * 2.0 * light.a * (1.0 - luma));
+    }
     return float4(lamp * gDialTint.w, light.a);
 }
 

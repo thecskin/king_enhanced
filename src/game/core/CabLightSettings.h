@@ -52,6 +52,7 @@ struct CabLightSettings : config::Section<CabLightSettings> {
     CONFIG_FIELD(BacklightTint, backlightTint, kDefaultBacklightTint, {.min = 0.0, .max = 4.0, .label = "Оттенок подсветки", .tooltip = "Множитель цвета текселя циферблата: тёплая лампа за прибором; больше 1 - серые шкалы светлее", .ui = config::Ui::Color})
     CONFIG_FIELD(float, backlightGlow, 0.02f, {.min = 0.0, .max = 1.0, .label = "Подсветка: свечение поля", .tooltip = "Ровное слабое свечение поля циферблата до оправы (в долях оттенка); 0 - светится только шкала", .format = "%.2f"})
     CONFIG_FIELD(float, backlightLamp, 2.2f, {.min = 0.0, .max = 4.0, .label = "Подсветка: усиление печати", .tooltip = "Во сколько раз светлее цвет печати циферблата (цифры, штрихи) при подсветке; форма и цвет печати сохраняются", .format = "%.2f"})
+    CONFIG_FIELD(float, needleGlow, 0.25f, {.min = 0.0, .max = 4.0, .label = "Подсветка: свечение стрелок", .tooltip = "Во сколько раз цвет стрелки прибавляется к её цвету при подсветке; оттенок стрелки сохраняется (красная остаётся красной); 0 - стрелки не светятся", .format = "%.2f"})
 };
 
 inline CabLightSettings gCabLightSettings;

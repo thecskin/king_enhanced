@@ -301,11 +301,8 @@ if (KING_GAME_DIR AND NOT KING_TEST_HARNESS)
     )
 endif()
 
-# Маски подсветки приборов: игра читает их из config/dash_masks рядом с exe
-if (NOT ANDROID AND NOT IOS AND NOT KING_TEST_HARNESS)
-    add_custom_command(TARGET king POST_BUILD
-                       COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/res/dash_masks" "$<TARGET_FILE_DIR:king>/config/dash_masks")
-endif()
+# Маски подсветки приборов вшиваются в exe; файл config/dash_masks/<имя>.png рядом с exe заменяет вшитую маску
+king_embed_directory(king ${CMAKE_CURRENT_SOURCE_DIR}/res/dash_masks *.png kDashMaskFiles)
 
 # 64-битная сборка кладётся рядом с 32-битной под своим именем
 if (KING_TEST_HARNESS)

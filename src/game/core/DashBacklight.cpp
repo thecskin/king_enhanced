@@ -23,7 +23,7 @@ void Begin(const Viewer& viewer, float sunLight, double sunHeight) {
     }
     // Без подсветки константы остаются нулевыми, как в оригинале
     const float tint[4]   = {s.backlightTint[0], s.backlightTint[1], s.backlightTint[2], std::max(strength, 0.0f)};
-    const float params[4] = {0.0f, s.backlightGlow, s.backlightLamp, 0.0f};
+    const float params[4] = {0.0f, s.backlightGlow, s.backlightLamp, s.needleGlow};
     gScene3D.SetBacklight(tint, params);
 }
 
