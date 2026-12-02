@@ -175,10 +175,30 @@ float4 DialLight_0(float4 light_0, float4 base_0)
     {
         return light_0;
     }
-    float3 lamp_0 = light_0.xyz * SceneEnvironment_0.gDialParams_0.z * SceneEnvironment_0.gDialTint_0.xyz;
-    float peak_0 = max(max(lamp_0.x, lamp_0.y), max(lamp_0.z, 0.00100000004749745));
     float _S5 = light_0.w;
-    return float4((lamp_0 * (0.80000001192092896 * (1.0 - exp(- peak_0 / 0.80000001192092896)) / peak_0) + SceneEnvironment_0.gDialTint_0.xyz * (SceneEnvironment_0.gDialParams_0.y * _S5 * (1.0 - dot(base_0.xyz, float3(0.29899999499320984, 0.58700001239776611, 0.11400000005960464))))) * SceneEnvironment_0.gDialTint_0.w, _S5);
+    bool needle_0 = _S5 > 0.5;
+    float3 _S6 = light_0.xyz;
+    float3 lamp_0;
+    if(needle_0)
+    {
+        lamp_0 = float3(SceneEnvironment_0.gDialParams_0.w, SceneEnvironment_0.gDialParams_0.w, SceneEnvironment_0.gDialParams_0.w);
+    }
+    else
+    {
+        lamp_0 = SceneEnvironment_0.gDialParams_0.z * SceneEnvironment_0.gDialTint_0.xyz;
+    }
+    float3 lamp_1 = _S6 * lamp_0;
+    float peak_0 = max(max(lamp_1.x, lamp_1.y), max(lamp_1.z, 0.00100000004749745));
+    float3 lamp_2 = lamp_1 * (0.80000001192092896 * (1.0 - exp(- peak_0 / 0.80000001192092896)) / peak_0);
+    if(!needle_0)
+    {
+        lamp_0 = lamp_2 + SceneEnvironment_0.gDialTint_0.xyz * (SceneEnvironment_0.gDialParams_0.y * 2.0 * _S5 * (1.0 - dot(base_0.xyz, float3(0.29899999499320984, 0.58700001239776611, 0.11400000005960464))));
+    }
+    else
+    {
+        lamp_0 = lamp_2;
+    }
+    return float4(lamp_0 * SceneEnvironment_0.gDialTint_0.w, _S5);
 }
 
 float4 SelectArg_0(int arg_0, float4 current_0, float4 texel_2, float4 diffuse_2, float4 factor_0)
@@ -287,16 +307,16 @@ float Coverage_0(float value_0, float threshold_0, float width_0, bool pass_0)
 {
     if(width_0 < 0.0009765625)
     {
-        float _S6;
+        float _S7;
         if(pass_0)
         {
-            _S6 = 1.0;
+            _S7 = 1.0;
         }
         else
         {
-            _S6 = 0.0;
+            _S7 = 0.0;
         }
-        return _S6;
+        return _S7;
     }
     return saturate((value_0 - threshold_0) / width_0 + 0.5);
 }
@@ -339,7 +359,7 @@ float4 PSMain(VSOut_0 i_2) : SV_TARGET
     float4 t0_0 = tex0_0.Sample(tex0Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(0)].z));
     float4 t1_0 = tex1_0.Sample(tex1Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(1)].z) + BumpOffsetFromConstants_0(int(0), t0_0));
     float4 t2_0 = tex2_0.Sample(tex2Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(2)].z) + BumpOffsetFromConstants_0(int(1), t1_0));
-    float4 _S7 = tex3_0.Sample(tex3Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(3)].z) + BumpOffsetFromConstants_0(int(2), t2_0));
+    float4 _S8 = tex3_0.Sample(tex3Sampler_0, SelectUv_0(i_2, SceneMaterial_0.gStageArg_0[int(3)].z) + BumpOffsetFromConstants_0(int(2), t2_0));
     float4 t0_1;
     if(SceneMaterial_0.gStageArg_0[int(0)].w == int(0))
     {
@@ -374,7 +394,7 @@ float4 PSMain(VSOut_0 i_2) : SV_TARGET
     }
     else
     {
-        t3_0 = _S7;
+        t3_0 = _S8;
     }
     float4 keyAlpha_0 = float4(t0_1.w, t1_1.w, t2_1.w, t3_0.w);
     float4 keyWidth_0 = (fwidth((keyAlpha_0)));
