@@ -115,6 +115,14 @@ def build():
     sc.append(dict(name="spider_slope_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,maxnz=0.8,mind=2,dist=1.0,speed=%s,ang=0,drive=4" % (CANYON[0], CANYON[1], ms(30)), secs=10, va=ms(30), place="canyon"))
     sc.append(dict(name="spider_tunnel_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=0,drive=4" % (X1, Y1, ms(30)), secs=10, va=ms(30), place="tunnel"))
     sc.append(dict(name="spider_tunnel_pitch_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=0,pitch=15,drive=4" % (X1, Y1, ms(30)), secs=10, va=ms(30), place="tunnel"))
+    # лёгкая машина (mode=1) и BMW (mode=2): проба меняет режим поверхности игрока, сцены те же
+    for nm in ("trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10", "roll_drop_100_20", "spider_rock_30", "spider_tunnel_30", "climb_pitch30_72"):
+        base = [x for x in sc if x["name"] == nm][0]
+        for mode in (1, 2):
+            c = dict(base)
+            c["name"] = "%s_m%d" % (nm, mode)
+            c["cmd"] = base["cmd"] + ",mode=%d" % mode
+            sc.append(c)
     return sc
 
 
@@ -129,6 +137,7 @@ GATE_SCENES = (
     "roll_drop_90_15", "roll_drop_135_15", "roll_drop_180_12", "roll_drop_100_20",
     "trip_vlat_8", "trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10",
     "land_h4.0_s0_p0_r0", "land_h2.0_s15_p12_r0")
+MODE_SCENES = tuple("%s_m%d" % (n, m) for n in ("trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10", "roll_drop_100_20", "spider_rock_30", "spider_tunnel_30", "climb_pitch30_72") for m in (1, 2))
 # Отклонения варианта k (k=1, 2): множитель скорости, сдвиг, поворот в градусах, сдвиг места в м
 VARIANTS = {1: (0.9, 0.6, 3, (3.0, 2.0)), 2: (1.1, -0.6, -3, (-3.0, -2.0))}
 
@@ -165,10 +174,10 @@ def vary(sc, k):
     return out
 
 
-def gate_build(variants=(0, 1, 2)):
+def gate_build(variants=(0, 1, 2), modes=False):
     """Сцены гейтов с вариантами; порядок один и тот же для всех сборок (состав пачек одинаков)"""
     base = {s["name"]: s for s in build()}
-    return [vary(base[n], k) for n in GATE_SCENES for k in variants]
+    return [vary(base[n], k) for n in (MODE_SCENES if modes else GATE_SCENES) for k in variants]
 
 
 def batches(scenes, per_batch=8):

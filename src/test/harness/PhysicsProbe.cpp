@@ -736,6 +736,15 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
         gRec.mOn = false;
         return;
     }
+    // mode=N: режим поверхности машины игрока (0 тяжёлая, 1 лёгкая, 2 BMW M5) - у лёгких и BMW включены притяжение колёс и свой грип;
+    // без mode возвращается исходный режим (сцены в пачке не наследуют друг от друга)
+    if (v->mCarData) {
+        static int sOrigMode = -1;
+        if (sOrigMode < 0) {
+            sOrigMode = v->mCarData->mCabState.mSurfaceMode;
+        }
+        v->mCarData->mCabState.mSurfaceMode = static_cast<int>(p.Get("mode", static_cast<float>(sOrigMode)));
+    }
     if (p.mName == "drop") {
         RunDrop(v, room, cur, p, log, frame);
     } else if (p.mName == "wall") {

@@ -267,6 +267,10 @@ def analyse(scene, bodies, events):
         rr = after("I")
         m["item_speed_max"] = max(speed(r) for r in rr) if rr else 0.0
         m["item_vz_max"] = max(fl(r, "vz") for r in rr) if rr else 0.0
+    cm = next((e for e in events if e["kind"] == "carmode" and e["a"] == "A"), None)
+    if cm:
+        m["surface_mode"] = int(float(cm["v1"]))
+        m["player_driven"] = int(float(cm["v2"]))
     gate_extras(m, bodies, frames[0], t0)
     return m
 
@@ -294,6 +298,12 @@ def gate_extras(m, bodies, f0, t0):
         post = z[ic:]
         m["zgain_A"] = max(post) - z[ic]
         m["ball_excess_A"] = m["zgain_A"] - vc * vc / (2 * G)
+        # торможение горизонтальной скорости за 1 с после t0 (м/с^2): грип шин при боковом скольжении
+        i1 = next((i for i, f in enumerate(fr) if f >= t0 + 1.0 * FPS), None)
+        if i1 is not None:
+            h0 = math.hypot(fl(rr[ic], "vx"), fl(rr[ic], "vy"))
+            h1 = math.hypot(fl(rr[i1], "vx"), fl(rr[i1], "vy"))
+            m["decel1_A"] = (h0 - h1) / ((fr[i1] - fr[ic]) / FPS) if fr[i1] > fr[ic] else 0.0
         il = next((i for i, f in enumerate(fr) if f >= t0 + 2.0 * FPS), None)
         m["late_climb_A"] = (max(z[il:]) - z[il]) if il is not None and il < len(z) - 1 else 0.0
 
