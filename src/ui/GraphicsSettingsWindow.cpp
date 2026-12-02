@@ -176,6 +176,7 @@ void InitState(WindowState& state, Place place, const DisplayLabels& labels) {
     state.mLighting.cabLight      = gGraphicsQuality.cabLight;
     state.mLighting.dashBacklight = gGraphicsQuality.dashBacklight;
     state.mLighting.cabWorldLight = gGraphicsQuality.cabWorldLight;
+    state.mLighting.tunnelLamps = gGraphicsQuality.tunnelLamps;
     if (gMenuGraphics) {
         state.mDetail  = OriginalToPercent(gMenuGraphics->GetDetailLevel());
         state.mQuality = OriginalToPercent(gMenuGraphics->GetGraphicsQuality());
@@ -515,6 +516,7 @@ void ApplyGraphicsSettingsChanges() {
         gGraphicsQuality.cabLight      = state.mLighting.cabLight;
         gGraphicsQuality.dashBacklight = state.mLighting.dashBacklight;
         gGraphicsQuality.cabWorldLight = state.mLighting.cabWorldLight;
+        gGraphicsQuality.tunnelLamps = state.mLighting.tunnelLamps;
     }
     if (pending.mShadows) {
         ApplyShadowLevel(state.mShadowLevel);

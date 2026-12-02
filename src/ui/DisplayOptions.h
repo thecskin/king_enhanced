@@ -69,6 +69,8 @@ struct DisplayLabels {
     const char* mDashBacklightTip;
     const char* mCabWorldLight;
     const char* mCabWorldLightTip;
+    const char* mTunnelLamps;
+    const char* mTunnelLampsTip;
 };
 
 extern const DisplayLabels kDisplayLabelsRussian;
@@ -123,12 +125,13 @@ void WriteInterfaceValues(const InterfaceValues& values, HudSettings& settings);
 bool DrawInterfaceOptions(const DisplayLabels& labels, InterfaceValues& values, double sideScaleMax, double bottomScaleMax, float width, void (*text)(const char*));
 float InterfaceOptionsWidth(const DisplayLabels& labels, float sliderWidth);
 
-// Вкладка "Свет" окна при запуске и окна настроек: пункты света кабины
+// Вкладка "Свет" окна при запуске и окна настроек: пункты света кабины, тоннелей и стен
 // (graphics.quality). deferred - улучшенная графика: часть пунктов действует только при ней
 struct LightingValues {
     bool cabLight      = true;
     bool dashBacklight = true;
     bool cabWorldLight = true;
+    bool tunnelLamps = true;
 };
 
 // Колонка шириной width, как у DrawGameplayOptions. true - значение изменено

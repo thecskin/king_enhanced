@@ -204,6 +204,8 @@ struct DisplayChoice {
     bool cabLight      = true;
     bool dashBacklight = true;
     bool cabWorldLight = true;
+    // Лампы тоннелей: graphics.quality; действуют только при deferred
+    bool tunnelLamps = true;
 };
 
 enum class DisplayDialogResult : uint8 {

@@ -98,6 +98,7 @@ void InitState(DialogState& state) {
     state.mLighting.cabLight      = state.mInitial.cabLight;
     state.mLighting.dashBacklight = state.mInitial.dashBacklight;
     state.mLighting.cabWorldLight = state.mInitial.cabWorldLight;
+    state.mLighting.tunnelLamps   = state.mInitial.tunnelLamps;
     state.mHide                   = !state.mInitial.showDialog;
     state.mGameplay               = state.mInitial.gameplay;
     state.mInterface              = {
@@ -125,6 +126,7 @@ void ReadState(const DialogState& state, DisplayChoice& choice) {
     choice.cabLight         = state.mLighting.cabLight;
     choice.dashBacklight    = state.mLighting.dashBacklight;
     choice.cabWorldLight    = state.mLighting.cabWorldLight;
+    choice.tunnelLamps      = state.mLighting.tunnelLamps;
     choice.topBarScale      = state.mInterface.topBarScale;
     choice.sideScale        = state.mInterface.sideScale;
     choice.bottomScale      = state.mInterface.bottomScale;

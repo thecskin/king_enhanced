@@ -64,6 +64,8 @@ const DisplayLabels kDisplayLabelsRussian = {
     "При включённых фарах шкалы и стрелки приборов в кабине подсвечены тёплым светом. Выключено - приборы без подсветки, как в оригинале",
     "Свет мира в кабине",
     "Солнце, луна, фонари и фары других машин освещают капот и кабину (улучшенная графика). Выключено - кабину освещает только её собственный свет",
+    "Лампы тоннелей",
+    "Лампы, нарисованные на стенах и потолке тоннелей, освещают дорогу и машины. Выключено - лампы как в оригинале: только рисунок на стене",
 };
 
 const DisplayLabels kDisplayLabelsEnglish = {
@@ -122,6 +124,8 @@ const DisplayLabels kDisplayLabelsEnglish = {
     "With the headlights on, the cab gauges' scales and needles are lit with a warm light. Off - unlit gauges as in the original",
     "World light in the cab",
     "The sun, the moon, street lamps and other vehicles' headlights light the hood and the cab (enhanced graphics). Off - the cab is lit by its own light only",
+    "Tunnel lamps",
+    "The lamps painted on tunnel walls and ceilings light the road and vehicles. Off - the lamps as in the original: a picture on the wall",
 };
 
 std::vector<std::string> MakeMonitorItems(const std::vector<platform::MonitorInfo>& monitors, const DisplayLabels& labels) {
@@ -388,7 +392,7 @@ float InterfaceOptionsWidth(const DisplayLabels& labels, float sliderWidth) {
 }
 
 float LightingOptionsWidth(const DisplayLabels& labels) {
-    return std::max({CheckboxWidth(labels.mCabLight), CheckboxWidth(labels.mDashBacklight), CheckboxWidth(labels.mCabWorldLight)});
+    return std::max({CheckboxWidth(labels.mCabLight), CheckboxWidth(labels.mDashBacklight), CheckboxWidth(labels.mCabWorldLight), CheckboxWidth(labels.mTunnelLamps)});
 }
 
 bool DrawLightingOptions(const DisplayLabels& labels, LightingValues& values, bool deferred, float width, void (*text)(const char*)) {
@@ -410,6 +414,7 @@ bool DrawLightingOptions(const DisplayLabels& labels, LightingValues& values, bo
     row("##dashBacklight", values.dashBacklight, labels.mDashBacklight, labels.mDashBacklightTip);
     if (deferred) {
         row("##cabWorldLight", values.cabWorldLight, labels.mCabWorldLight, labels.mCabWorldLightTip);
+        row("##tunnelLamps", values.tunnelLamps, labels.mTunnelLamps, labels.mTunnelLampsTip);
     }
     return changed;
 }

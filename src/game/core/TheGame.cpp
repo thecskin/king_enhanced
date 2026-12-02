@@ -78,6 +78,7 @@
 #include "game/world/CollisionQuery.h"
 #include "game/world/GameModule.h"       // FindGameModule/AddGameModule
 #include "game/world/NamedResourceStorage.h"
+#include "game/world/PaintedLamps.h"
 #include "game/world/Room.h"
 #include "game/world/RoomRenderParams.h"
 #include "graphics/GfxSurface.h" // GraphicsPalette, ConvertRGB
@@ -1345,6 +1346,7 @@ void TheGame::OnSessionStart() {
 // 0x4E0770 (слот 35) - конец игровой сессии
 void TheGame::OnSessionEnd() {
     gViewerInstance = nullptr;
+    gPaintedLamps.Reset();
     gCabLight.Reset();
     // Сброс списка машин и рантайм-состояния CabChan
     ShutdownGameSessionVehicles();
