@@ -1,6 +1,6 @@
 #pragma once
 
-class RenderSurface;
+struct RenderSurface;
 class Texture;
 
 namespace scene3d {
