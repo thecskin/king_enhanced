@@ -20,7 +20,7 @@ inline uint8 ScaleChannel(float brightness, double factor) {
 
 // 0x59DA80
 TaskDustColor::TaskDustColor(TheGame* game)
-    : Task(kTaskIdEffects, "DustColor") {
+    : Task(TaskId::kEffects, "DustColor") {
     mTheGame = game;
 }
 

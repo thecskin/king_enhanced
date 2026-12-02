@@ -34,7 +34,7 @@ float RandUnitF() {
 } // namespace
 
 TaskWindDebris::TaskWindDebris(TheGame* game)
-    : Task(kTaskIdEffects, "CWindDebris") {
+    : Task(TaskId::kEffects, "CWindDebris") {
     mTheGame = game;
     game->mTaskManager.Add(this);
     Task::Activate(1);

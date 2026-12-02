@@ -6,7 +6,7 @@
 #include "math/EngineAxes.h"
 
 TaskTankNotify::TaskTankNotify(TheGame* game, TankBlowCallback callback, Vehicle* vehicle, float delay)
-    : Task(0, "TankNotify") {
+    : Task(TaskId::kEndFrame, "TankNotify") {
     mElapsed  = 0.0f;
     mDelay    = delay;
     mCallback = callback;

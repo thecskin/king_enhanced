@@ -8,7 +8,7 @@ static const uint32 kDelayEffQueueCapacity = 255;
 
 // TaskManager берётся из аргумента game: gTheGamePtr здесь ещё хранит указатель прошлой сессии
 TaskDelayEff::TaskDelayEff(TheGame* game)
-    : Task(20, "DelayEff") {
+    : Task(TaskId::kDelayedEffect, "DelayEff") {
     mQueue = new DelayedEffect*[kDelayEffQueueCapacity]();
     mCount = 0;
     game->mTaskManager.Add(this);

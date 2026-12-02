@@ -44,7 +44,7 @@ static const double kVisRadiusSq = 13000000.0;
 
 // 0x60E080
 MarineNode::MarineNode(TheGame* game)
-    : BlockGenerator("MarineNode"), Task(0, "MarineNode") {
+    : BlockGenerator("MarineNode"), Task(TaskId::kEndFrame, "MarineNode") {
     gMarineTheGame = game;
     mTheGame       = game;
 

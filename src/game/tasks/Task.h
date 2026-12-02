@@ -1,16 +1,12 @@
 #pragma once
 #include "core/DoubleLinkedNode.h"
+#include "game/tasks/TaskPhase.h"
 
 class TaskManager;
 
 // Базовая задача планировщика (vtable 0x651EC8); подклассы переопределяют деструктор и Process.
 class Task : public DoubleLinkedNode {
 public:
-    // mTaskId общий для задач частиц, капель, пыли и ветрового мусора
-    enum : int {
-        kTaskIdEffects = 0x62,
-    };
-
     TaskManager* mTaskManager {}; // 0x0C
     int mRunCount {};             // 0x10 - счётчик прогонов (++ в ProcessGameTask)
     int mTaskId;                  // 0x14 - ключ tie-break сортировки расписания

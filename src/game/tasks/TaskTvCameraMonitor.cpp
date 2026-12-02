@@ -580,7 +580,7 @@ static void RefreshEnvironmentAfterMove() {
 }
 
 TaskTvCameraMonitor::TaskTvCameraMonitor()
-    : Task(0x62, "tvcameramonitor") {}
+    : Task(TaskId::kTvCameraMonitor, "tvcameramonitor") {}
 
 void TaskTvCameraMonitor::Process() {
     ClampReplaySpeed();

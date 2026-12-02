@@ -29,49 +29,49 @@ void EngineTask::DrawRoomStage(GameBase* game) {
 void EngineTask::Process() {
     // Стадии отрисовки читают часы по дорожке рендера; логика внутри них
     // (UpdateBackgroundStage, UpdateForegroundStage) ставит дорожку логики сама
-    const bool drawStage = mEngineTaskId == 20 || mEngineTaskId == 21 || mEngineTaskId == 30 || mEngineTaskId == 31 || mEngineTaskId == 10 || mEngineTaskId == 11;
+    const bool drawStage = mEngineTaskId == TaskId::kRoom || mEngineTaskId == TaskId::kRoom + 1 || mEngineTaskId == TaskId::kBackground || mEngineTaskId == TaskId::kBackground + 1 || mEngineTaskId == TaskId::kForeground || mEngineTaskId == TaskId::kForeground + 1;
     const ClockTrackScope clock(drawStage ? platform::ClockTrack::Render : platform::CurrentClockTrack());
     switch (mEngineTaskId) {
-        case 400:
+        case TaskId::kBeginFrame:
             mTheGame->BeginFrame();
             break;
-        case 20:
+        case TaskId::kRoom:
             mTheGame->mStereoEye = 0;
             mTheGame->PrepareFrame();
             DrawRoomStage(mTheGame);
             break;
-        case 21:
+        case TaskId::kRoom + 1:
             mTheGame->mStereoEye = 1;
             mTheGame->RenderRoom();
             break;
-        case 30:
+        case TaskId::kBackground:
             mTheGame->mStereoEye = 0;
             mTheGame->UpdateBackgroundStage();
             mTheGame->RenderBackground();
             break;
-        case 31:
+        case TaskId::kBackground + 1:
             mTheGame->mStereoEye = 1;
             mTheGame->UpdateBackgroundStage();
             mTheGame->RenderBackground();
             break;
-        case 10:
+        case TaskId::kForeground:
             mTheGame->mStereoEye = 0;
             mTheGame->RenderForeground();
             if (mTheGame->UpdateForegroundStage()) {
                 mTheGame->DrawForegroundOverlay();
             }
             break;
-        case 11:
+        case TaskId::kForeground + 1:
             mTheGame->mStereoEye = 1;
             mTheGame->RenderForeground();
             if (mTheGame->UpdateForegroundStage()) {
                 mTheGame->DrawForegroundOverlay();
             }
             break;
-        case 0:
+        case TaskId::kEndFrame:
             mTheGame->EndFrame();
             break;
-        case 40:
+        case TaskId::kUpdateView:
             mTheGame->UpdateView();
             break;
         default:

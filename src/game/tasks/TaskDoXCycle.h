@@ -5,7 +5,7 @@
 class TaskDoXCycle : public Task {
 public:
     TaskDoXCycle()
-        : Task(0, "doXCycle") {}
+        : Task(TaskId::kEndFrame, "doXCycle") {}
 
     // 0x483D10
     void Process() override;

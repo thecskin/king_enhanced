@@ -31,7 +31,7 @@ float RandAngle() {
 } // namespace
 
 TaskMnBlow::TaskMnBlow(TheGame* game, const Vector3* pos)
-    : Task(0, "mnBlow2") {
+    : Task(TaskId::kEndFrame, "mnBlow2") {
     mGame       = game;
     mAge        = 0.0f;
     mLifetime   = kLifetime;

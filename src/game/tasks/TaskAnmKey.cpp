@@ -5,7 +5,7 @@
 #include "game/core/TheGame.h"
 
 TaskAnmKey::TaskAnmKey(TheGame* game, const char* key, int32 frameCount, double period)
-    : Task(0, "anmkey") {
+    : Task(TaskId::kEndFrame, "anmkey") {
     mFrameCount = frameCount;
     mPeriod     = period;
     mTheGame    = game;

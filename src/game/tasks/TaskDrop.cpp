@@ -8,7 +8,7 @@
 #include <cstdlib>
 
 TaskDrop::TaskDrop(TheGame* game, int* counter, GfxSurface* surface, Mask* glass2Mask, int x, int y)
-    : Task(11, "drop") {
+    : Task(TaskId::kHud, "drop") {
     mSurface    = surface;
     mY          = y;
     mTheGame    = game;

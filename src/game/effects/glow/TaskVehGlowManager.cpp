@@ -12,7 +12,7 @@
 TaskVehGlowManager* gTaskVehGlowManager = nullptr; // 0x6F6A98
 
 TaskVehGlowManager::TaskVehGlowManager(TheGame* game)
-    : Task(390, "VehGlowManager") {
+    : Task(TaskId::kVehicleGlow, "VehGlowManager") {
     game->mTaskManager.Add(this);
     Task::Activate(1);
 }

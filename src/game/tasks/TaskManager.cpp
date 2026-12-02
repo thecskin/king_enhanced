@@ -58,13 +58,21 @@ int TaskManager::TimePassedMs() {
 
 // 0x5D37B0 - per-frame драйвер: прогнать готовые задачи обеих очередей, ++кадр
 int TaskManager::Tick() {
-    while (mFrameQueue && mFrameQueue->mScheduledTick <= mTickCount) {
-        ProcessGameTask(mFrameQueue);
-    }
+    RunPhase(TaskPhase::Simulate);
+    RunPhase(TaskPhase::Draw);
+    RunPhase(TaskPhase::Tail);
     while (mTimedQueue && mTimedQueue->mScheduledTick <= TimePassedMs()) {
         ProcessGameTask(mTimedQueue);
     }
     return ++mTickCount;
+}
+
+void TaskManager::RunPhase(TaskPhase phase) {
+    const int floorId = TaskId::PhaseFloor(phase);
+    // Узел без задачи ProcessGameTask не снимает, и цикл на нём стоит так же, как стоял при одном проходе
+    while (mFrameQueue && mFrameQueue->mScheduledTick <= mTickCount && (!mFrameQueue->mTask || mFrameQueue->mTask->mTaskId >= floorId)) {
+        ProcessGameTask(mFrameQueue);
+    }
 }
 
 // 0x5D3820 - выполнить один узел расписания по его режиму (mMode)

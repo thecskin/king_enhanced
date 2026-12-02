@@ -24,7 +24,7 @@ static double gPagerAnimCarryMs = 0.0;
 
 // 0x5696F0. Планирование (TaskManager::Add + Activate) - внутри конструктора.
 TaskPager::TaskPager(TheGame* game)
-    : Task(11, "pager") {
+    : Task(TaskId::kHud, "pager") {
     mTheGame = game;
 
     game->mTaskManager.Add(this);

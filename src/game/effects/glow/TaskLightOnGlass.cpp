@@ -35,7 +35,7 @@ static double ClampAndPow32(double value) {
 
 // 0x5A6810
 TaskLightOnGlass::TaskLightOnGlass(TheGame* game, double sunYaw, double sunPitch, const char* prefix, int32 count, int32 flags)
-    : Task(31, "lightonglass2") {
+    : Task(TaskId::kLightOnGlass, "lightonglass2") {
     char name[64];
 
     mSunYaw      = sunYaw;

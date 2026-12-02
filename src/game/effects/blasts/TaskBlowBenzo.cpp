@@ -18,7 +18,7 @@ const Vector3 kRightPump  = {8.0f, 1.0f, 1.0f};
 } // namespace
 
 TaskBlowBenzo::TaskBlowBenzo(TheGame* game, const Matrix* pose, int32 pump, BenzoPumpCallback callback, ItemBenzo* benzo)
-    : Task(0, "BlowProcessBenzo") {
+    : Task(TaskId::kEndFrame, "BlowProcessBenzo") {
     mGame = game;
     game->mTaskManager.Add(this);
     mPose         = *pose;

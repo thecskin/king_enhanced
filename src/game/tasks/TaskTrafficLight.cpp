@@ -58,7 +58,7 @@ static_assert(sizeof(TrafficLightNetRecord) == 0xFA, "сетевой форма�
 // 0x53E2D0. Разбор блоков -> регистрация реплицируемой записи цвета -> рассылка пакета
 // "Traffic_Light" всем игрокам.
 TaskTrafficLight::TaskTrafficLight(TheGame* game)
-    : Task(100, "_Traffic_Light") {
+    : Task(TaskId::kWorld, "_Traffic_Light") {
     LoadBlockKeys();
 
     const int32 channelId = static_cast<int32>(static_cast<int16>(gInetMsgIdTrafficLight));
@@ -79,7 +79,7 @@ TaskTrafficLight::TaskTrafficLight(TheGame* game)
 
 // 0x53E3D0
 TaskTrafficLight::TaskTrafficLight(TheGame* game, int32 netId)
-    : Task(100, "_Traffic_Light") {
+    : Task(TaskId::kWorld, "_Traffic_Light") {
     LoadBlockKeys();
     mSyncNode = game->mNetSyncRegistry.AddRecord(netId, &mLightState, 4);
 }

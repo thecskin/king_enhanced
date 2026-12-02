@@ -31,7 +31,7 @@ float RandomScale() {
 } // namespace
 
 TaskFire::TaskFire(TheGame* game, const Vector3* pos, const Vector3* velocity, float lifetime)
-    : Task(0, "mnFire") {
+    : Task(TaskId::kEndFrame, "mnFire") {
     mHeavy           = 0;
     mGame            = game;
     mPos             = *pos;

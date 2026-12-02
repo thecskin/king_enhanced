@@ -10,7 +10,7 @@ TaskTrfLights* gTaskTrafficLights = nullptr; // 0x696358
 // 0x4CE210. Оба блока ищутся по имени через gNamedResourceStorage, а не по дереву.
 // Конструктор только регистрирует задачу; Activate(1) зовёт вызыватель.
 TaskTrfLights::TaskTrfLights(TheGame* game, const char* key0, const char* key1)
-    : Task(0, "TRFLights") {
+    : Task(TaskId::kEndFrame, "TRFLights") {
     mTheGame = game;
 
     mLightBlock0 = BlockContainer::FindBlockByName(nullptr, key0);

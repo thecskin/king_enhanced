@@ -68,7 +68,7 @@ const Vector3 kFireVelocities[12] = {
 } // namespace
 
 TaskBlowProcessTank::TaskBlowProcessTank(TheGame* game, Vehicle* vehicle, TankBlowCallback callback)
-    : Task(0, "BlowProcessTank") {
+    : Task(TaskId::kEndFrame, "BlowProcessTank") {
     mGame = game;
     game->mTaskManager.Add(this);
     mVehicle  = vehicle;

@@ -4,7 +4,7 @@
 #include "game/tasks/TaskManager.h"
 
 TaskBenzoNotify::TaskBenzoNotify(TheGame* game, int32 pumpId, BenzoPumpCallback callback, int32 benzoVrIndex, float delay)
-    : Task(0, "BenzoNotify") {
+    : Task(TaskId::kEndFrame, "BenzoNotify") {
     mElapsed      = 0.0f;
     mDelay        = delay;
     mPumpId       = pumpId;

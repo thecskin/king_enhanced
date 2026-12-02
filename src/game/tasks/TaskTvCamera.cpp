@@ -26,7 +26,7 @@ static const char* gTvSpotRoomNames[36] = {}; // 0x6F6840
 static int32 gTvSpotCount               = 0;  // 0x6F6A68
 
 TaskTvCamera::TaskTvCamera()
-    : Task(0x63, "tvcamera") {}
+    : Task(TaskId::kTvCamera, "tvcamera") {}
 
 TaskTvCamera::~TaskTvCamera() {
     gMirrorObj.ForgetTaskTvCamera(this);

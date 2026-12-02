@@ -20,7 +20,7 @@
 
 // 0x4BEF40. taskId 0x62 - тот же, что у TaskSnow
 TaskRain::TaskRain(TheGame* game, Material* material)
-    : Task(0x62, "CRain") {
+    : Task(TaskId::kEffects, "CRain") {
     mTheGame = game;
     game->mTaskManager.Add(this);
     Task::Activate(1);

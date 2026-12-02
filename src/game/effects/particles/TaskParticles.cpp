@@ -92,7 +92,7 @@ double SignClamp(double v) {
 
 // 0x5933D0 - имя блока и задачи "Particles" с большой буквы. TaskManager берётся из аргумента
 TaskParticles::TaskParticles(TheGame* game)
-    : Task(kTaskIdEffects, "Particles"), TaskParticlesBlock("Particles") {
+    : Task(TaskId::kEffects, "Particles"), TaskParticlesBlock("Particles") {
     mVertices = new scene3d::ColorVertex[kVertexCount];
 
     mPoolBase = new ParticleNode[kParticleCount];

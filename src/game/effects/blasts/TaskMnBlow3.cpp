@@ -53,7 +53,7 @@ void ClampToCanopy(const Vector3& pos, const Vector3& velocity, Vector3& outPos,
 } // namespace
 
 TaskMnBlow3::TaskMnBlow3(TheGame* game, const Matrix* pose, const Vector3* offset)
-    : Task(0, "mnBlow3") {
+    : Task(TaskId::kEndFrame, "mnBlow3") {
     mGame     = game;
     mLifetime = kLifetime;
     mPos      = *offset;

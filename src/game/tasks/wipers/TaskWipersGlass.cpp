@@ -25,7 +25,7 @@
 // Грузит материал капель и его 2 маски по имени, выбирает текстуру рефракции из модуля
 // glassKey, выделяет offscreen-поверхность капель. Материал на null не проверяется.
 TaskWipersGlass::TaskWipersGlass(TheGame* game, BlockBase* rainNode, BlockContainer* glassKey, const char* glass, BlockBase* wiper, BlockSpace* wiperSpace, BlockBase* wiper1, BlockSpace* wiper1Space, BlockBase* wiper2, BlockSpace* wiper2Space)
-    : TaskWipersBase(game, 9, wiper, wiperSpace, wiper1, wiper1Space, wiper2, wiper2Space) {
+    : TaskWipersBase(game, TaskId::kInfo, wiper, wiperSpace, wiper1, wiper1Space, wiper2, wiper2Space) {
     if (!glassKey) {
         WriteDebugWarning("Key for the frontal glass is absent", 0);
     }

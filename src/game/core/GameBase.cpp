@@ -594,18 +594,18 @@ void GameBase::InitInternalTasks() {
         reinterpret_cast<void*>(&TreeRender::TreeGeneratorCallback1));
     gNamedResourceStorage.ProcessLink();
 
-    SpawnInternalTask(this, 400);
-    SpawnInternalTask(this, 0);
-    SpawnInternalTask(this, 20); // TASKINTERNAL_RENDER
-    SpawnInternalTask(this, 30);
-    SpawnInternalTask(this, 10);
+    SpawnInternalTask(this, TaskId::kBeginFrame);
+    SpawnInternalTask(this, TaskId::kEndFrame);
+    SpawnInternalTask(this, TaskId::kRoom); // TASKINTERNAL_RENDER
+    SpawnInternalTask(this, TaskId::kBackground);
+    SpawnInternalTask(this, TaskId::kForeground);
     if (gRenderStateFlags & kRenderStereo) {
-        SpawnInternalTask(this, 21);
-        SpawnInternalTask(this, 31);
-        SpawnInternalTask(this, 11);
+        SpawnInternalTask(this, TaskId::kRoom + 1);
+        SpawnInternalTask(this, TaskId::kBackground + 1);
+        SpawnInternalTask(this, TaskId::kForeground + 1);
     }
     if (mIsViewUpdateTaskEnabled) {
-        SpawnInternalTask(this, 40);
+        SpawnInternalTask(this, TaskId::kUpdateView);
     }
 }
 

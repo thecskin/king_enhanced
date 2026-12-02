@@ -91,7 +91,7 @@ static T* FindKeyBlock(char* tmpKey, const char* prefix, const char* suffix) {
 
 // 0x5A73B0
 TaskWeatherAndTime::TaskWeatherAndTime(TheGame* game, const char* sun, const char* moon, const char* rain, const char* fon, const char* sky)
-    : Task(100, "weatherandtime") {
+    : Task(TaskId::kWorld, "weatherandtime") {
     // Шестой аргумент не читается
     (void)fon;
 

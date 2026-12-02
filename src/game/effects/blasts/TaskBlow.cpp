@@ -30,7 +30,7 @@ float RandomFireLifetime() {
 } // namespace
 
 TaskBlow::TaskBlow(TheGame* game, const Vector3* pos)
-    : Task(0x69, "_Blow") {
+    : Task(TaskId::kBlast, "_Blow") {
     mPos  = *pos;
     mGame = game;
     for (int32 i = 10; i != 0; --i) {

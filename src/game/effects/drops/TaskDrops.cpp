@@ -21,7 +21,7 @@ int32 gEffectsFrozen = 0;
 
 // 0x4C0F40
 TaskDrops::TaskDrops(TheGame* game, Material* drop, Material* second)
-    : Task(kTaskIdEffects, "CDrops") {
+    : Task(TaskId::kEffects, "CDrops") {
     mTheGame = game;
     game->mTaskManager.Add(this);
     Task::Activate(1);

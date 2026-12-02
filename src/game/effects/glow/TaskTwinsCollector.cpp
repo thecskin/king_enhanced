@@ -17,7 +17,7 @@ const int32 kTwinCapacity = 100;
 } // namespace
 
 TaskTwinsCollector::TaskTwinsCollector(TheGame* game, ThatSortNode* sortNode)
-    : Task(1, "TwinsCollector0") {
+    : Task(TaskId::kTwinsCollector, "TwinsCollector0") {
     mSortNode       = sortNode;
     mItems          = new TwinNode[kTwinCapacity];
     mCount          = 0;

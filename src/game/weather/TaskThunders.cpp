@@ -13,7 +13,7 @@
 
 // 0x5A51F0
 TaskThunders::TaskThunders(TheGame* game, const char* flashMaterial, const char* thunderSound, double interval, double soundVolume)
-    : Task(100, "thunders") {
+    : Task(TaskId::kWorld, "thunders") {
     mTheGame = game;
     mFlags   = 0;
 

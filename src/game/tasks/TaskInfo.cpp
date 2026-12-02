@@ -24,7 +24,7 @@ TaskInfo* gTaskInfo   = nullptr;         // 0x6F3454
 PresentId gHudPresent = gPresents.end(); // 0x6F2F28
 
 TaskInfo::TaskInfo()
-    : Task(9, "Info") {
+    : Task(TaskId::kInfo, "Info") {
     mPanelEvent = kPanelNone;
     mPanelParam = -1;
 }

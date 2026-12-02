@@ -81,7 +81,7 @@ std::string BindKeyHints(const char* text) {
 
 // 0x56AE80. Планирование (TaskManager::Add + Activate) - внутри конструктора.
 TaskMess::TaskMess(TheGame* game)
-    : Task(11, "mess") {
+    : Task(TaskId::kHud, "mess") {
     mTheGame = game;
 
     game->mTaskManager.Add(this);

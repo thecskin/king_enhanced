@@ -1788,7 +1788,7 @@ void TheGame::InitInternalTasks() {
     // Невиртуальный вызов базы
     GameBase::InitInternalTasks();
 
-    Viewer* viewer  = new Viewer(99, this, &gGameApp);
+    Viewer* viewer  = new Viewer(TaskId::kViewer, this, &gGameApp);
     gViewerInstance = viewer;
     viewer->mFlags |= 0x80;
 

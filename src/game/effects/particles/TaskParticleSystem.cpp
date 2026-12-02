@@ -11,14 +11,13 @@
 
 namespace {
 
-const int32 kTaskId        = 100;
 const int32 kClodsPerSpray = 10;
 const double kSpeedScale   = 1.0 / 7.0;
 
 } // namespace
 
 TaskParticleSystem::TaskParticleSystem(TheGame* game, const char* materialName, BlockContainer* parent)
-    : Task(kTaskId, "particlesystemtask"), BlockEffectGroup(gPoolFreeListsText) {
+    : Task(TaskId::kWorld, "particlesystemtask"), BlockEffectGroup(gPoolFreeListsText) {
     BlockContainer* const container = parent ? parent : game->mForegroundObject;
     if (container) {
         container->AddBlock(0, this);
