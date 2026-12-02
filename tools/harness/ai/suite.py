@@ -32,6 +32,7 @@ RULES = {
     'ai_overlap_young': (0, 'то же, но с первой секунды жизни: наложение при появлении'),
     'player_ram': (0, 'машина AI въехала в игрока на скорости сближения больше 3 м/с'),
     'wrong_way': (0, 'едет против хода своей записи дольше 2 с'),
+    'verge_stuck': (0, 'машина стоит 3 с и дольше за полем дороги дальше 1 м (застряла на откосе): так игрок видит машину трафика на склоне'),
     'offroad': (0, 'вылет за поля дороги больше 1 м дольше 2 с'),
     'despawn_view': (0, 'машина исчезла в поле зрения ближе 120 м'),
     'popin_view': (0, 'машина возникла в поле зрения ближе 120 м'),
@@ -122,7 +123,7 @@ def main():
     table = {}
     for (n, x, s), m in results:
         table.setdefault(s, {})[n] = m
-    keys = ['unexplained_stops', 'crawl', 'follow_slow', 'follow_false_leader', 'long_waits', 'junction_deadlock', 'ai_overlap_old', 'ai_overlap_young', 'player_ram', 'wrong_way', 'offroad', 'despawn_view', 'popin_view']
+    keys = ['unexplained_stops', 'crawl', 'follow_slow', 'follow_false_leader', 'long_waits', 'junction_deadlock', 'ai_overlap_old', 'ai_overlap_young', 'player_ram', 'wrong_way', 'offroad', 'verge_stuck', 'despawn_view', 'popin_view']
     out = []
     names = [n for n, _ in exes]
     out.append('scene,exe,cars,' + ','.join(keys) + ',wait_max,min_gap_player,status')

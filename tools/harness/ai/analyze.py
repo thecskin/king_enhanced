@@ -14,6 +14,7 @@
   player_ram         наложение с машиной игрока при относительной скорости > RAM_SPEED
   wrong_way          едет против хода своей записи (dirdot < -0.3) при скорости > 2 дольше WRONG_MIN с
   offroad            вылет за полосу + поля дороги дольше OFFROAD_MIN с
+  verge_stuck        число разных машин, стоящих (скорость < 1) дольше VERGE_MIN с дальше VERGE_LAT м за полем дороги (застряла на откосе)
                      lat и dirdot меряются по записи на полкузова впереди: на узле запись переходит на следующую дорогу и
                      знак у обоих меняется в один семпл. У узла с разворотом (дорога идёт обратно) kAiStateTurn - ожидаемый
                      разворот, но его повтор у одного узла (Turn <-> Drive десятки секунд) остаётся ошибкой
@@ -44,6 +45,9 @@ DEADLOCK_MIN = 20.0
 RAM_SPEED = 3.0
 WRONG_MIN = 2.0
 OFFROAD_MIN = 2.0
+# Застряла у обочины: стоит дольше VERGE_MIN с дальше VERGE_LAT м за полем дороги, пока игрок рядом
+VERGE_MIN = 3.0
+VERGE_LAT = 1.0
 VIEW_NEAR = 120.0
 SETTLE = 3.0
 SETTLE_TP = 8.0
@@ -219,6 +223,7 @@ def analyze(run, t0=None, t1=1e9, node=None):
         off += len(episodes(s, lambda r: r['roadhalf'] > 0 and abs(r['lat']) > r['roadhalf'] + 1.0 and r['speed'] > 1.0, OFFROAD_MIN))
     m['wrong_way'] = ww
     m['offroad'] = off
+    m['verge_stuck'] = sum(1 for s in by_car.values() if episodes(s, lambda r: r['roadhalf'] > 0 and abs(r['lat']) > r['roadhalf'] + VERGE_LAT and r['speed'] < 1.0, VERGE_MIN))
     m['despawn_view'] = sum(1 for e in events if e['kind'] == 'DESPAWN' and e['inview'] and e['dist'] < VIEW_NEAR)
     m['popin_view'] = sum(1 for e in events if e['kind'] == 'SPAWN' and e['inview'] and e['dist'] < VIEW_NEAR)
     m['spawns'] = sum(1 for e in events if e['kind'] == 'SPAWN')
