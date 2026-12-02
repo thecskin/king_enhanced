@@ -58,12 +58,21 @@ public:
     Vehicle* mOwnerVehicle {};   // владелец (читает CalcShadowStep)
     double mHornHeldAt {-1.0};   // игровое время, когда машина упиралась в последний раз, с
     bool mHornSounding {};       // гудок звучит (упирается или доигрывает хвост)
+    // Зазор между кузовами до ближайшей машины своей пары слотов, 1000 - слоты свободны. Пишет
+    // TrafficAheadLimiter каждый кадр до того, как Run читает его в kAiStateDrive
+    double mAiBlockerDist {1000.0};
+    // Скорость вдоль дороги этой машины, м/с, если её ведёт игрок, иначе бесконечность. Пишет
+    // TrafficAheadLimiter вместе с mAiBlockerDist
+    double mAiBlockerPlayerSpeed {};
 
     // 0x4D2810 - полный конструктор: базовый ctor и инициализация хвоста; порядок аргументов другой, чем у базы
     Car_V(int32 techId, BlockBase* room, Matrix pose);
     // 0x4D46A0 - индекс сегмента тени вдоль дороги: count = (int)((t+1.75)*2/7), mShadowStep = t/count, возврат
     // count-1 (+1 при флагах игрока 0x80000/0x8000000; кламп mShadowSegIndex; при флаге 0x4000 - ShadowIndexFromParity)
     int CalcShadowStep(double t);
+    // Смещение центра слота lane от оси дороги. Шаг слотов берётся от дороги с полушириной fitHalfLane, если она уже
+    // той, по которой считан mShadowStep (CalcShadowStep): слот при этом не выше последнего, который на ней есть
+    double SlotOffset(int lane, double halfLane, double fitHalfLane) const;
     // 0x4D5FD0 - руление к точке пути: err = mAiPathPos - mAiPathTarget; команда = |err|*errGain - латеральный член
     // (curv*0.9|1.3 / mShadowStep, кламп +-0.5, мёртвая зона 0.05, при !(mAiLaneFlags&2) *= clamp(1-angle^2,>=0)*0.5,
     // / (2*max(0.1*speed, 0.5))) - угловой член (angle, мёртвая зона 0.1) -> SetAiSteerCommand
@@ -76,7 +85,7 @@ public:
     void ThrottleBrakeGovernor(PositionId pos, double speedLimit, double roadAngle, double roadPitch);
     // 0x4D63C0 - лимитер дистанции до трафика впереди и гудок:
     // mAiStepCount = (int)((halfLane+sideMarginScaled)/(mShadowStep*0.5)); LaneDecision(...) с outs mAiLaneSlot/
-    // mAiTrafficMask/mAiLaneFlags (её возврат отбрасывается); возврат = followDist из Scan (дефолт -1.0).
+    // mAiTrafficMask/mAiLaneFlags (её возврат - в mAiBlockerDist); возврат = followDist из Scan (дефолт -1.0).
     // При (mAiLaneFlags&8) && !(mAiStopDistance >= 0) - гудок в позиции машины относительно камеры
     // (GetHornSound -> PlayPositionalHorn(точка, 20.0, 1.0, 2))
     double TrafficAheadLimiter(int lane, double halfLane, double sideMarginScaled, uint8 roadFlags, float lateralOffset);
@@ -102,15 +111,23 @@ int ShadowIndexFromParity(int a);
 double DesiredSpeed(PlayerId player, int reduceFlag, double speedLimit, double roadAngle, double upAlignment, double lateralOffset, int invert, double refSpeed, double brakeDist);
 
 // 0x4D4B10 - скан трафика впереди: int-маска 9 бит (0..8) занятых продольных слотов (шаг spacing*0.5);
-// outFollowDist/outNearestDist пишутся при находках (вызыватель задаёт дефолты -1.0/1000.0). Вызыватель - LaneDecision
-int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, float lateralOffset);
+// outFollowDist пишется при находках (дефолт -1.0), outNearestDist - зазор между кузовами до ближайшей машины своей пары слотов (дефолт 1000.0), outNearestPlayerSpeed - её скорость вдоль дороги, если её ведёт игрок (иначе бесконечность). lane - своя полоса как у LaneDecision. Вызыватель - LaneDecision
+int ScanTrafficAheadLaneMask(Vehicle* veh, double speed, int invert, int reduceFlag, double halfLane, double spacing, double* outFollowDist, double* outNearestDist, double* outNearestPlayerSpeed, float lateralOffset, int lane);
 // 0x4D5840 - выбор полосы по маске Scan: *ioFlags бит 2 - commit смены (ставится, когда занята своя пара слотов
 // lane+4/lane+5), бит 8 - "упёрся" (все кандидаты заняты / follow > 5 при reduceFlag / бит 0x10); каскады
 // кандидатов *outLane: вниз lane-1..lane-4 (свободна пара ниже), вверх lane+1..lane+4 (гейты (lane+3+k)*spacing*0.5
 // vs halfLane: первый нестрогий <=, остальные строгие <), затем возвраты вниз при (roadFlags&0xC)==0 и followRef<0,
 // затем дальний диапазон vs halfLane+sideMarginScaled (все строгие <, + followRef<0). Возврат = *outNearestDist
-// (дефолт 1000.0). *outMask = маска
-double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginScaled, double spacing, uint8 roadFlags, double followRef, double speed, int invert, int reduceFlag, double* outFollowDist, int* ioFlags, int* outMask, int* outLane, float lateralOffset);
+// (дефолт 1000.0). *outMask = маска, *outNearestPlayerSpeed = скорость вдоль дороги ближайшей машины своей пары слотов, если её ведёт игрок (иначе бесконечность)
+double LaneDecision(Vehicle* veh, int lane, double halfLane, double sideMarginScaled, double spacing, uint8 roadFlags, double followRef, double speed, int invert, int reduceFlag, double* outFollowDist, int* ioFlags, int* outMask, int* outLane, float lateralOffset, double* outNearestPlayerSpeed);
+// Дистанция торможения занятой полосы (mAiStopDistance) по зазору до занявшей слот машины, возврату LaneDecision
+double BlockedStopDistance(double blockerGap);
+// Предельная скорость при объезде стоящего игрока по свободной полосе: падает по мере сближения до минимума объезда
+double PassingSpeed(double blockerGap);
+// Полуширина дороги, по которой строится целевая полоса: меньшая из дороги в pos и дороги в max(30 м, speed *
+// narrowLookahead) хода по маршруту. Внешняя полоса широкой дороги на узкой дороге впереди не существует, и без
+// упреждения сдвиг к полосе узкой дороги начинается только после узла
+double LaneFitHalfWidth(PlayerId player, const PositionId& pos, double halfLane, double speed, int againstRoad);
 // 0x4D5CD0 - целевая скорость (м/с) машины, заспавненной в VR-модуле vrId; без записи в поля AI. -1.0 - запроса
 // не существует (нет записи реестра, заспавненной машины, Car_V или водителя); 0.0 - флаг игрока 0x8000000 (стоп).
 // Побочный эффект - CalcShadowStep пишет mShadowStep/mShadowSegIndex. Вызыватель - prescribeAdvance: результат * dt
