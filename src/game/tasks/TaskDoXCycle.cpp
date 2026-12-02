@@ -12,10 +12,13 @@ void TaskDoXCycle::Process() {
     Task::AddNodeToManager(1);
 }
 
+// Кадр планировщика, с начала которого тикает мир AI: до него расчёт идёт два кадра без тика
+static constexpr int kFirstTickFrame = 2;
+
 // 0x483D30. Менеджер задач берётся через gMenuControls: движок читает этот глобал, хотя
 // gTheGame указывает на тот же экземпляр.
 void CreateXCycleTask() {
     TaskDoXCycle* const task = new TaskDoXCycle();
     gMenuControls->GetTheGame()->mTaskManager.Add(task);
-    task->Activate(1);
+    task->Activate(kFirstTickFrame);
 }
