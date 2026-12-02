@@ -4,6 +4,7 @@
 #include "game/core/SimulationSettings.h"
 #include "game/effects/EffectsUserSettings.h"
 #include "game/tasks/viewer/CameraSettings.h"
+#include "game/vehicle/CarUserSettings.h"
 #include "game/vehicle/TrafficSettings.h"
 
 #include <array>
@@ -26,6 +27,14 @@ constexpr auto kRows = std::to_array<GameplayRow>({
     FlagRow(&GameplayValues::highCabinEye, [] { return &gCameraSettings.highCabinEye; }, "Глаз в высокой кабине на месте водителя", "У высоких кабин вид из кабины - с высоты водителя из техданных машины. Выключено - как в оригинале: глаз опущен до 1 м ниже, вид слишком низкий", "Driver eye height in tall cabs", "In tall cabs the cab view is at the driver eye height from vehicle data. Off - as in the original: the eye is lowered by up to 1 m"),
     FlagRow(&GameplayValues::cabZoom, [] { return &gCameraSettings.cabZoom; }, "Зум в кабине приближает и саму кабину", "Клавиши зума в кабине (Home и End) приближают и отдаляют кабину вместе с миром за стеклом, пределы шире. Выключено - как в оригинале: зум меняет только мир за стеклом", "Cab zoom also zooms the cab", "Zoom keys in the cab (Home and End) zoom the cab together with the world outside, with wider limits. Off - as in the original: zoom changes only the world outside"),
     FlagRow(&GameplayValues::earlyTraffic, [] { return &gTrafficSettings.earlyDetail; }, "Трафик переходит на полную физику с 150 м", "Машины трафика переходят на полную физику в 150 м от игрока, а не в 80 м, как в оригинале: переход не виден, машины меньше дёргаются и реже едут задом", "Traffic switches to full physics at 150 m", "Traffic vehicles switch to full physics 150 m from the player instead of 80 m as in the original: the switch is out of sight, less jerking and reversing"),
+    FlagRow(&GameplayValues::looseWheels, [] { return &gCarUserSettings.looseWheels; }, "Колёса не прилипают к земле",
+            "Колёса вашей машины не притягиваются к земле: машина может взлететь на трамплине и опрокинуться в быстром повороте. Выключено - как в оригинале: колёса лёгких машин и машин на дорожной резине тянутся к земле в пределах двух ходов подвески",
+            "Wheels do not stick to the ground",
+            "The wheels of your vehicle are not pulled to the ground: it can take off from a ramp and roll over in a fast corner. Off - as in the original: wheels of light vehicles and vehicles on road tyres are pulled to the ground within two suspension travels"),
+    FlagRow(&GameplayValues::bmwTuning, [] { return &gCarUserSettings.bmwTuning; }, "Сцепление и прижим BMW как у других легковых",
+            "Шины вашего BMW на асфальте держат так же, как у остальных лёгких машин, а прижим скоростью вдвое слабее. Выключено - как в оригинале: сцепление BMW выше, на скорости он сильнее прижат к дороге",
+            "BMW grip and downforce like other cars",
+            "The tyres of your BMW hold the asphalt as those of other light vehicles do, and the speed downforce is half. Off - as in the original: the BMW has more grip and is pressed to the road harder at speed"),
     FlagRow(&GameplayValues::trailerFraming, [] { return &gCameraSettings.trailerFraming; }, "Камера охватывает автопоезд", "С полуприцепом внешняя камера отходит за его конец и поднимается над крышей: дорогу впереди видно поверх прицепа. Выключено - как в оригинале: камера над серединой прицепа", "Chase camera frames the whole rig", "With a semitrailer the chase camera moves back past its end and rises over its roof: the road ahead shows over the trailer. Off - as in the original: the camera sits over the middle of the trailer"),
     NumberRow(&GameplayValues::trafficDensity, [] { return &gTrafficSettings.density; }, TrafficSettings::kMinDensity, TrafficSettings::kMaxDensity, "Плотность трафика", "Во сколько раз больше попутных машин может ездить вокруг игрока и во сколько раз чаще они появляются. 1 - как в оригинале. Частота появления меняется со следующей загрузки игры", "Traffic density", "How many times more traffic vehicles may drive around the player and how many times more often they appear. 1 - as in the original. The spawn rate changes from the next game load"),
     FlagRow(&GameplayValues::policeFairAim, [] { return &gTrafficSettings.policeFairAim; }, "Полиция стреляет не так метко",
