@@ -1920,6 +1920,13 @@ bool MovingItem::HasLateralItemContact() {
     return std::fabs(mLastContact.mHitNormal.z) <= kSupportNormalZ && HasItemContact();
 }
 
+// Тело, лежащее или скользящее по поверхности, находит контакт в каждом под-шаге на доле остатка
+// кадра: остаток сходится к нулю геометрически, но бюджет кончается раньше нуля. Откат на прошлый
+// кадр отбросил бы весь пройденный путь и держал тело на месте при ненулевой скорости.
+bool MovingItem::IsSubStepSequenceConverged() const {
+    return mRemainingDt <= mFrameDt * ItemWallConst::convergedStepShare;
+}
+
 // Стена у точки удара тянется на всю ширину кузова: у угла, зеркального точке удара относительно
 // продольной оси, на плоскости стены есть та же поверхность. Столб и торец стены так не отличить
 // от угла ровной стены по одной точке контакта, второй угол у них не касается вовсе.
@@ -1980,10 +1987,10 @@ Vector3 MovingItem::WallResponsePoint() {
 void MovingItem::FinishStep(int32* out) {
     if (mSubStepIndex > mSubStepBudget + mSubStepBonus) {
         // Бюджет под-шагов исчерпан: поза откатывается на снимок прошлого кадра. Если
-        // последний под-шаг остановил сосед, берётся поза до точки касания с ним -
-        // откат на прошлый кадр замораживал бы машину, прижатую к соседу, целиком.
+        // последний под-шаг остановил сосед или остаток кадра сошёлся к нулю, берётся поза последнего
+        // под-шага: откат на прошлый кадр замораживал бы тело целиком.
         *out = 1;
-        if (HasItemContact()) {
+        if (HasItemContact() || IsSubStepSequenceConverged()) {
             mBlockA     = mBlockAlt;
             mPosMatrixA = mPosMatrixAlt;
         } else {
