@@ -20,6 +20,7 @@
 #include "ui/Font.h"                          // DrawMenuText / DrawMenuTextClipped
 #include "ui/Locale.h"                        // GetLocaleString
 #include "ui/hud/HudLayout.h"
+#include "ui/hud/HudSettings.h"
 #include "ui/menu/MenuControls.h"             // gMenuControls
 #include "ui/menu/MenuHost.h"                 // gMenuHost
 #include "ui/menu/ingame/MenuInGameConnect.h"
@@ -211,6 +212,18 @@ static const char* PickNavGlyph(Vehicle* veh) {
     return "lm";
 }
 
+// Скорость (мили или км/ч), передача и обороты строки; возвращает скорость в м/с
+static double SampleSpeedReadout(const Vehicle* veh, int32 useMiles) {
+    // Делитель скорости - 1.6 для миль, 1.0 для км/ч
+    const double speedDivisor = (useMiles != 0) ? 1.6 : 1.0;
+    Vector3 velocity          = veh->mVelocity;
+    const double speed        = velocity.Length();
+    gHudSpeed                 = static_cast<int32>(speed * 3.6 / speedDivisor);
+    gHudGear                  = veh->mDashGear;
+    gHudEngineRpm             = static_cast<int32>(static_cast<double>(veh->mDashRpm) * static_cast<double>(0.6f));
+    return speed;
+}
+
 // Пересчёт приборной строки; рисует её DrawInstruments каждый кадр. Тревога gHudAlarmBeep
 // взводится здесь же.
 void TaskPager::UpdateInstruments(Vehicle* veh, int32 fps) {
@@ -239,17 +252,10 @@ void TaskPager::UpdateInstruments(Vehicle* veh, int32 fps) {
             }
         }
 
-        // Делитель скорости - 1.6 для миль, 1.0 для км/ч
-        const double speedDivisor = (useMiles != 0) ? 1.6 : 1.0;
-        Vector3 velocity          = veh->mVelocity;
-        const double speed        = velocity.Length();
-        gHudSpeed                 = static_cast<int32>(speed * 3.6 / speedDivisor);
-        achievements::OnSpeedometer(veh, speed);
+        achievements::OnSpeedometer(veh, SampleSpeedReadout(veh, useMiles));
 
         gHudHandBrake = veh->mIsParkingBrakeOn;
-        gHudGear      = veh->mDashGear;
         gHudGearMode  = veh->mIsAutoGearbox;
-        gHudEngineRpm = static_cast<int32>(static_cast<double>(veh->mDashRpm) * static_cast<double>(0.6f));
 
         // Читается и у машины без игрока: тогда это поле sentinel-головы списка игроков, значение мусорное
         gHudRoadSign = veh->mPlayerId->mNavSign;
@@ -516,6 +522,15 @@ void TaskPager::Draw() {
             return;
         }
         UpdateInstruments(veh, fps);
+    }
+
+    // Скорость, передача и обороты - чаще значений гонки: speedRate раз в секунду, не реже кадра.
+    // При 1 шаг равен секунде, и кадр совпадает с пересчётом UpdateInstruments
+    if (!redraw && gHudView.mVisible && gViewerInstance->mAttachedVehicle != nullptr) {
+        const int32 speedStep = std::max(1, static_cast<int32>(fps / gHudSettings.speedRate));
+        if (drawCounter % speedStep == 0) {
+            SampleSpeedReadout(gViewerInstance->mAttachedVehicle, (gUseKmph == 0) ? 1 : 0);
+        }
     }
     if (gHudView.mVisible) {
         DrawInstruments(screen, hudX);

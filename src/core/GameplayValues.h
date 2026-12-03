@@ -14,6 +14,7 @@ struct GameplayValues {
     double trafficDensity   = 1.0;
     bool licenceMovieOnce   = true;
     bool tyreSmoke          = true;
+    double speedRate        = 1.0;
 
     // Копия текущих настроек игры
     static GameplayValues Current();

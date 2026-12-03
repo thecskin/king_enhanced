@@ -4,6 +4,7 @@
 #include "game/effects/EffectsUserSettings.h"
 #include "game/tasks/viewer/CameraSettings.h"
 #include "game/vehicle/TrafficSettings.h"
+#include "ui/hud/HudSettings.h"
 
 #include <array>
 
@@ -29,6 +30,7 @@ constexpr auto kRows = std::to_array<GameplayRow>({
     NumberRow(&GameplayValues::trafficDensity, [] { return &gTrafficSettings.density; }, TrafficSettings::kMinDensity, TrafficSettings::kMaxDensity, "Плотность трафика", "Во сколько раз больше попутных машин может ездить вокруг игрока и во сколько раз чаще они появляются. 1 - как в оригинале. Частота появления меняется со следующей загрузки игры", "Traffic density", "How many times more traffic vehicles may drive around the player and how many times more often they appear. 1 - as in the original. The spawn rate changes from the next game load"),
     FlagRow(&GameplayValues::licenceMovieOnce, [] { return &gCareerSettings.licenceMovieOnce; }, "Ролик о лицензиях один раз", "Ролик, который идёт, когда за победу в соревновании выдают лицензии, показывается только в первый раз за прохождение. Выключено - как в оригинале: при каждой выдаче, с паузой на перезагрузку сцены после него", "Licence movie only once", "The movie played when a competition win grants licences is shown only the first time in a playthrough. Off - as in the original: at every grant, with a pause to reload the scene after it"),
     FlagRow(&GameplayValues::tyreSmoke, [] { return &gEffectsUserSettings.tyreSmoke; }, "Дым из-под шин при заносе и буксовании", "Шины дымят, когда колесо скользит по асфальту: в заносе, при развороте на месте, при пробуксовке и блокировке. Выключено - как в оригинале: дым только у передних колёс при нажатом на ходу тормозе, скользят они или нет", "Tyre smoke in slides and wheelspin", "Tyres smoke when a wheel slides on asphalt: in a slide, a donut, wheelspin or a locked wheel. Off - as in the original: smoke only at the front wheels while braking on the move, sliding or not"),
+    NumberRow(&GameplayValues::speedRate, [] { return &gHudSettings.speedRate; }, HudSettings::kSpeedRateMin, HudSettings::kSpeedRateMax, "Обновление спидометра, раз в секунду", "Сколько раз в секунду верхняя строка обновляет скорость, передачу и обороты. 1 - как в оригинале: раз в секунду. Гонка, время и мигание остаются раз в секунду", "Speedometer updates per second", "How many times a second the top bar refreshes speed, gear and rpm. 1 - as in the original: once a second. Race, time and blinking stay once a second"),
 });
 
 // Кнопки сброса камеры стоят под первыми двумя ползунками и сбрасывают именно их

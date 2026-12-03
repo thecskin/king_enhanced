@@ -46,6 +46,12 @@ struct HudSettings : config::Section<HudSettings, config::Scope::User> {
     static constexpr double kMapIconScaleMax = 3.0;
 
     CONFIG_FIELD(double, mapIconScale, 1.0, {.min = kMapIconScaleMin, .max = kMapIconScaleMax, .label = "Масштаб иконок карты", .tooltip = "Размер иконок и подписей карты относительно автоматического: на кадрах выше 1200 они растут с высотой кадра", .format = "%.2f"})
+
+    // Не выше частоты кадров: большее значение даёт то же, что обновление каждый кадр
+    static constexpr double kSpeedRateMin = 1.0;
+    static constexpr double kSpeedRateMax = 60.0;
+
+    CONFIG_FIELD(double, speedRate, 1.0, {.min = kSpeedRateMin, .max = kSpeedRateMax, .label = "Обновление спидометра, раз в секунду", .tooltip = "Сколько раз в секунду верхняя строка обновляет скорость, передачу и обороты. 1 - как в оригинале: раз в секунду. Гонка, время и мигание остаются раз в секунду", .format = "%.0f"})
 };
 
 extern HudSettings& gHudSettings;
