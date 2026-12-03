@@ -25,7 +25,7 @@ SINK_SC = ("slide_", "roll_drop_", "land_", "trailer_")
 
 
 def base(name):
-    return name.split("~")[0]
+    return name.split("~")[0].split("@")[0]
 
 
 def has(name, prefixes):
@@ -39,7 +39,11 @@ def names(bad, prefixes):
 def gate_fails(gate, name, m, bad):
     """Список (метрика, значение, предел) нарушений гейта в одном прогоне; None - сцена гейту не подлежит"""
     if "error" in m:
-        return [("error", m["error"], "")]
+        probe = dict(m)
+        probe.pop("error")
+        probe["group"] = m.get("group", "")
+        r = gate_fails(gate, name, {"contact": True}, [])
+        return None if r is None else [("error", m["error"], "")]
     b = base(name)
     if gate == "G1 shoot-up":
         if has(name, SCEN_PAIR + SCEN_WALL) and not base(name).startswith("spider_"):
@@ -94,7 +98,9 @@ def load(runs, tags):
     for t in tags:
         p = os.path.join(runs, t + ".json")
         if os.path.exists(p):
-            res.update(json.load(open(p)))
+            d = json.load(open(p))
+            sfx = "@" + t.rsplit("_s", 1)[1] if "_s33" in t or "_s100" in t else ""
+            res.update({k + sfx: v for k, v in d.items()})
     return res
 
 
@@ -166,6 +172,12 @@ def cmd_report(a):
                     continue
                 stem, mode = bn.rsplit("_m", 1)
                 if g.startswith("G10a") and stem in ("tip_r65", "trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10", "roll_drop_100_20") and "min_up_A" in m:
+                    rm = ref.get(name) if ref else None
+                    if rm and "min_up_A" in rm["metrics"] and b != a.ref:
+                        n += 1
+                        if m["min_up_A"] > rm["metrics"]["min_up_A"] + ROLL_REL:
+                            f += 1
+                            detail.append((g, b, name, [("min_up vs main", round(m["min_up_A"], 2), round(rm["metrics"]["min_up_A"] + ROLL_REL, 2))]))
                     r0 = res.get(stem + var)
                     if r0 and "min_up_A" in r0["metrics"]:
                         n += 1
