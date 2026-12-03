@@ -392,6 +392,8 @@ public:
     bool HasItemContact();
     // То же, и нормаль контакта не опорная (не сверху и не снизу).
     bool HasLateralItemContact();
+    // Тело скользит или лежит на ровной земле, и под-шаги сошлись: остаток кадра пренебрежимо мал.
+    bool IsSlidingOnGroundConverged() const;
     // Убрать из mStepTranslation ход внутрь соседей, задетых под-шагами этого шага.
     void ExcludeStepIntoItemContacts();
     // Точка, к которой прикладывается гладкий удар о мир по mLastContact.

@@ -16,4 +16,6 @@ inline constexpr float frontalNormalCos      = 0.95f;
 inline constexpr float frontalFullCos        = 0.985f;
 inline constexpr float frontalWallProbeReach = 0.3f;
 inline constexpr float overturnedSweepLift   = 0.03f;
+inline constexpr float convergedStepShare    = 0.005f; // остаток кадра, меньше которого шаг считается доведённым
+inline constexpr float flatGroundNormalZ     = 0.9f;   // нормаль ровной земли: ниже - стена или скат
 } // namespace ItemWallConst
