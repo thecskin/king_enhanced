@@ -80,7 +80,10 @@ def run_batch(args, tag, idx, batch):
 
 
 def select(args):
-    sc = scenes.gate_build(tuple(args.variants), args.modes) if args.gate else scenes.build()
+    if getattr(args, "cars", False) or getattr(args, "walls", False):
+        sc = scenes.car_build(tuple(args.variants), args.walls)
+    else:
+        sc = scenes.gate_build(tuple(args.variants), args.modes) if args.gate else scenes.build()
     if args.only:
         sc = [s for s in sc if any(o in s["name"] for o in args.only)]
     return sc
@@ -194,6 +197,8 @@ def main():
     r.add_argument("--only", nargs="*")
     r.add_argument("--gate", action="store_true", help="сцены гейтов KE127 (scenes.GATE_SCENES) с вариантами --variants")
     r.add_argument("--modes", action="store_true", help="сцены режимов поверхности (лёгкая машина, BMW) вместо основного набора")
+    r.add_argument("--cars", action="store_true", help="сцены для настоящей машины игрока (scenes.CAR_SCENES): ровная земля и асфальт")
+    r.add_argument("--walls", action="store_true", help="стены и склоны для тяжёлой машины (scenes.WALL_SCENES)")
     r.add_argument("--variants", nargs="+", type=int, default=[0, 1, 2])
     r.set_defaults(fn=cmd_run)
     q = sub.add_parser("report")

@@ -13,7 +13,11 @@ Y0 = -4520.0
 TUNNEL = (-3139.7, -2635.0, 8.6, -161)
 # Каньон ac_037: крутая скальная стена сбоку от дороги (KE66 places W2)
 CANYON = (15.8, -2366.6, 189.6, 135)
-PLACES = {"tunnel": TUNNEL, "canyon": CANYON}
+# Асфальт KE134: прямая и поворот дороги (x, y, z, курс), найдены roadscan.py по журналу команды phys roadscan
+ROAD_STR = (-2853.5, -4595.0, 20.0, 0)    # начало прямой, 3.5 м левее оси (комната ap_018), курс на +y
+ROAD_CURVE = (-2863.6, -4463.5, 20.0, 29)  # середина поворота, 3 м левее оси (комната ap_019), курс дороги 29 градусов
+ROAD = (-2850.0, -4545.0, 20.0, 0)
+PLACES = {"tunnel": TUNNEL, "canyon": CANYON, "road": ROAD}
 X1 = TUNNEL[0]
 Y1 = TUNNEL[1]
 
@@ -115,6 +119,20 @@ def build():
     sc.append(dict(name="spider_slope_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,maxnz=0.8,mind=2,dist=1.0,speed=%s,ang=0,drive=4" % (CANYON[0], CANYON[1], ms(30)), secs=10, va=ms(30), place="canyon"))
     sc.append(dict(name="spider_tunnel_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=0,drive=4" % (X1, Y1, ms(30)), secs=10, va=ms(30), place="tunnel"))
     sc.append(dict(name="spider_tunnel_pitch_30", group="wall", cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=1.0,speed=%s,ang=0,pitch=15,drive=4" % (X1, Y1, ms(30)), secs=10, va=ms(30), place="tunnel"))
+    # KE132: боковое скольжение на скорости (прижим скоростью и поворот на скорости)
+    for sp, v in ((30, 8), (50, 8), (50, 12)):
+        sc.append(dict(name="fast_s%d_v%d" % (sp, v), group="roll",
+                       cmd="drop,x=%s,y=%s,yaw=0,h=0.55,speed=%d,vlat=%d,roll=0" % (X0, Y0, sp, v), secs=8, va=v))
+    # KE134: боковое скольжение на настоящем асфальте (дорога шириной 14 м в модуле ap, ShapeParams::mParam 1): прямая 90 м
+    # вдоль +y и за ней левый поворот на 58 градусов (roadscan.py по журналу команды phys roadscan). Курс сцены - курс дороги
+    # (fixyaw: варианты сдвигают место, курс не меняют). Положительный vlat - вправо, на внешнюю сторону поворота
+    for name, x, y, yaw, sp, v in (("str_vlat_8", ROAD_STR[0], ROAD_STR[1], ROAD_STR[3], 0, 8), ("str_vlat_12", ROAD_STR[0], ROAD_STR[1], ROAD_STR[3], 0, 12),
+                                   ("str_vlat_16", ROAD_STR[0], ROAD_STR[1], ROAD_STR[3], 0, 16), ("str_s30_v8", ROAD_STR[0], ROAD_STR[1], ROAD_STR[3], 30, 8),
+                                   ("str_s50_v8", ROAD_STR[0], ROAD_STR[1], ROAD_STR[3], 50, 8), ("str_s50_v12", ROAD_STR[0], ROAD_STR[1], ROAD_STR[3], 50, 12),
+                                   ("cur_vlat_12", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 0, 12), ("cur_s20_v8", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 20, 8),
+                                   ("cur_s30_v8", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 30, 8), ("cur_s30_v12", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 30, 12)):
+        sc.append(dict(name="asph_" + name, group="roll", place="road", fixyaw=True,
+                       cmd="drop,x=%s,y=%s,yaw=%s,h=0.55,speed=%d,vlat=%d,roll=0" % (x, y, yaw, sp, v), secs=6, va=v))
     # опрокидывание: машина падает на землю с креном R без вращения; на каком крене она ещё встаёт на колёса, а на каком валится на бок
     for r in (50, 65, 80):
         sc.append(dict(name="tip_r%d" % r, group="roll", cmd="drop,x=%s,y=%s,yaw=0,h=0.9,speed=0,roll=%d" % (X0, Y0, r), secs=8, va=0.0))
@@ -141,6 +159,11 @@ GATE_SCENES = (
     "trip_vlat_8", "trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10",
     "land_h4.0_s0_p0_r0", "land_h2.0_s15_p12_r0", "tip_r50", "tip_r65", "tip_r80")
 MODE_SCENES = tuple("%s_m%d" % (n, m) for n in ("trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10", "roll_drop_100_20", "spider_rock_30", "spider_tunnel_30", "climb_pitch30_72", "tip_r65") for m in (1, 2))
+# KE134: набор для проверки настоящей машины игрока (--cars): сцены KE132 на ровной земле, те же на асфальте, стены
+CAR_SCENES = ("trip_vlat_8", "trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10", "fast_s30_v8", "fast_s50_v8", "fast_s50_v12",
+              "asph_str_vlat_8", "asph_str_vlat_12", "asph_str_vlat_16", "asph_str_s30_v8", "asph_str_s50_v8", "asph_str_s50_v12",
+              "asph_cur_vlat_12", "asph_cur_s20_v8", "asph_cur_s30_v8", "asph_cur_s30_v12")
+WALL_SCENES = ("spider_rock_30", "spider_slope_30", "spider_tunnel_30", "spider_tunnel_pitch_30", "climb_pitch30_72", "climb_lift_40", "wall_90deg_40")
 # Отклонения варианта k (k=1, 2): множитель скорости, сдвиг, поворот в градусах, сдвиг места в м
 VARIANTS = {1: (0.9, 0.6, 3, (3.0, 2.0)), 2: (1.1, -0.6, -3, (-3.0, -2.0))}
 
@@ -166,7 +189,8 @@ def vary(sc, k):
     elif verb == "drop":
         kv["x"] = str(round(float(kv["x"]) + dx, 1))
         kv["y"] = str(round(float(kv["y"]) + dy, 1))
-        kv["yaw"] = str(float(kv.get("yaw", 0)) + 5 * dang)
+        if not sc.get("fixyaw"):
+            kv["yaw"] = str(float(kv.get("yaw", 0)) + 5 * dang)
         for key in ("speed", "vlat"):
             if key in kv:
                 kv[key] = str(round(float(kv[key]) * mult, 2))
@@ -175,6 +199,12 @@ def vary(sc, k):
         if key in out and isinstance(out[key], (int, float)):
             out[key] = round(out[key] * mult, 2)
     return out
+
+
+def car_build(variants=(0, 1, 2), walls=False):
+    """Сцены проверки машины игрока (CAR_SCENES, с walls - WALL_SCENES) с вариантами"""
+    base = {s["name"]: s for s in build()}
+    return [vary(base[n], k) for n in (WALL_SCENES if walls else CAR_SCENES) for k in variants]
 
 
 def gate_build(variants=(0, 1, 2), modes=False):
@@ -186,7 +216,7 @@ def gate_build(variants=(0, 1, 2), modes=False):
 def batches(scenes, per_batch=8):
     """Пачки по месту: одна загрузка игры и один переезд на пачку"""
     out = []
-    for place in ("depot", "tunnel", "canyon"):
+    for place in ("depot", "tunnel", "canyon", "road"):
         group = [s for s in scenes if s.get("place", "depot") == place]
         out += [group[i:i + per_batch] for i in range(0, len(group), per_batch)]
     return out

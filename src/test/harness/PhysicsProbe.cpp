@@ -1,13 +1,17 @@
 #include "test/harness/PhysicsProbe.h"
 
 #include "core/GameClock.h"
+#include "game/ai/AiNameIndex.h"
 #include "game/blocks/BlockContainer.h"
 #include "game/blocks/BlockRoom.h"
 #include "game/blocks/collision/ColPoint.h"
+#include "game/blocks/collision/ShapeParams.h"
 #include "game/core/TheGame.h"
 #include "game/items/MovingBox.h"
 #include "game/items/MovingItem.h"
 #include "game/items/TreeBox.h"
+#include "game/road/LocalRoadParameters.h"
+#include "game/road/Road.h"
 #include "game/tasks/TaskManager.h"
 #include "game/tasks/viewer/OrbitCamera.h"
 #include "game/tasks/viewer/Viewer.h"
@@ -226,6 +230,17 @@ float GroundZ(Vehicle* v, BlockBase* room, float x, float y, float refZ, float f
     return Probe(v, room, top, bot, &q) ? q.mHitPoint.z : fallback;
 }
 
+// Параметр поверхности под точкой (ShapeParams::mParam: 1 и 5 - асфальт для режима BMW M5), -1 - нет
+int SurfaceParam(Vehicle* v, BlockBase* room, float x, float y, float refZ) {
+    ColPoint q;
+    const Vector3 top = {x, y, refZ + kProbeUp};
+    const Vector3 bot = {x, y, refZ - kProbeDown};
+    if (!Probe(v, room, top, bot, &q)) {
+        return -1;
+    }
+    return q.mHitShapeParams ? q.mHitShapeParams->mParam : -2;
+}
+
 // Разброс высоты земли в квадрате вокруг (x, y): ровная площадка - до нескольких см
 void LogFlatness(Vehicle* v, BlockBase* room, float x, float y, float refZ) {
     float lo = kLargeValue;
@@ -431,6 +446,28 @@ void RunFlatMap(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p,
     }
 }
 
+// Дороги вокруг машины: на сетке r/step точка дороги ближе всего к узлу сетки - дорога, сегмент, курс касательной,
+// ширина, комната, параметр поверхности под осью. Строки "roadscan" в журнал; кривизну и прямые ищет roadscan.py
+void RunRoadScan(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FILE* log, uint32 game) {
+    const float r    = p.Get("r", 200.0f);
+    const float step = p.Get("step", 10.0f);
+    for (float gy = cur.pos.y - r; gy <= cur.pos.y + r; gy += step) {
+        for (float gx = cur.pos.x - r; gx <= cur.pos.x + r; gx += step) {
+            PositionId pos = GetPositionIdFromVecF({gx, gy, cur.pos.z});
+            if (!pos.IsRoadIdValid()) {
+                continue;
+            }
+            LocalRoadParameters rp;
+            GetRoadParameters(pos, &rp);
+            const Vector3 c     = GetCoordinatesByPosId(pos);
+            const Vector3 t     = GetRoadTangent(pos);
+            BlockBase* const rm = rp.mRoomName ? BlockContainer::FindBlockByName(nullptr, rp.mRoomName) : nullptr;
+            const int surf      = SurfaceParam(v, rm ? rm : room, c.x, c.y, c.z);
+            fprintf(log, "roadscan g%u road %d seg %d vec %d t %.3f x %.2f y %.2f z %.2f hdg %.1f width %.1f room %s surf %d\n", game, pos.mRoadId, pos.mSegmentId, pos.mVectorId, pos.mT, c.x, c.y, c.z, std::atan2(-static_cast<double>(t.x), static_cast<double>(t.y)) / kDegToRad, rp.mRoadWidth, rp.mRoomName ? rp.mRoomName : "?", surf);
+        }
+    }
+}
+
 // Все машины мира: класс, масса, расстояние до игрока, есть ли прицеп
 void RunVehicles(Vehicle* v, const Matrix& cur, FILE* log, uint32 game) {
     for (DoubleLinkedNode* t = gTheGame->mTaskManager.mOwnedTasks; t; t = t->mNext) {
@@ -458,6 +495,7 @@ void RunDrop(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FI
     const Vector3 pos = {x, y, gz + p.Get("h", 1.0f)};
     EvacuateOthers(v, room, x, y, cur.pos.z, nullptr, nullptr);
     LogFlatness(v, room, x, y, cur.pos.z);
+    Event("surf", "-", "-", {x, y, gz}, gZeroVector, static_cast<float>(SurfaceParam(v, room, x, y, cur.pos.z)), 0.0f);
     Place(v, room, pos, yaw, p.Get("pitch", 0.0f) * kDegToRad, p.Get("roll", 0.0f) * kDegToRad, vel, om, p.Get("snap", 0.0f) > 0.5f);
     fprintf(log, "phys g%u %s placed %.2f %.2f %.2f ground %.2f\n", game, gRec.mScene.c_str(), pos.x, pos.y, pos.z, gz);
 }
@@ -728,6 +766,11 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
     bool ok = true;
     if (p.mName == "scan") {
         RunScan(v, room, cur, p, log, frame);
+        gRec.mOn = false;
+        return;
+    }
+    if (p.mName == "roadscan") {
+        RunRoadScan(v, room, cur, p, log, frame);
         gRec.mOn = false;
         return;
     }
