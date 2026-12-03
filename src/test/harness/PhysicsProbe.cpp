@@ -143,6 +143,13 @@ Vehicle* gB {};
 Vehicle* gC {};
 MovingBox* gItem {};
 
+// Кучи машин (verb pile) и проверка "мир внутри кузова" (inside=1): тела сцены, о которых Tick пишет строки P<i>
+constexpr int kMaxPile = 24;
+Vehicle* gPile[kMaxPile];
+int gPileCount;
+bool gPileNanSeen;
+bool gInsideCheck;
+
 Vehicle* PlayerVehicle() {
     return gViewerInstance ? gViewerInstance->mAttachedVehicle : nullptr;
 }
@@ -492,7 +499,10 @@ void RunDrop(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FI
     const Vector3 dir = {-std::sin(yaw), std::cos(yaw), 0.0f};
     const Vector3 vel = {dir.x * speed + std::cos(yaw) * vlat, dir.y * speed + std::sin(yaw) * vlat, p.Get("vz", 0.0f)};
     const Vector3 om  = {p.Get("wx", 0.0f), p.Get("wy", 0.0f), p.Get("spin", 0.0f)};
-    const Vector3 pos = {x, y, gz + p.Get("h", 1.0f)};
+    Vector3 pos       = {x, y, gz + p.Get("h", 1.0f)};
+    if (p.Has("z")) {
+        pos.z = p.Get("z", 0.0f);
+    }
     EvacuateOthers(v, room, x, y, cur.pos.z, nullptr, nullptr);
     LogFlatness(v, room, x, y, cur.pos.z);
     Event("surf", "-", "-", {x, y, gz}, gZeroVector, static_cast<float>(SurfaceParam(v, room, x, y, cur.pos.z)), 0.0f);
@@ -733,6 +743,258 @@ bool RunPair(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FI
     return true;
 }
 
+// Тонкие преграды у дорог: на каждом узле дороги (сетка r/step, как у roadscan) из оси в обе стороны горизонтальные пробы на
+// высотах 0.3 и 0.8 м; для попадания с почти вертикальной нормалью - обратная проба из точки за ним: толщина = расстояние между
+// первым и обратным попаданием (-1 - обратной стороны нет). Строки "railscan" в журнал
+void RunRailScan(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FILE* log, uint32 game) {
+    const float r     = p.Get("r", 200.0f);
+    const float step  = p.Get("step", 10.0f);
+    const float reach = p.Get("reach", 14.0f);
+    for (float gy = cur.pos.y - r; gy <= cur.pos.y + r; gy += step) {
+        for (float gx = cur.pos.x - r; gx <= cur.pos.x + r; gx += step) {
+            PositionId pos = GetPositionIdFromVecF({gx, gy, cur.pos.z});
+            if (!pos.IsRoadIdValid()) {
+                continue;
+            }
+            LocalRoadParameters rp;
+            GetRoadParameters(pos, &rp);
+            const Vector3 c = GetCoordinatesByPosId(pos);
+            const Vector3 t = GetRoadTangent(pos);
+            const float tl  = std::sqrt(t.x * t.x + t.y * t.y);
+            if (tl < 1e-3f) {
+                continue;
+            }
+            const float lx      = -t.y / tl;
+            const float ly      = t.x / tl;
+            BlockBase* const rm = rp.mRoomName ? BlockContainer::FindBlockByName(nullptr, rp.mRoomName) : nullptr;
+            for (int side = -1; side <= 1; side += 2) {
+                for (const float h : {0.3f, 0.8f, 1.6f}) {
+                    const Vector3 f  = {c.x, c.y, c.z + h};
+                    const Vector3 to = {f.x + lx * side * reach, f.y + ly * side * reach, f.z};
+                    ColPoint q;
+                    if (!Probe(v, rm ? rm : room, f, to, &q)) {
+                        continue;
+                    }
+                    const float d   = std::sqrt((q.mHitPoint.x - f.x) * (q.mHitPoint.x - f.x) + (q.mHitPoint.y - f.y) * (q.mHitPoint.y - f.y));
+                    float thick     = -1.0f;
+                    const Vector3 b = {q.mHitPoint.x + lx * side * 1.5f, q.mHitPoint.y + ly * side * 1.5f, f.z};
+                    ColPoint q2;
+                    if (Probe(v, rm ? rm : room, b, f, &q2)) {
+                        thick = std::sqrt((q2.mHitPoint.x - q.mHitPoint.x) * (q2.mHitPoint.x - q.mHitPoint.x) + (q2.mHitPoint.y - q.mHitPoint.y) * (q2.mHitPoint.y - q.mHitPoint.y));
+                    }
+                    fprintf(log, "railscan g%u road %d seg %d x %.2f y %.2f z %.2f hdg %.1f width %.1f side %d h %.1f dist %.2f nz %.3f hz %.2f thick %.2f room %s\n", game, pos.mRoadId, pos.mSegmentId, c.x, c.y, c.z, std::atan2(-static_cast<double>(t.x), static_cast<double>(t.y)) / kDegToRad, rp.mRoadWidth, side, h, d, q.mHitNormal.z, q.mHitPoint.z, thick, rp.mRoomName ? rp.mRoomName : "?");
+                }
+            }
+        }
+    }
+}
+
+// Сечение преграды: вдоль направления dir (градусы, курс как у wall) от точки (x, y) шаг du на длину len: на каждой точке
+// вертикальная проба сверху вниз (поверхность, на которую можно встать) и горизонтальные пробы поперёк (по нормали к dir)
+// на высотах z0 + k*dh. Строки "xsec" в журнал
+void RunXsec(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FILE* log, uint32 game) {
+    const float x   = p.Get("x", cur.pos.x);
+    const float y   = p.Get("y", cur.pos.y);
+    const float a   = p.Get("dir", 0.0f) * kDegToRad;
+    const float len = p.Get("len", 8.0f);
+    const float du  = p.Get("du", 0.25f);
+    const float z0  = p.Get("z", cur.pos.z);
+    const float top = p.Get("top", 4.0f);
+    const float dx  = -std::sin(a);
+    const float dy  = std::cos(a);
+    for (float u = -len; u <= len + 1e-3f; u += du) {
+        const float px = x + dx * u;
+        const float py = y + dy * u;
+        ColPoint q;
+        const Vector3 f = {px, py, z0 + top};
+        const Vector3 t = {px, py, z0 - 6.0f};
+        if (Probe(v, room, f, t, &q)) {
+            fprintf(log, "xsec g%u u %.2f down z %.3f nz %.3f\n", game, u, q.mHitPoint.z - z0, q.mHitNormal.z);
+        } else {
+            fprintf(log, "xsec g%u u %.2f down none\n", game, u);
+        }
+    }
+}
+
+// Горизонтальные пробы на высотах от z до z + hmax шагом dh: из точки (x, y) в направлении dir, длина len
+void RunHScan(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FILE* log, uint32 game) {
+    const float x   = p.Get("x", cur.pos.x);
+    const float y   = p.Get("y", cur.pos.y);
+    const float a   = p.Get("dir", 0.0f) * kDegToRad;
+    const float len = p.Get("len", 12.0f);
+    const float z0  = p.Get("z", cur.pos.z);
+    for (float h = p.Get("h0", 0.1f); h <= p.Get("hmax", 3.0f) + 1e-3f; h += p.Get("dh", 0.2f)) {
+        const Vector3 f = {x, y, z0 + h};
+        const Vector3 t = {x - std::sin(a) * len, y + std::cos(a) * len, z0 + h};
+        ColPoint q;
+        if (Probe(v, room, f, t, &q)) {
+            const float d = std::sqrt((q.mHitPoint.x - x) * (q.mHitPoint.x - x) + (q.mHitPoint.y - y) * (q.mHitPoint.y - y));
+            ColPoint q2;
+            const float nx  = q.mHitNormal.x;
+            const float ny  = q.mHitNormal.y;
+            const Vector3 b = {q.mHitPoint.x - std::sin(a) * 1.0f, q.mHitPoint.y + std::cos(a) * 1.0f, f.z};
+            float thick     = -1.0f;
+            if (Probe(v, room, b, f, &q2)) {
+                thick = std::sqrt((q2.mHitPoint.x - q.mHitPoint.x) * (q2.mHitPoint.x - q.mHitPoint.x) + (q2.mHitPoint.y - q.mHitPoint.y) * (q2.mHitPoint.y - q.mHitPoint.y));
+            }
+            fprintf(log, "hscan g%u h %.2f dist %.3f n %.3f %.3f %.3f thick %.3f\n", game, h, d, nx, ny, q.mHitNormal.z, thick);
+        } else {
+            fprintf(log, "hscan g%u h %.2f none\n", game, h);
+        }
+    }
+}
+
+// Все ли числа тела конечны
+bool BodyFinite(const MovingItem* it) {
+    const Vector3& a = it->mPosMatrixA.pos;
+    const Vector3& b = it->mVelocity;
+    const Vector3& w = it->mAngularVelocity;
+    return std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(a.z) && std::isfinite(b.x) && std::isfinite(b.y) && std::isfinite(b.z) && std::isfinite(w.x) && std::isfinite(w.y) && std::isfinite(w.z);
+}
+
+// Куча машин: n тел (игрок и ближайшие машины трафика без тягачей и прицепов), seed - генератор.
+// mode 0: все в одном месте (круг rad, случайные курс и скорость до speed, поставлены без учёта соседей);
+// mode 1: кольцо радиуса rad, все едут к центру со скоростью speed (разброс курса jit градусов);
+// mode 2: стопка - тела друг над другом с шагом dz по высоте, курс случайный, скорость 0.
+// Тела держат заданную скорость до первого контакта только с hold=1 (по умолчанию ИИ трафика свободен).
+bool RunPile(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FILE* log, uint32 game) {
+    const int n       = std::min(kMaxPile, static_cast<int>(p.Get("n", 6.0f)));
+    const int mode    = static_cast<int>(p.Get("mode", 0.0f));
+    const float x     = p.Get("x", cur.pos.x);
+    const float y     = p.Get("y", cur.pos.y);
+    const float rad   = p.Get("rad", 4.0f);
+    const float speed = p.Get("speed", 8.0f);
+    const float jit   = p.Get("jit", 20.0f);
+    const float dz    = p.Get("dz", 1.6f);
+    uint32 rng        = static_cast<uint32>(p.Get("seed", 1.0f)) * 2654435761u + 12345u;
+    auto rnd          = [&]() {
+        rng = rng * 1664525u + 1013904223u;
+        return static_cast<float>((rng >> 8) & 0xFFFF) / 65535.0f;
+    };
+    gPileCount          = 0;
+    gPile[gPileCount++] = v;
+    // ближайшие машины трафика
+    while (gPileCount < n) {
+        Vehicle* best = nullptr;
+        float bestD2  = 1e12f;
+        for (DoubleLinkedNode* t = gTheGame->mTaskManager.mOwnedTasks; t; t = t->mNext) {
+            Vehicle* const c = dynamic_cast<Vehicle*>(t);
+            if (!c || dynamic_cast<Tractor*>(c) || dynamic_cast<Trailer*>(c)) {
+                continue;
+            }
+            bool used = false;
+            for (int i = 0; i < gPileCount; ++i) {
+                used = used || gPile[i] == c;
+            }
+            const float mass = c->mCarData ? c->mCarData->m_fMass : -1.0f;
+            if (used || mass > p.Get("maxm", 1e9f) || mass < p.Get("minm", 0.0f)) {
+                continue;
+            }
+            const Matrix cm = c->GetTaskPosMatrix();
+            const float d2  = (cm.pos.x - cur.pos.x) * (cm.pos.x - cur.pos.x) + (cm.pos.y - cur.pos.y) * (cm.pos.y - cur.pos.y);
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                best   = c;
+            }
+        }
+        if (!best) {
+            break;
+        }
+        gPile[gPileCount++] = best;
+    }
+    // остальные машины мира - на стоянку
+    int slot = 0;
+    for (DoubleLinkedNode* t = gTheGame->mTaskManager.mOwnedTasks; t; t = t->mNext) {
+        Vehicle* const c = dynamic_cast<Vehicle*>(t);
+        bool inPile      = false;
+        for (int i = 0; i < gPileCount; ++i) {
+            inPile = inPile || gPile[i] == c;
+        }
+        if (!c || inPile) {
+            continue;
+        }
+        const float px = x - kEvacuateDistance + kEvacuateStep * (slot++ % 18);
+        const float py = y + kEvacuateDistance;
+        const float gz = GroundZ(c, room, px, py, cur.pos.z, kLargeValue);
+        if (gz < kLargeValue) {
+            Place(c, room, {px, py, gz + kDefaultBodyHeight}, 0.0f, 0.0f, 0.0f, gZeroVector, gZeroVector);
+        }
+    }
+    LogFlatness(v, room, x, y, cur.pos.z);
+    const float gz0 = GroundZ(v, room, x, y, cur.pos.z, cur.pos.z);
+    for (int i = 0; i < gPileCount; ++i) {
+        float px   = x;
+        float py   = y;
+        float yaw  = rnd() * 360.0f;
+        float sp   = 0.0f;
+        float head = 0.0f;
+        if (mode == 0) {
+            const float a = rnd() * 6.2831853f;
+            const float d = std::sqrt(rnd()) * rad;
+            px            = x + std::cos(a) * d;
+            py            = y + std::sin(a) * d;
+            head          = rnd() * 360.0f;
+            sp            = rnd() * speed;
+        } else if (mode == 1) {
+            const float a = (i + rnd() * 0.3f) * 6.2831853f / gPileCount;
+            px            = x + std::cos(a) * rad;
+            py            = y + std::sin(a) * rad;
+            // курс к центру: направление (-sin yaw, cos yaw)
+            head = std::atan2(px - x, y - py) / kDegToRad + (rnd() - 0.5f) * 2.0f * jit;
+            sp   = speed * (0.7f + 0.6f * rnd());
+        } else {
+            px   = x + (rnd() - 0.5f) * 0.6f;
+            py   = y + (rnd() - 0.5f) * 0.6f;
+            head = rnd() * 360.0f;
+        }
+        yaw               = head;
+        const float gz    = mode == 2 ? gz0 : GroundZ(gPile[i], room, px, py, cur.pos.z, gz0);
+        const float pz    = gz + kDefaultBodyHeight + (mode == 2 ? dz * i : 0.0f);
+        const float ra    = yaw * kDegToRad;
+        const Vector3 vel = {-std::sin(ra) * sp, std::cos(ra) * sp, 0.0f};
+        Place(gPile[i], room, {px, py, pz}, ra, 0.0f, 0.0f, vel, gZeroVector, mode != 2);
+        if (p.Get("hold", 0.0f) > 0.5f) {
+            AddHold(gPile[i], vel);
+        }
+        fprintf(log, "phys g%u %s pile body %d mass %.0f at %.2f %.2f %.2f yaw %.0f speed %.1f\n", game, gRec.mScene.c_str(), i, gPile[i]->mCarData ? gPile[i]->mCarData->m_fMass : -1.0f, px, py, pz, yaw, sp);
+    }
+    gPileNanSeen = false;
+    gB           = gPileCount > 1 ? gPile[1] : nullptr;
+    gC           = gPileCount > 2 ? gPile[2] : nullptr;
+    return gPileCount > 1;
+}
+
+// Мир внутри кузова: пробы из центра к 8 углам и 4 серединам рёбер объёма кузова; попадание = поверхность мира между
+// центром и точкой на границе кузова, глубина - расстояние от попадания до границы
+void InsideCheck(Vehicle* v, const char* tag) {
+    BlockBase* const room  = v->GetTaskBlock();
+    const Matrix m         = v->GetTaskPosMatrix();
+    const float hl         = kHalfLength;
+    const float hw         = kHalfWidth;
+    const float hh         = 0.55f;
+    const float pts[12][3] = {{hl, hw, hh}, {hl, -hw, hh}, {-hl, hw, hh}, {-hl, -hw, hh}, {hl, hw, -hh * 0.3f}, {hl, -hw, -hh * 0.3f}, {-hl, hw, -hh * 0.3f}, {-hl, -hw, -hh * 0.3f}, {hl, 0, 0}, {-hl, 0, 0}, {0, hw, 0}, {0, -hw, 0}};
+    int hits               = 0;
+    float depth            = 0.0f;
+    Vector3 at             = m.pos;
+    Vector3 nrm            = gZeroVector;
+    for (const auto& q : pts) {
+        const Vector3 to = {m.pos.x + m.front.x * q[0] + m.right.x * q[1] + m.up.x * q[2], m.pos.y + m.front.y * q[0] + m.right.y * q[1] + m.up.y * q[2], m.pos.z + m.front.z * q[0] + m.right.z * q[1] + m.up.z * q[2]};
+        ColPoint c;
+        if (Probe(v, room, m.pos, to, &c)) {
+            const float d = std::sqrt((to.x - c.mHitPoint.x) * (to.x - c.mHitPoint.x) + (to.y - c.mHitPoint.y) * (to.y - c.mHitPoint.y) + (to.z - c.mHitPoint.z) * (to.z - c.mHitPoint.z));
+            ++hits;
+            if (d > depth) {
+                depth = d;
+                at    = c.mHitPoint;
+                nrm   = c.mHitNormal;
+            }
+        }
+    }
+    if (hits) {
+        Event("inside", tag, "-", at, nrm, depth, static_cast<float>(hits));
+    }
+}
+
 } // namespace
 
 void Command(const std::string& arg, FILE* log, uint32 frame, const std::string& outDir) {
@@ -758,6 +1020,8 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
     gHoldCount            = 0;
     gDrive                = Drive();
     gContactSeen          = false;
+    gPileCount            = 0;
+    gInsideCheck          = p.Get("inside", 0.0f) > 0.5f;
 
     if (v->mCarData) {
         const CarVBase* const cd = v->mCarData;
@@ -771,6 +1035,20 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
     }
     if (p.mName == "roadscan") {
         RunRoadScan(v, room, cur, p, log, frame);
+        gRec.mOn = false;
+        return;
+    }
+    if (p.mName == "xsec" || p.mName == "hscan") {
+        if (p.mName == "xsec") {
+            RunXsec(v, room, cur, p, log, frame);
+        } else {
+            RunHScan(v, room, cur, p, log, frame);
+        }
+        gRec.mOn = false;
+        return;
+    }
+    if (p.mName == "railscan") {
+        RunRailScan(v, room, cur, p, log, frame);
         gRec.mOn = false;
         return;
     }
@@ -802,6 +1080,8 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
         ok = gItem != nullptr;
     } else if (p.mName == "pair") {
         ok = RunPair(v, room, cur, p, log, frame);
+    } else if (p.mName == "pile") {
+        ok = RunPile(v, room, cur, p, log, frame);
     } else {
         fprintf(log, "phys g%u unknown %s\n", frame, arg.c_str());
         ok = false;
@@ -837,6 +1117,21 @@ void Tick(FILE* log, uint32 frame) {
     WriteRow("B", gB, gB ? gB->mCarData : nullptr);
     WriteRow("C", gC, gC ? gC->mCarData : nullptr);
     WriteRow("I", gItem, nullptr);
+    for (int i = 3; i < gPileCount; ++i) {
+        char tag[8];
+        snprintf(tag, sizeof(tag), "P%d", i);
+        WriteRow(tag, gPile[i], gPile[i]->mCarData);
+    }
+    for (int i = 0; i < gPileCount && !gPileNanSeen; ++i) {
+        if (!BodyFinite(gPile[i])) {
+            gPileNanSeen = true;
+            Event("nan", Tag(gPile[i]), "-", gPile[i]->mPosMatrixA.pos, gZeroVector, static_cast<float>(i), 0.0f);
+            fprintf(log, "phys g%u %s NAN in body %d\n", frame, gRec.mScene.c_str(), i);
+        }
+    }
+    if (gInsideCheck) {
+        InsideCheck(v, "A");
+    }
     for (Vehicle* o : {gA, gB}) {
         if (Tractor* const t = dynamic_cast<Tractor*>(o); t && t->mTrailer) {
             WriteRow(o == gA ? "TA" : "TB", t->mTrailer, t->mTrailer->mCarData);
@@ -900,6 +1195,11 @@ void WheelStop(const void* carData, int wheel, const Vector3& point, const Vecto
     char w[8];
     snprintf(w, sizeof(w), "w%d", wheel);
     Event("wheelstop", TagOfCarData(carData), w, point, normal, static_cast<float>(velBefore.Dot(normal)), static_cast<float>((velAfter - velBefore).Dot(normal)));
+}
+
+void SmoothSolve(int kind, const Vector3& point, const Vector3& normal, float v1, float v2) {
+    static const char* const names[] = {"smooth0", "smooth_arm0", "smooth_d0", "smooth_k", "smooth_e"};
+    Event(names[kind], "-", "-", point, normal, v1, v2);
 }
 
 void BudgetExhausted(const MovingItem* item) {

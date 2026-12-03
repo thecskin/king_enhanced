@@ -57,6 +57,9 @@ private:
 
 void WheelStop(const void* carData, int wheel, const Vector3& point, const Vector3& normal, const Vector3& velBefore, const Vector3& velAfter);
 void BudgetExhausted(const MovingItem* item);
+// Решатель гладкого удара: kind 1 - нулевое плечо (деление на ноль), 2 - обратная инерция по касательной <= 0 ("d<=0"),
+// 3 - отношение k вне [0, 1.01] или NaN, 4 - энергия после удара больше 1.01 энергии до (условия "FATAL" оригинала)
+void SmoothSolve(int kind, const Vector3& point, const Vector3& normal, float v1, float v2);
 // Удар, дошедший до урона кузову: hit - скорость удара (импульс / масса), severity - тяжесть для зон повреждений
 void Damage(const MovingItem* item, float hit, float severity);
 

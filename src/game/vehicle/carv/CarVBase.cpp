@@ -6194,6 +6194,11 @@ void PerformSmoothCollision(const Vector3* colPoint, const Vector3* colNormal, c
     // --- подготовка (плечо контакта, локальные оси, реактивная составляющая угл.момента) ---
     Vector3 arm          = *colPoint - bodyM->pos;
     float armLen         = (float)std::sqrt(arm.DotD(arm));
+#ifdef KING_TEST_HARNESS
+    if (!(armLen > 0.0)) {
+        KING_PHYS_PROBE(SmoothSolve(1, *colPoint, *colNormal, armLen, 0.0f));
+    }
+#endif
     Vector3 armN         = arm / armLen;
     Vector3 armLocal     = invBodyM->TransformDir(armN);
     Vector3 normLocal    = invBodyM->TransformDir(*colNormal);
@@ -6223,10 +6228,29 @@ void PerformSmoothCollision(const Vector3* colPoint, const Vector3* colNormal, c
             float halfMass      = mass * 0.5f;
             float impulseTerm   = linNormal * leverMass + angTanDot;
             float invInertiaTan = (float)(tanAxis.DotD(tanAxis / *invInertia) * 0.5); // dot*0.5 в double, одно округление во float
+#ifdef KING_TEST_HARNESS
+            if (!(invInertiaTan > 0.0f)) {
+                KING_PHYS_PROBE(SmoothSolve(2, *colPoint, *colNormal, invInertiaTan, 0.0f));
+            }
+#endif
             if (invInertiaTan > 0.0f) {
                 float quadB         = leverMass * impulseTerm * invInertiaTan;
                 float quadA         = invInertiaTan * leverMass * leverMass + halfMass;
                 float root          = quadB / quadA; // дискриминант всегда 0 -> оба корня равны
+#ifdef KING_TEST_HARNESS
+                {
+                    const float e0 = linNormal * linNormal * halfMass + angTanDot * angTanDot * invInertiaTan;
+                    const float k  = (quadA * e0 != 0.0f) ? (halfMass * invInertiaTan * impulseTerm * impulseTerm) / (quadA * e0) : 0.5f;
+                    if (!(k <= 1.01f) || k < 0.0f) {
+                        KING_PHYS_PROBE(SmoothSolve(3, *colPoint, *colNormal, k, e0));
+                    }
+                    const float angImp = impulseTerm - root * leverMass;
+                    const float e1     = root * root * halfMass + angImp * angImp * invInertiaTan;
+                    if (e0 > 0.0f && !(e1 / e0 <= 1.01f)) {
+                        KING_PHYS_PROBE(SmoothSolve(4, *colPoint, *colNormal, e1 / e0, e0));
+                    }
+                }
+#endif
                 float angImpulse    = impulseTerm - root * leverMass;
                 float normalImpulse = (root - linNormal) * mass;
                 if (normalImpulse > 0.0f) { // подрезка реактивного момента трением
