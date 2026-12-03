@@ -14,7 +14,7 @@ TUNNEL = (-3139.7, -2635.0, 8.6, -161)
 # Каньон ac_037: крутая скальная стена сбоку от дороги (KE66 places W2)
 CANYON = (15.8, -2366.6, 189.6, 135)
 # Асфальт KE134: прямая и поворот дороги (x, y, z, курс), найдены roadscan.py по журналу команды phys roadscan
-ROAD_STR = (-2853.5, -4595.0, 20.0, 0)    # начало прямой, 3.5 м левее оси (комната ap_018), курс на +y
+ROAD_STR = (-2853.5, -4588.0, 20.0, 0)    # прямая с отступом 9 м от её начала (край плитки дороги даёт ступеньку), 3.5 м левее оси (комната ap_018), курс на +y
 ROAD_CURVE = (-2863.6, -4463.5, 20.0, 29)  # середина поворота, 3 м левее оси (комната ap_019), курс дороги 29 градусов
 ROAD = (-2850.0, -4545.0, 20.0, 0)
 PLACES = {"tunnel": TUNNEL, "canyon": CANYON, "road": ROAD}
@@ -133,6 +133,16 @@ def build():
                                    ("cur_s30_v8", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 30, 8), ("cur_s30_v12", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 30, 12)):
         sc.append(dict(name="asph_" + name, group="roll", place="road", fixyaw=True,
                        cmd="drop,x=%s,y=%s,yaw=%s,h=0.55,speed=%d,vlat=%d,roll=0" % (x, y, yaw, sp, v), secs=6, va=v))
+    # KE134: поворот руля на скорости (настоящий ввод: keydown/keyup Left из сценария): прямая, потом поворот налево; руль
+    # влево с 0.3 с на 1.7 с, без газа (катится) и с газом (Up)
+    for sp in (20, 30, 40):
+        for tn, thr in (("", False), ("_up", True)):
+            keys = [(0.0, "keydown", "Up")] if thr else []
+            keys += [(0.3, "keydown", "Left"), (2.0, "keyup", "Left")]
+            if thr:
+                keys += [(2.5, "keyup", "Up")]
+            sc.append(dict(name="asph_turn_s%d%s" % (sp, tn), group="roll", place="road", fixyaw=True, keys=keys,
+                           cmd="drop,x=%s,y=%s,yaw=%s,h=0.55,speed=%d,vlat=0,roll=0" % (ROAD_STR[0] + 3.5, ROAD_STR[1], ROAD_STR[3], sp), secs=3, va=sp))
     # опрокидывание: машина падает на землю с креном R без вращения; на каком крене она ещё встаёт на колёса, а на каком валится на бок
     for r in (50, 65, 80):
         sc.append(dict(name="tip_r%d" % r, group="roll", cmd="drop,x=%s,y=%s,yaw=0,h=0.9,speed=0,roll=%d" % (X0, Y0, r), secs=8, va=0.0))
@@ -162,6 +172,7 @@ MODE_SCENES = tuple("%s_m%d" % (n, m) for n in ("trip_vlat_12", "trip_vlat_16", 
 # KE134: набор для проверки настоящей машины игрока (--cars): сцены KE132 на ровной земле, те же на асфальте, стены
 CAR_SCENES = ("trip_vlat_8", "trip_vlat_12", "trip_vlat_16", "trip_vlat_12_r10", "fast_s30_v8", "fast_s50_v8", "fast_s50_v12",
               "asph_str_vlat_8", "asph_str_vlat_12", "asph_str_vlat_16", "asph_str_s30_v8", "asph_str_s50_v8", "asph_str_s50_v12",
+              "asph_turn_s20", "asph_turn_s30", "asph_turn_s40", "asph_turn_s20_up", "asph_turn_s30_up", "asph_turn_s40_up",
               "asph_cur_vlat_12", "asph_cur_s20_v8", "asph_cur_s30_v8", "asph_cur_s30_v12")
 WALL_SCENES = ("spider_rock_30", "spider_slope_30", "spider_tunnel_30", "spider_tunnel_pitch_30", "climb_pitch30_72", "climb_lift_40", "wall_90deg_40")
 # Отклонения варианта k (k=1, 2): множитель скорости, сдвиг, поворот в градусах, сдвиг места в м

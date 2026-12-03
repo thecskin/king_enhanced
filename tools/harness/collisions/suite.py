@@ -45,10 +45,17 @@ def write_script(path, batch):
             lines.append("g%d goto %s %s %s %s" % (g, x, y, z, yaw))
             g += TRAVEL_STEP
         g += TRAVEL_STEP
-    for sc in batch:
+    for n, sc in enumerate(batch):
+        if n and sc.get("place") == "road":
+            # сцена на дороге: предыдущая могла кончиться за обочиной, вне загруженных проб земли - назад на место
+            x, y, z, yaw = scenes.PLACES["road"]
+            lines.append("g%d teleport %s %s %s %s" % (g, x, y, z, yaw))
+            g += 12
         cmd = sc["cmd"].replace(",x=", ",x=") + ",id=%s,secs=%s,fps=%s" % (sc["name"], sc["secs"], FPS)
         # id=... разбирается в команде как текст; фильтры maxm/minm уже в cmd
         lines.append("g%d phys %s" % (g, cmd))
+        for dt, verb, key in sc.get("keys", ()):
+            lines.append("g%d %s %s" % (g + int(dt * FPS), verb, key))
         g += int(sc["secs"] * FPS) + GAP
     lines.append("g%d quit" % g)
     open(path, "w").write("\n".join(lines) + "\n")
