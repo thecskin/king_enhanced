@@ -14,6 +14,7 @@
 #include "game/vehicle/Tractor.h"
 #include "game/vehicle/Trailer.h"
 #include "game/vehicle/Vehicle.h"
+#include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/carv/CarVBase.h"
 #include "math/Angles.h"
 #include "math/EngineAxes.h"
@@ -720,6 +721,10 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
     gDrive                = Drive();
     gContactSeen          = false;
 
+    if (v->mCarData) {
+        const CarVBase* const cd = v->mCarData;
+        fprintf(log, "car g%u mass %.0f tech %s mode %d\n", frame, cd->m_fMass, gVehicleNodes[v->mTechId].mCarNode ? gVehicleNodes[v->mTechId].mCarNode->mName : "?", cd->mCabState.mSurfaceMode);
+    }
     bool ok = true;
     if (p.mName == "scan") {
         RunScan(v, room, cur, p, log, frame);

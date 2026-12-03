@@ -65,6 +65,8 @@ def run_batch(args, tag, idx, batch):
            "--exe", os.path.abspath(args.exe), "--game-dir", args.game_dir, "--runs-dir", runs, "--timeout", str(args.timeout)]
     if args.settings:
         cmd += ["--settings", args.settings]
+    if args.car:
+        cmd += ["--car", args.car]
     if args.dev:
         cmd += ["--dev", os.path.abspath(args.dev)]
     text = " ".join(shlex.quote(c) for c in cmd)
@@ -181,6 +183,7 @@ def main():
     r.add_argument("--runs-dir", default="build-harness/runs/collisions")
     r.add_argument("--game-dir", default=os.environ.get("KING_GAME_DIR", ""))
     r.add_argument("--settings")
+    r.add_argument("--car", help="машина игрока (KING_HARNESS_CAR): имя записи evehicles.sch или узла техники, например BmwM5")
     r.add_argument("--dev", help="папка с config/dev/*.json для прогона (параметры физики)")
     r.add_argument("--api", default="d3d11", choices=("d3d11", "gl"))
     r.add_argument("--step", type=int, default=16, help="шаг кадра харнесса, мс (16 - 62.5 кадра/с)")

@@ -47,4 +47,10 @@ std::string MapOutputFile(const char* fileName);
 // Имя записи для воспроизведения вместо выбранной в меню
 const char* OverrideReplayName(const char* name);
 
+// Машина игрока в новой игре (KING_HARNESS_CAR=<имя>): имя записи evehicles.sch (BMW_M5_1), узла техники (BmwM5) или
+// отображаемое, без учёта регистра; игрок создаётся обычным путём (gLiveVehicleName -> VehicleOrders -> Vehicle), так что
+// масса, tech, модель и режим поверхности настоящие. Без переменной возвращает name. KING_HARNESS_CAR=list печатает
+// реестр в stderr
+const char* OverrideLiveVehicle(const char* name);
+
 } // namespace harness

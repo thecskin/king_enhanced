@@ -1,8 +1,14 @@
 #include "test/harness/HarnessHooks.h"
 
+#include "game/ai/EVehicle.h"
+#include "game/scheme/SchemeSymbol.h"
+#include "game/vehicle/VehicleGlobals.h"
+#include "game/vehicle/tech/TechData.h"
 #include "test/harness/TestHarness.h"
 
 #include <SDL3/SDL.h>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace harness {
@@ -92,6 +98,47 @@ std::string MapOutputFile(const char* fileName) {
 const char* OverrideReplayName(const char* name) {
     const std::string& replay = TestHarness::Get().GetReplayName();
     return replay.empty() ? name : replay.c_str();
+}
+
+const char* OverrideLiveVehicle(const char* name) {
+    const char* const want = getenv("KING_HARNESS_CAR");
+    if (!want || !*want || !TestHarness::Get().IsActive()) {
+        return name;
+    }
+    auto text   = [](const std::vector<char>& v) { return v.empty() ? "" : v.data(); };
+    auto scheme = [](const EVehicle* rec) {
+        SchemeValue value             = rec->mSchemeName;
+        const SchemeSymbol* const sym = static_cast<const SchemeSymbol*>(value.Deref());
+        return sym && sym->GetName() ? sym->GetName() : "";
+    };
+    const bool list        = SDL_strcasecmp(want, "list") == 0;
+    const EVehicle* byTech = nullptr;
+    const EVehicle* byShow = nullptr;
+    for (const EVehicle* rec : gEVehicles) {
+        if (list) {
+            const float mass = rec->mTechIndex >= 0 ? gTechData[rec->mTechIndex].mMass : -1.0f;
+            fprintf(stderr, "harness car: scheme %s tech %s kind %d mass %.0f name %s\n", scheme(rec), text(rec->mTechName), rec->mKind, mass, text(rec->mDisplayName));
+            continue;
+        }
+        if (SDL_strcasecmp(scheme(rec), want) == 0) {
+            fprintf(stderr, "harness car: %s (scheme name)\n", scheme(rec));
+            return scheme(rec);
+        }
+        if (!byTech && SDL_strcasecmp(text(rec->mTechName), want) == 0) {
+            byTech = rec;
+        }
+        if (!byShow && SDL_strcasecmp(text(rec->mDisplayName), want) == 0) {
+            byShow = rec;
+        }
+    }
+    if (const EVehicle* const rec = byTech ? byTech : byShow) {
+        fprintf(stderr, "harness car: %s -> %s\n", want, scheme(rec));
+        return scheme(rec);
+    }
+    if (!list) {
+        fprintf(stderr, "harness car: %s not found (KING_HARNESS_CAR=list prints the registry)\n", want);
+    }
+    return name;
 }
 
 } // namespace harness

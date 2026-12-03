@@ -142,6 +142,8 @@ def run(args):
         env['KING_HARNESS_MAGENTA'] = '1'
     if args.save_frames:
         env['KING_HARNESS_SAVEFRAMES'] = args.save_frames
+    if args.car:
+        env['KING_HARNESS_CAR'] = args.car
     if args.step is not None:
         env['KING_HARNESS_STEP'] = str(args.step)
     if args.heap_fill is not None:
@@ -193,6 +195,7 @@ def make_parser():
     p.add_argument('--replay', help='имя записи (без .tr) для воспроизведения')
     p.add_argument('--ui', action='store_true', help='слой imgui (окно настроек графики, отладка) - в кадре игры и в снимках')
     p.add_argument('--magenta', action='store_true', help='пурпурная заливка начала кадра и журнал очисток')
+    p.add_argument('--car', help='машина игрока в новой игре: имя записи evehicles.sch, узла техники (BmwM5) или "list"')
     p.add_argument('--save-frames', help='кадры от начала игры в PNG: "a-b,c"')
     p.add_argument('--step', type=int, help='шаг кадра игры в мс (по умолчанию 33)')
     p.add_argument('--heap-fill', type=int, help='байт заливки памяти из operator new (0..255): неинициализированное читается одинаково')
