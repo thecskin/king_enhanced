@@ -26,14 +26,25 @@ HL, HW, HH = 2.3, 0.95, 0.55  # полуразмеры кузова игрока
 
 
 def gen_rail():
+    """Посадка кузова на ограждение сверху со всеми углами выше дороги и склона (старт внутри склона за ограждением - не сцена: см. clean_start)"""
     out = ["!tp|300|" + RAIL_TP]
-    for th in (0, 45, 90, 135):
-        for s in (-0.6, 0.0, 0.6):
-            for h in (1.2, 2.5):
-                for sp in (0, 10):
+    for th in (45, 90, 135, 270):
+        for s in (0.0, 0.6, 1.2):
+            for h in (3.0, 3.6):
+                for mo in (0, 1):
+                    yaw = -45 + th
+                    a = math.radians(yaw)
+                    f = (-math.sin(a), math.cos(a))
+                    r = (math.cos(a), math.sin(a))
+                    sp = vl = 0.0
+                    vz = 0
+                    if mo:  # 6 м/с к ограждению (-N) и вниз 3 м/с
+                        sp = round(-6 * (f[0] * RAIL_N[0] + f[1] * RAIL_N[1]), 2)
+                        vl = round(-6 * (r[0] * RAIL_N[0] + r[1] * RAIL_N[1]), 2)
+                        vz = -3
                     x = RAIL_P0[0] + RAIL_N[0] * s
                     y = RAIL_P0[1] + RAIL_N[1] * s
-                    out.append("rail_t%d_s%+.1f_h%.1f_v%d|5|drop,x=%.2f,y=%.2f,z=%.2f,yaw=%d,speed=%d,vlat=0,inside=1,snap=0,hold=0" % (th, s, h, sp, x, y, RAIL_Z0 + h, -45 + th, sp))
+                    out.append("rail_c_t%d_s%+.1f_h%.1f_m%d|5|drop,x=%.2f,y=%.2f,z=%.2f,yaw=%d,speed=%s,vlat=%s,vz=%d,inside=1,snap=0,hold=0" % (th, s, h, mo, x, y, RAIL_Z0 + h, yaw, sp, vl, vz))
     # подъезд к ограждению с дороги (тот же кузов, курс на ограждение): проход через плоскость, а не посадка поперёк
     for yaw in (-135, -105, -165):
         for sp in (5, 10, 20):
@@ -61,6 +72,23 @@ def gen_pile(seeds=6):
     return out
 
 
+def clean_start(f, hl=HL, hw=HW):
+    """Все углы кузова в начале сцены над дорогой и над склоном за ограждением (склон: z = 1.5 + 0.61 (d - 1) над дорогой при d >= 1 м за плоскостью)"""
+    px, py, pz = float(f["px"]), float(f["py"]), float(f["pz"])
+    fx, fy = float(f["fx"]), float(f["fy"])
+    rx, ry = fy, -fx
+    worst = 99.0
+    for sf in (-1, 1):
+        for sr in (-1, 1):
+            for dz in (-0.9, 0.6):
+                cx = px + fx * sf * hl + rx * sr * hw
+                cy = py + fy * sf * hl + ry * sr * hw
+                d = -((cx - RAIL_P0[0]) * RAIL_N[0] + (cy - RAIL_P0[1]) * RAIL_N[1])
+                if d >= 1.0:
+                    worst = min(worst, (pz + dz - RAIL_Z0) - (1.5 + 0.613 * (d - 1.0)))
+    return worst > 0.05
+
+
 def load(d):
     rows = collections.defaultdict(lambda: collections.defaultdict(list))
     for r in csv.DictReader(open(os.path.join(d, "phys.csv"))):
@@ -72,7 +100,7 @@ def load(d):
 
 
 def report_rail(d):
-    """Кузов в покое с ограждением внутри: плоскость ограждения пересекает основание кузова (pen > 0.1 м) и нижняя точка кузова ниже верха ограждения"""
+    """Кузов в покое с ограждением внутри: плоскость ограждения пересекает основание кузова (pen > 0.1 м) и нижняя точка кузова ниже верха ограждения; считаются только сцены с чистым стартом"""
     rows, ev = load(d)
     n = bad = 0
     for sc, bodies in rows.items():
@@ -93,11 +121,12 @@ def report_rail(d):
         rest = v < 0.5 and moved < 0.3
         pen = ext - abs(u)
         inside = [e for e in ev[sc] if e["kind"] == "inside"]
-        n += 1
-        flag = rest and pen > 0.1 and low < 1.4
+        clean = clean_start(L[0])
+        flag = clean and rest and pen > 0.1 and low < 1.4
+        n += clean
         bad += flag
-        print("%-26s rest %d pen %5.2f low %5.2f u %+5.2f upz %5.2f inside_frames %3d %s" % (sc, rest, pen, low, u, uz, len(inside), "STRADDLE" if flag else ""))
-    print("RUN %s scenes %d straddle %d" % (d, n, bad))
+        print("%-26s %s rest %d pen %5.2f low %5.2f u %+5.2f upz %5.2f inside_frames %3d %s" % (sc, "clean" if clean else "START-IN-HILL", rest, pen, low, u, uz, len(inside), "STRADDLE" if flag else ""))
+    print("RUN %s clean-start scenes %d straddle %d" % (d, n, bad))
 
 
 def report_pile(d):
