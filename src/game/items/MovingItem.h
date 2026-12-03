@@ -392,9 +392,6 @@ public:
     bool HasItemContact();
     // То же, и нормаль контакта не опорная (не сверху и не снизу).
     bool HasLateralItemContact();
-    // Поза последнего под-шага (mPosMatrixAlt) годится вместо отката при исчерпанном
-    // бюджете под-шагов у контакта с миром.
-    bool CanKeepSubStepPose();
     // Убрать из mStepTranslation ход внутрь соседей, задетых под-шагами этого шага.
     void ExcludeStepIntoItemContacts();
     // Точка, к которой прикладывается гладкий удар о мир по mLastContact.
