@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -1337,6 +1338,52 @@ int MovingItem::Move3(float /*dt*/) {
     return mContactFlags;
 }
 
+#ifdef KING_TEST_HARNESS
+// KE133 trace of sub-steps: KING_T133SUB="x,y,r" + KING_T133_OUT
+static void Trace133Sub(MovingItem* it) {
+    static FILE* f = nullptr;
+    static float tx = 0, ty = 0, tr = -1;
+    static bool init = false;
+    if (!init) {
+        init = true;
+        const char* e = std::getenv("KING_T133SUB");
+        const char* o = std::getenv("KING_T133SUB_OUT");
+        if (e && o && std::sscanf(e, "%f,%f,%f", &tx, &ty, &tr) == 3) {
+            f = std::fopen(o, "w");
+        }
+    }
+    if (!f || std::fabs(it->mPrevPosMatrix.pos.x - tx) > tr || std::fabs(it->mPrevPosMatrix.pos.y - ty) > tr || it->mSubStepBudget < 1) {
+        return;
+    }
+    const ColPoint& c = it->mStepContact;
+    std::fprintf(f, "%p sub %d/%d prev %.3f %.3f %.3f start %.3f %.3f %.3f step %.3f %.3f %.3f frac %.3f res %d n %.2f %.2f %.2f p %.2f %.2f %.2f vel %.2f %.2f %.2f trans %.3f %.3f %.3f\n", (void*)it, it->mSubStepIndex, it->mSubStepBudget, it->mPrevPosMatrix.pos.x, it->mPrevPosMatrix.pos.y, it->mPrevPosMatrix.pos.z, it->mStepStartPos.x, it->mStepStartPos.y, it->mStepStartPos.z, it->mStepPose.pos.x, it->mStepPose.pos.y, it->mStepPose.pos.z, it->mStepFraction, it->mStepContactResult, c.mHitNormal.x, c.mHitNormal.y, c.mHitNormal.z, c.mHitPoint.x, c.mHitPoint.y, c.mHitPoint.z, it->mVelocity.x, it->mVelocity.y, it->mVelocity.z, it->mStepTranslation.x, it->mStepTranslation.y, it->mStepTranslation.z);
+    std::fflush(f);
+}
+#endif
+
+#ifdef KING_TEST_HARNESS
+// KE133: sub-step budget exhaustion counter (cars on suspension), written at exit to KING_T133_CNT
+static long gT133Exh[2];
+static void T133Dump() {
+    if (const char* o = std::getenv("KING_T133_CNT")) {
+        if (FILE* f = std::fopen(o, "w")) {
+            std::fprintf(f, "budget_exhausted_car_noitem %ld item %ld\n", gT133Exh[0], gT133Exh[1]);
+            std::fclose(f);
+        }
+    }
+}
+static void T133Count(MovingItem* it, bool item) {
+    static bool reg = false;
+    if (!reg) {
+        reg = true;
+        std::atexit(T133Dump);
+    }
+    if (it->IsOnWheelSuspension()) {
+        ++gT133Exh[item ? 1 : 0];
+    }
+}
+#endif
+
 // 0x5842A0 (слот 23) - драйвер под-шагов: слоты 24, {25, 26, 27, (28 | 30,31,32)}, 33.
 // Возврат - слот, который заполняют слоты 24/25/28/33; при отказе слота 24 - 0.
 int MovingItem::RunSubSteps(int32 flags) {
@@ -1347,6 +1394,9 @@ int MovingItem::RunSubSteps(int32 flags) {
             EndStep(&stepOut);
             SetNewM(1.0f);
             MoveItem213(flags);
+#ifdef KING_TEST_HARNESS
+            Trace133Sub(this);
+#endif
             if (mStepContactResult != 0) {
                 // mStepFraction уходит вторым аргументом как есть - там лежит 1.0f.
                 MoveItem23(flags, mStepFraction);
@@ -1417,6 +1467,11 @@ int MovingItem::BeginStep(int32 flags, int32* out) {
         }
     }
 
+#ifdef KING_TEST_HARNESS
+    if (const char* b = std::getenv("KING_T133_BUDGET")) {
+        mSubStepBudget = std::atoi(b);
+    }
+#endif
     // Снимок прошлого кадра расходится в три пары матриц шага.
     mStepPose          = mPrevPosMatrix;
     mStepPoseInv       = mPrevPosMatrixInv;
@@ -1448,7 +1503,14 @@ void MovingItem::EndStep(int32* out) {
     mIsWithinBudget = (mSubStepIndex <= mSubStepBudget) ? 1 : 0;
 
     mSubStepStartBlock = mBlockAlt;
+#ifdef KING_TEST_HARNESS
+    static const bool keepSupport = std::getenv("KING_T133_KEEPSUPPORT") != nullptr;
+    if (!keepSupport) {
+        mIsOnSupport = 0;
+    }
+#else
     mIsOnSupport       = 0;
+#endif
     mSubStepStartPose  = mPosMatrixAlt;
 
     // Седловая точка переносится полным трансформом матрицы шага.
@@ -1566,7 +1628,12 @@ void MovingItem::ExcludeStepIntoItemContacts() {
 // без проверки границы: при штатном бюджете (4, бонус 0) индекс не выходит за 4,
 // больший бюджет затрёт соседние поля.
 void MovingItem::MoveItem23(int32 flags, float dt) {
-    const int32 step = mSubStepIndex;
+    int32 step = mSubStepIndex;
+#ifdef KING_TEST_HARNESS
+    if (step > 4) {
+        step = 4;
+    }
+#endif
 
     // Кольцо снимков под-шага: ось вращения и полный ColPoint контакта.
     mSubStepAngularVelocities[step] = mAngularVelocity;
@@ -1931,6 +1998,9 @@ void MovingItem::FinishStep(int32* out) {
         // последний под-шаг остановил сосед, берётся поза до точки касания с ним -
         // откат на прошлый кадр замораживал бы машину, прижатую к соседу, целиком.
         *out = 1;
+#ifdef KING_TEST_HARNESS
+        T133Count(this, HasItemContact());
+#endif
         if (HasItemContact()) {
             mBlockA     = mBlockAlt;
             mPosMatrixA = mPosMatrixAlt;

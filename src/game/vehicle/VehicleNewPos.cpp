@@ -18,8 +18,45 @@
 #include "math/dVector3.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 // Тело Vehicle::make_new_Pos
+
+#ifdef KING_TEST_HARNESS
+// KE133 trace: KING_T133="x,y,r" - per-frame state of a car within r of (x,y)
+static void Trace133(Vehicle* veh, MovingBox* task, const char* tag, const Vector3& pos, const Vector3& vel) {
+    static FILE* f = nullptr;
+    static float tx = 0, ty = 0, tr = -1;
+    static bool init = false;
+    if (!init) {
+        init = true;
+        const char* e = getenv("KING_T133");
+        const char* o = getenv("KING_T133_OUT");
+        if (e && o && sscanf(e, "%f,%f,%f", &tx, &ty, &tr) == 3) {
+            f = fopen(o, "w");
+        }
+    }
+    if (!f || veh->mCarData == nullptr) {
+        return;
+    }
+    if (std::fabs(pos.x - tx) > tr || std::fabs(pos.y - ty) > tr) {
+        return;
+    }
+    CarVBase* c = veh->mCarData;
+    fprintf(f, "%s v%p pos %.3f %.3f %.3f vel %.2f %.2f %.2f | cur_pl %.2f pl %.2f cur_v %.2f %.2f %.2f | hadc %d cf %d kinds %d lc n %.2f %.2f %.2f p %.2f %.2f %.2f |", tag, (void*)veh, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, c->mCurrentPlanarSpeed, c->mPlanarSpeed, c->mCurrentVelocity.x, c->mCurrentVelocity.y, c->mCurrentVelocity.z, task->mHadContact, task->mContactFlags, task->mStepContactKinds, task->mLastContact.mHitNormal.x, task->mLastContact.mHitNormal.y, task->mLastContact.mHitNormal.z, task->mLastContact.mHitPoint.x, task->mLastContact.mHitPoint.y, task->mLastContact.mHitPoint.z);
+    for (int i = 0; i < c->mWheelsCount && i < 4; ++i) {
+        const WheelContact& w = c->mCurrentWheels[i];
+        fprintf(f, " W%d c%d n %.2f %.2f %.2f susp %.3f slip %d ang %.2f spin %.1f |", i, w.mHasContact, w.mContactNormal.x, w.mContactNormal.y, w.mContactNormal.z, c->mSuspTravel[i], c->mWheelSlipFlag[i], c->mWheelSlipAngle[i], c->mWheelSpinVel[i]);
+    }
+    fprintf(f, " sub idx %d bud %d bonus %d itemc %d", task->mSubStepIndex, task->mSubStepBudget, task->mSubStepBonus, (int)task->HasItemContact());
+    for (int k = 0; k < 5 && k <= task->mSubStepIndex; ++k) {
+        fprintf(f, " [c%d n %.2f %.2f %.2f p %.2f %.2f %.2f]", k, task->mSubStepContacts[k].mHitNormal.x, task->mSubStepContacts[k].mHitNormal.y, task->mSubStepContacts[k].mHitNormal.z, task->mSubStepContacts[k].mHitPoint.x, task->mSubStepContacts[k].mHitPoint.y, task->mSubStepContacts[k].mHitPoint.z);
+    }
+    fprintf(f, "\n");
+    fflush(f);
+}
+#endif
 
 namespace {
 
@@ -39,6 +76,9 @@ int Vehicle::MakeNewPos() {
         mNetVehIn.mSupportOnSolid[i] = 0;
     }
     Matrix pose = task->mPrevPosMatrix;
+#ifdef KING_TEST_HARNESS
+    Trace133(this, task, "S", task->mPosMatrixA.pos, task->mVelocity);
+#endif
     task->mBoxFlags |= MovingItem::kBoxRestHandling;
     task->SetOnWheelSuspension(false);
 
@@ -83,6 +123,9 @@ int Vehicle::MakeNewPos() {
     }
 
     NewPosCommit(dt, pose);
+#ifdef KING_TEST_HARNESS
+    Trace133(this, task, "E", pose.pos, mInVelocity);
+#endif
     UpdateWheelSplashes();
     UpdateWheelVisuals();
     return 0;
