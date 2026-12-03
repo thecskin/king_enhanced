@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include "game/items/MovingItem.h"
 
 #include "core/GameApp.h"      // gPrintSlave - гейт диагностики Process
@@ -1352,11 +1353,11 @@ static void Trace133Sub(MovingItem* it) {
             f = std::fopen(o, "w");
         }
     }
-    if (!f || std::fabs(it->mPrevPosMatrix.pos.x - tx) > tr || std::fabs(it->mPrevPosMatrix.pos.y - ty) > tr || it->mSubStepBudget < 1) {
+    if (!f || std::fabs(it->mPrevPosMatrix.pos.x - tx) > tr || std::fabs(it->mPrevPosMatrix.pos.y - ty) > tr) {
         return;
     }
     const ColPoint& c = it->mStepContact;
-    std::fprintf(f, "%p sub %d/%d prev %.3f %.3f %.3f start %.3f %.3f %.3f step %.3f %.3f %.3f frac %.3f res %d n %.2f %.2f %.2f p %.2f %.2f %.2f vel %.2f %.2f %.2f trans %.3f %.3f %.3f\n", (void*)it, it->mSubStepIndex, it->mSubStepBudget, it->mPrevPosMatrix.pos.x, it->mPrevPosMatrix.pos.y, it->mPrevPosMatrix.pos.z, it->mStepStartPos.x, it->mStepStartPos.y, it->mStepStartPos.z, it->mStepPose.pos.x, it->mStepPose.pos.y, it->mStepPose.pos.z, it->mStepFraction, it->mStepContactResult, c.mHitNormal.x, c.mHitNormal.y, c.mHitNormal.z, c.mHitPoint.x, c.mHitPoint.y, c.mHitPoint.z, it->mVelocity.x, it->mVelocity.y, it->mVelocity.z, it->mStepTranslation.x, it->mStepTranslation.y, it->mStepTranslation.z);
+    std::fprintf(f, "%p sub %d/%d prev %.3f %.3f %.3f start %.3f %.3f %.3f step %.3f %.3f %.3f frac %.3f res %d n %.2f %.2f %.2f p %.2f %.2f %.2f vel %.2f %.2f %.2f trans %.3f %.3f %.3f sup %d rem %.4f alt %.3f %.3f %.3f owner %p flags %d\n", (void*)it, it->mSubStepIndex, it->mSubStepBudget, it->mPrevPosMatrix.pos.x, it->mPrevPosMatrix.pos.y, it->mPrevPosMatrix.pos.z, it->mStepStartPos.x, it->mStepStartPos.y, it->mStepStartPos.z, it->mStepPose.pos.x, it->mStepPose.pos.y, it->mStepPose.pos.z, it->mStepFraction, it->mStepContactResult, c.mHitNormal.x, c.mHitNormal.y, c.mHitNormal.z, c.mHitPoint.x, c.mHitPoint.y, c.mHitPoint.z, it->mVelocity.x, it->mVelocity.y, it->mVelocity.z, it->mStepTranslation.x, it->mStepTranslation.y, it->mStepTranslation.z, it->mIsOnSupport, it->mRemainingDt, it->mPosMatrixAlt.pos.x, it->mPosMatrixAlt.pos.y, it->mPosMatrixAlt.pos.z, c.mHitOwner, it->mContactFlags);
     std::fflush(f);
 }
 #endif
@@ -1384,15 +1385,93 @@ static void T133Count(MovingItem* it, bool item) {
 }
 #endif
 
+#ifdef KING_TEST_HARNESS
+static void Trace133Fin(MovingItem* it) {
+    static FILE* f = nullptr;
+    static float tx = 0, ty = 0, tr = -1;
+    static bool init = false;
+    if (!init) {
+        init = true;
+        const char* e = std::getenv("KING_T133SUB");
+        const char* o = std::getenv("KING_T133SUB_OUT2");
+        if (e && o && std::sscanf(e, "%f,%f,%f", &tx, &ty, &tr) == 3) {
+            f = std::fopen(o, "w");
+        }
+    }
+    if (!f || std::fabs(it->mPrevPosMatrix.pos.x - tx) > tr || std::fabs(it->mPrevPosMatrix.pos.y - ty) > tr) {
+        return;
+    }
+    std::fprintf(f, "%p FIN idx %d/%d prev %.3f %.3f %.3f final %.3f %.3f %.3f vel %.2f %.2f %.2f dp %.3f\n", (void*)it, it->mSubStepIndex, it->mSubStepBudget, it->mPrevPosMatrix.pos.x, it->mPrevPosMatrix.pos.y, it->mPrevPosMatrix.pos.z, it->mPosMatrixA.pos.x, it->mPosMatrixA.pos.y, it->mPosMatrixA.pos.z, it->mVelocity.x, it->mVelocity.y, it->mVelocity.z, (it->mPosMatrixA.pos - it->mPrevPosMatrix.pos).Length());
+    std::fflush(f);
+}
+#endif
+
+#ifdef KING_TEST_HARNESS
+static void Trace133Dbg(MovingItem* it, int keep) {
+    static FILE* f = nullptr; static float tx = 0, ty = 0, tr = -1; static bool init = false;
+    if (!init) { init = true; const char* e = std::getenv("KING_T133SUB"); const char* o = std::getenv("KING_T133SUB_OUT3");
+        if (e && o && std::sscanf(e, "%f,%f,%f", &tx, &ty, &tr) == 3) { f = std::fopen(o, "w"); } }
+    if (!f || std::fabs(it->mPrevPosMatrix.pos.x - tx) > tr || std::fabs(it->mPrevPosMatrix.pos.y - ty) > tr) { return; }
+    std::fprintf(f, "%p DBG idx %d bud %d bonus %d keep %d sup %d rem %.4f res %d flags %d\n", (void*)it, it->mSubStepIndex, it->mSubStepBudget, it->mSubStepBonus, keep, it->mIsOnSupport, it->mRemainingDt, it->mStepContactResult, it->mContactFlags);
+    std::fflush(f);
+}
+#endif
+
+#ifdef KING_TEST_HARNESS
+static std::unordered_map<MovingItem*, int>& Depth() { static std::unordered_map<MovingItem*, int> m; return m; }
+static void Trace133Dbg2(MovingItem* it, int depth, int flags, int exit) {
+    static FILE* f = nullptr; static float tx = 0, ty = 0, tr = -1; static bool init = false;
+    if (!init) { init = true; const char* e = std::getenv("KING_T133SUB"); const char* o = std::getenv("KING_T133SUB_OUT4");
+        if (e && o && std::sscanf(e, "%f,%f,%f", &tx, &ty, &tr) == 3) { f = std::fopen(o, "w"); } }
+    if (!f || std::fabs(it->mPrevPosMatrix.pos.x - tx) > tr || std::fabs(it->mPrevPosMatrix.pos.y - ty) > tr) { return; }
+    std::fprintf(f, "%p %s depth %d flags %d hitstep %d idx %d bud %d bonus %d prev %.3f %.3f alt %.3f %.3f\n", (void*)it, exit ? "EXIT " : "ENTER", depth, flags, it->mIsHitStep, it->mSubStepIndex, it->mSubStepBudget, it->mSubStepBonus, it->mPrevPosMatrix.pos.x, it->mPrevPosMatrix.pos.y, it->mPosMatrixAlt.pos.x, it->mPosMatrixAlt.pos.y);
+    std::fflush(f);
+}
+#endif
+
+#ifdef KING_TEST_HARNESS
+static int T139SupMode() {
+    static const int m = std::getenv("KING_T139_SUP") ? std::atoi(std::getenv("KING_T139_SUP")) : (std::getenv("KING_T133_KEEPSUPPORT") ? 2 : 0);
+    return m;
+}
+static bool T139NestMode() {
+    static const bool m = std::getenv("KING_T139_NEST") != nullptr;
+    return m;
+}
+static void T139NestEvent(MovingItem* it, int flags) {
+    static FILE* f = nullptr; static bool init = false;
+    if (!init) { init = true; if (const char* o = std::getenv("KING_T139_NEST_OUT")) { f = std::fopen(o, "w"); } }
+    if (!f) { return; }
+    std::fprintf(f, "%p t %.2f nest flags %d pos %.2f %.2f idx %d bud %d\n", (void*)it, GetGameTickCount(), flags, it->mPrevPosMatrix.pos.x, it->mPrevPosMatrix.pos.y, it->mSubStepIndex, it->mSubStepBudget);
+    std::fflush(f);
+}
+#endif
+
 // 0x5842A0 (слот 23) - драйвер под-шагов: слоты 24, {25, 26, 27, (28 | 30,31,32)}, 33.
 // Возврат - слот, который заполняют слоты 24/25/28/33; при отказе слота 24 - 0.
 int MovingItem::RunSubSteps(int32 flags) {
     int32 stepOut = 0;
+#ifdef KING_TEST_HARNESS
+    if (mAltSel != 0) {
+        T139NestEvent(this, flags);
+        if (T139NestMode()) {
+            return 0;
+        }
+    }
+#endif
+#ifdef KING_TEST_HARNESS
+    struct DepthGuard { MovingItem* it; int d; int fl; DepthGuard(MovingItem* i, int f) : it(i), fl(f) { d = ++Depth()[i]; Trace133Dbg2(i, d, f, 0); } ~DepthGuard() { Trace133Dbg2(it, d, fl, 1); --Depth()[it]; } } depthGuard(this, flags);
+#endif
     if (BeginStep(flags, &stepOut)) {
         int32 keepGoing;
         do {
             EndStep(&stepOut);
             SetNewM(1.0f);
+#ifdef KING_TEST_HARNESS
+            if (T139SupMode() == 1) {
+                mIsOnSupport = 0;
+            }
+#endif
             MoveItem213(flags);
 #ifdef KING_TEST_HARNESS
             Trace133Sub(this);
@@ -1402,11 +1481,17 @@ int MovingItem::RunSubSteps(int32 flags) {
                 MoveItem23(flags, mStepFraction);
                 ApplySubStepImpulse(flags);
                 keepGoing = StepContinues();
+#ifdef KING_TEST_HARNESS
+                Trace133Dbg(this, keepGoing);
+#endif
             } else {
                 keepGoing = MoveItem22(&stepOut);
             }
         } while (keepGoing);
         FinishStep(&stepOut);
+#ifdef KING_TEST_HARNESS
+        Trace133Fin(this);
+#endif
     }
     mAltSel = 0;
     return stepOut;
@@ -1504,8 +1589,7 @@ void MovingItem::EndStep(int32* out) {
 
     mSubStepStartBlock = mBlockAlt;
 #ifdef KING_TEST_HARNESS
-    static const bool keepSupport = std::getenv("KING_T133_KEEPSUPPORT") != nullptr;
-    if (!keepSupport) {
+    if (T139SupMode() == 0) {
         mIsOnSupport = 0;
     }
 #else
