@@ -11,6 +11,16 @@ G = 9.81
 # Кадров в секунду прогона (шаг кадра харнесса); suite.py выставляет по --step
 FPS = 62.5
 
+# Перевёрнутая машина: up.z ниже порога (тот же 0.3, что у гейта G4); контакт с землёй - вертикальное
+# ускорение отличается от свободного падения больше чем на допуск, м/с^2; встала - горизонтальная скорость, м/с
+OVERTURN_UP = 0.3
+FREEFALL_TOL = 3.0
+STOP_V = 0.3
+# Скольжение считается, если горизонтальная скорость при первой посадке не ниже этой, м/с (как раньше: v > 3)
+MIN_SLIDE_V = 3.0
+# Наименьшее окно торможения, с (если машина встала раньше, окно продлевается, пока она остаётся перевёрнутой)
+MIN_WINDOW = 0.5
+
 # Пороги проверок. Единицы: м, м/с, рад/с, доли.
 THRESHOLDS = {
     # Подскок после горизонтального удара на ровной земле: подвеска и клевок кузова дают до
@@ -90,6 +100,65 @@ def omega(r):
 
 
 CONTACT_KINDS = ("pair", "wallrough", "wallsmooth", "wallplain")
+
+
+def overturn_decel(a):
+    """Торможение перевёрнутой машины по строкам тела A (phys.csv). Окно - от первой посадки
+    перевёрнутого кузова (up.z < OVERTURN_UP и вертикальное ускорение не равно свободному падению
+    больше чем на FREEFALL_TOL, то есть есть контакт) до остановки (< STOP_V), но не короче MIN_WINDOW, или до момента,
+    когда машина встала на колёса (up.z >= OVERTURN_UP), или до конца записи. Время - по колонке t, поэтому
+    частота кадров не влияет. Торможение считается за всё окно по часам, с подскоками внутри: удары
+    о землю - часть реального торможения, а не отдельная причина.
+    Поля: slide_overturned (False - кузов ни разу не касался земли перевёрнутым; тогда остальных нет), slide_v0 (скорость при посадке; ниже MIN_SLIDE_V торможения нет),
+    slide_decel_mean (среднее по окну), slide_decel (пик среднего за 0.5 с внутри окна; имя прежнее для
+    гейтов; если окно короче 0.5 с - среднее по окну), slide_t0/slide_t1/slide_len, slide_rerighted
+    (окно кончилось тем, что машина встала на колёса, - отдельный факт), slide_ends_upright (конец записи
+    на колёсах)."""
+    n = len(a)
+    r = {"slide_overturned": False}
+    if n < 3:
+        return r
+    t = [fl(x, "t") for x in a]
+    up = [fl(x, "uz") for x in a]
+    hv = [math.hypot(fl(x, "vx"), fl(x, "vy")) for x in a]
+    vz = [fl(x, "vz") for x in a]
+    r["slide_ends_upright"] = up[-1] >= OVERTURN_UP
+
+    def contact(i):
+        dt = t[i + 1] - t[i]
+        return dt > 0 and abs((vz[i + 1] - vz[i]) / dt + G) > FREEFALL_TOL
+
+    s0 = next((i for i in range(n - 1) if up[i] < OVERTURN_UP and contact(i)), None)
+    if s0 is None:
+        return r
+    # конец окна: встала на колёса, остановилась или конец записи; но не короче 0.5 с, чтобы
+    # погашенная ударом скорость делилась на реальное время, а не на один кадр
+    e = s0
+    while e + 1 < n and up[e + 1] < OVERTURN_UP and hv[e + 1] >= STOP_V:
+        e += 1
+    rerighted = e + 1 < n and up[e + 1] >= OVERTURN_UP
+    while not rerighted and e + 1 < n and t[e] - t[s0] < MIN_WINDOW and up[e + 1] < OVERTURN_UP:
+        e += 1
+    rerighted = e + 1 < n and up[e + 1] >= OVERTURN_UP
+    if t[e] <= t[s0]:
+        return r
+    r["slide_overturned"] = True
+    r["slide_v0"] = hv[s0]
+    if hv[s0] < MIN_SLIDE_V:
+        return r  # скорость погашена до посадки: торможения нет, считать нечего
+    r["slide_decel_mean"] = (hv[s0] - hv[e]) / (t[e] - t[s0])
+    r["slide_t0"] = t[s0]
+    r["slide_t1"] = t[e]
+    r["slide_len"] = t[e] - t[s0]
+    r["slide_rerighted"] = rerighted
+    peak = None
+    for p in range(s0, e):
+        q = next((q for q in range(p + 1, e + 1) if t[q] - t[p] >= 0.5), None)
+        if q is not None:
+            d = (hv[p] - hv[q]) / (t[q] - t[p])
+            peak = d if peak is None else max(peak, d)
+    r["slide_decel"] = r["slide_decel_mean"] if peak is None else peak
+    return r
 
 
 def analyse(scene, bodies, events):
@@ -228,19 +297,9 @@ def analyse(scene, bodies, events):
     m["end_xy"] = (fl(a[-1], "px"), fl(a[-1], "py"))
     m["path"] = math.hypot(fl(a[-1], "px") - fl(a[i0], "px"), fl(a[-1], "py") - fl(a[i0], "py"))
 
-    # скольжение: среднее торможение за 0.5 с по горизонтальной скорости после касания земли
+    # скольжение: торможение только пока кузов перевёрнут и скользит (см. overturn_decel)
     if scene["group"] in ("slide", "roll", "slidewall"):
-        k = int(0.5 * FPS)
-        # начало - первый кадр, где высота центра перестала падать: ищем минимум z в первые 2 с
-        win = a[: int(2.0 * FPS)]
-        jmin = min(range(len(win)), key=lambda q: fl(win[q], "pz"))
-        best = 0.0
-        for q in range(jmin, min(len(a) - k, jmin + 30)):
-            v1 = math.hypot(fl(a[q], "vx"), fl(a[q], "vy"))
-            v2 = math.hypot(fl(a[q + k], "vx"), fl(a[q + k], "vy"))
-            if v1 > 3.0:
-                best = max(best, (v1 - v2) / 0.5)
-        m["slide_decel"] = best
+        m.update(overturn_decel(a))
         m["end_dist"] = m["path"]
 
     # посадка: подскоки после первого касания
