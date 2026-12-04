@@ -25,6 +25,7 @@
 #include "ui/menu/MenuHost.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 // Тела переопределённых виртуалов тягачёвой ветки
@@ -1544,6 +1545,13 @@ int32 Tractor::RunCoupledTrailerPhysics() {
                     (((double)inertiaS.z * inertiaT.z) * (crLen - 0.5340707511102649)) * crLen * 10.0;
                 const float s = (float)(num / ((double)inertiaS.z + inertiaT.z));
                 twistTorque   = frontCross * s;
+#ifdef KING_TEST_HARNESS
+                // Проба KE142: KING_T142_NOTWIST=1 снимает момент ограничителя складывания (A/B одного переключателя)
+                static const bool sNoTwist = std::getenv("KING_T142_NOTWIST") != nullptr;
+                if (sNoTwist) {
+                    twistTorque = gZeroVector;
+                }
+#endif
             }
 
             // --- раздача в кольца внешних сил ---
