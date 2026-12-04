@@ -1203,7 +1203,7 @@ public:
 
     // 0x4F82F0 (~10.4KB) - одна итерация импульсного суб-шагового солвера
     // (потребитель mSolverState; зовётся из SolverIterationDispatch, пока
-    // mIterCounter <= mSubstepCount). Фазы: S0 (только с 2-й итерации) - полный
+    // mIterCounter <= mSubstepCount). Фазы: S0 (с 1-й итерации) - полный
     // refresh сил: кинематика колёс/руления, трение (MakeFrictionForces по
     // fabs-нагрузкам либо прямым), тяга (DistributeWheelForces/PerWheelTraction),
     // подвеска+аэро (SumSuspensionForces/ClampAeroDragForces), суммирование в

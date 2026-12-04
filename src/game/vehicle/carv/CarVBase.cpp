@@ -6299,64 +6299,63 @@ int CarVBase::SolverIterationStep(int /*placementMode - телом не испо
     Vector3 axisVec  = gZeroVector; // out SumSuspensionForces (момент) / позже - upT/ось момента
 
     // ------------------------------------------------------------------
-    // S0 (только со 2-й итерации): полный refresh сил.
+    // S0: полный refresh сил на каждой итерации, начиная с первой. Силы шин кадра (IntegrateStep) считаются по
+    // нагрузке кадра mWheelLoad; при N=1 без этого они держались весь кадр (прицеп раскачивало на 50 градусов).
     // ------------------------------------------------------------------
-    if (s.mIterCounter > 1) {
-        // Планарная скорость предиктора: planarVel = mz x (v x mz).
-        const Vector3& mz = mMovingZVector;
-        Vector3 planarVel = mz.Cross(s.mLinVelocity.Cross(mz));
-        // Правый вектор рабочей позы: rightVec = norm(mz x ((fwd*pose) x mz)).
-        Vector3 rightVec = mz.Cross(s.mWorkingPose.TransformDir(gWorldFront).Cross(mz));
-        rightVec.Normalize();
-        float fwdSpeed = rightVec.Dot(planarVel);
+    // Планарная скорость предиктора: planarVel = mz x (v x mz).
+    const Vector3& mz = mMovingZVector;
+    Vector3 planarVel = mz.Cross(s.mLinVelocity.Cross(mz));
+    // Правый вектор рабочей позы: rightVec = norm(mz x ((fwd*pose) x mz)).
+    Vector3 rightVec = mz.Cross(s.mWorkingPose.TransformDir(gWorldFront).Cross(mz));
+    rightVec.Normalize();
+    float fwdSpeed = rightVec.Dot(planarVel);
 
-        UpdateWheelKinematics(&mSteerRotMatrix, &s.mWorkingPose, &s.mWorkingInvPose, &planarVel, &s.mRotVelocity, fwdSpeed, &rightVec);
-        UpdateSteerResponse();
+    UpdateWheelKinematics(&mSteerRotMatrix, &s.mWorkingPose, &s.mWorkingInvPose, &planarVel, &s.mRotVelocity, fwdSpeed, &rightVec);
+    UpdateSteerResponse();
 
-        // Источник нагрузок для трения: fabs(пружин) при surfaceMode/материале 1, иначе прямые.
-        float wheelLoadAbs[8];
-        float* loadSrc;
-        if (mCabState.mSurfaceMode || mMaterialCurve.mIndex == 1) {
-            for (int i = 0; i < mWheelsCount; ++i) {
-                wheelLoadAbs[i] = (float)fabs((double)s.mSuspSpringForce[i]);
-            }
-            loadSrc = wheelLoadAbs;
-        } else {
-            loadSrc = s.mSuspSpringForce;
-        }
-        MakeFrictionForces(loadSrc);
-        DistributeWheelForces();
-
-        // Сброс аккумулятора/скаляра тяги + PerWheelTraction по контактным не-упёртым колёсам.
+    // Источник нагрузок для трения: fabs(пружин) при surfaceMode/материале 1, иначе прямые.
+    float wheelLoadAbs[8];
+    float* loadSrc;
+    if (mCabState.mSurfaceMode || mMaterialCurve.mIndex == 1) {
         for (int i = 0; i < mWheelsCount; ++i) {
-            mWheelForceAccum[i]    = gZeroVector;
-            mWheelTractionForce[i] = 0.0f;
-            if (mWheels[i].mHasContact && !mWheelAirborne[i]) {
-                PerWheelTraction(&mWheelProbeCache[i], i, 0);
-            }
+            wheelLoadAbs[i] = (float)fabs((double)s.mSuspSpringForce[i]);
         }
-
-        SumSuspensionForces(&accumVec, &axisVec);
-        ClampAeroDragForces(&accumVec, &axisVec, &planarVel, &s.mRotVelocity.x, s.mSubstepDtAng);
-
-        mDriveForceSum  = gZeroVector;
-        mDriveTorqueSum = gZeroVector;
-        // Проекция силы тяги на плоскость контакта + момент вокруг локальной позиции колеса.
-        Vector3 projDrive[8] = {};
-        for (int i = 0; i < mWheelsCount; ++i) {
-            const Vector3& n = mWheels[i].mContactNormal;
-            projDrive[i]     = n.Cross(mWheelDriveForce[i]).Cross(n);
-            mDriveForceSum += projDrive[i];
-            // Момент вокруг локальной позиции колеса (сила в локаль кузова)
-            mDriveTorqueSum += mWheelLocalPos[i].Cross(mInvMatrix.TransformDir(projDrive[i]));
-        }
-
-        // Суммарная сила и момент кузова.
-        mBodyForceAccum      = ((accumVec + mDriveForceSum) + mSaddleTangentForce) + mTractionForceAccum;
-        mBodyTorqueAccum     = ((axisVec + mDriveTorqueSum) + mSaddleAngularForce) + mTractionTorqueAccum;
-        s.mBodyForceSnapshot = mBodyForceAccum;
-        s.mTorqueSnapshot    = mBodyTorqueAccum;
+        loadSrc = wheelLoadAbs;
+    } else {
+        loadSrc = s.mSuspSpringForce;
     }
+    MakeFrictionForces(loadSrc);
+    DistributeWheelForces();
+
+    // Сброс аккумулятора/скаляра тяги + PerWheelTraction по контактным не-упёртым колёсам.
+    for (int i = 0; i < mWheelsCount; ++i) {
+        mWheelForceAccum[i]    = gZeroVector;
+        mWheelTractionForce[i] = 0.0f;
+        if (mWheels[i].mHasContact && !mWheelAirborne[i]) {
+            PerWheelTraction(&mWheelProbeCache[i], i, 0);
+        }
+    }
+
+    SumSuspensionForces(&accumVec, &axisVec);
+    ClampAeroDragForces(&accumVec, &axisVec, &planarVel, &s.mRotVelocity.x, s.mSubstepDtAng);
+
+    mDriveForceSum  = gZeroVector;
+    mDriveTorqueSum = gZeroVector;
+    // Проекция силы тяги на плоскость контакта + момент вокруг локальной позиции колеса.
+    Vector3 projDrive[8] = {};
+    for (int i = 0; i < mWheelsCount; ++i) {
+        const Vector3& n = mWheels[i].mContactNormal;
+        projDrive[i]     = n.Cross(mWheelDriveForce[i]).Cross(n);
+        mDriveForceSum += projDrive[i];
+        // Момент вокруг локальной позиции колеса (сила в локаль кузова)
+        mDriveTorqueSum += mWheelLocalPos[i].Cross(mInvMatrix.TransformDir(projDrive[i]));
+    }
+
+    // Суммарная сила и момент кузова.
+    mBodyForceAccum      = ((accumVec + mDriveForceSum) + mSaddleTangentForce) + mTractionForceAccum;
+    mBodyTorqueAccum     = ((axisVec + mDriveTorqueSum) + mSaddleAngularForce) + mTractionTorqueAccum;
+    s.mBodyForceSnapshot = mBodyForceAccum;
+    s.mTorqueSnapshot    = mBodyTorqueAccum;
 
     // ------------------------------------------------------------------
     // S1: интеграция инкрементального поворота/трансляции позы + пересчёт локальных осей.
