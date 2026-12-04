@@ -40,6 +40,17 @@
 
 ShapeParams gDefaultObjShapeParams[1] = {{1, 12, 0, nullptr}};
 
+// Число суб-шагов решателя за кадр. Шаг решателя не длиннее kMaxSolverStep, поэтому силы шин
+// пересчитываются с одинаковой частотой при любом fps и для любой машины. Оригинал считал N от
+// кадра (floor(dt*33.3)+1, лёгкий игрок floor(dt*100)+1): кадр короче 30 мс шёл одним суб-шагом, силы
+// шин считались раз за кадр и держались, прицеп при торможении в повороте раскачивался на 50 градусов.
+// 6 мс: при 16.7 мс три суб-шага (5.6 мс) уже без раскачки, два (8.3 мс) ещё нет (KE144).
+static constexpr float kMaxSolverStep = 0.006f;
+
+static int SolverSubstepCount(float frameDt) {
+    return std::max(1, (int)std::ceil(frameDt / kMaxSolverStep));
+}
+
 // 0x4EB670 - сэмпл кривой отклика; определение ниже по файлу.
 static double InterpCurve(const ResponseCurve& c);
 
@@ -4917,14 +4928,11 @@ void CarVBase::SetupSolverState(int multiSubstep) {
         s.mWheelWorldPosA[i] = s.mInvPoseWheel0.TransformPoint(mPrevWheelWorldPos[i]);
     }
 
-    // Тайминг суб-шагов. N = floor(dt*33.333)+1, либо floor(dt*100)+1 при
-    // (сцепка && mass<2500) || surfaceMode. dt суб-шага = dt/N.
+    // Тайминг суб-шагов: число суб-шагов от фиксированного наибольшего шага решателя (одно для всех
+    // машин), а не от кадра. dt суб-шага = dt/N.
     double dt       = GetClampedFrameDt();
     s.mFrameDt      = (float)dt;
-    s.mSubstepCount = (int)(floor(dt * 33.33333333333334) + 1.0);
-    if ((mCabState.mIsPlayerDriven != 0 && !(m_fMass >= 2500.0f)) || mCabState.mSurfaceMode != 0) {
-        s.mSubstepCount = (int)(floor((double)s.mFrameDt * 100.0) + 1.0);
-    }
+    s.mSubstepCount = SolverSubstepCount(s.mFrameDt);
     double n         = (double)s.mSubstepCount;
     s.mSubstepCountF = (float)n;
     double dtSub     = (double)s.mFrameDt / n;
@@ -5952,8 +5960,7 @@ int CarVBase::IntegrateStep() {
     Vector3 dragForce  = gZeroVector;
     Vector3 dragTorque = gZeroVector;
     SumSuspensionForces(&dragForce, &dragTorque);
-    double subN = std::floor((double)mSolverState.mFrameDt * 33.33333333333334);
-    float subDt = (float)((double)dt / (subN + 1.0)); // dt суб-шага = полный dt / число суб-шагов
+    float subDt = (float)((double)dt / (double)SolverSubstepCount(mSolverState.mFrameDt)); // dt суб-шага = полный dt / число суб-шагов
     ClampAeroDragForces(&dragForce, &dragTorque, &mPlanarVelocity, &mRotationVelocity.x, subDt);
     if (!mAirborneFlags[0]) {
         Vector3 slipVecSum = gZeroVector;
