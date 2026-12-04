@@ -92,18 +92,20 @@ void DrawOrderTail(GfxSurface* surface, int32 x, int32 y, const OrderInfo& order
 }
 
 // Карта места назначения под таблицей карточки заказа: на панели BackOrder таблица кончается
-// на 0x2BC, ниже - картинка. Квадрат по ширине таблицы, у нижнего края панели ужимается
+// на 0x2BC, ниже - картинка. Левый край - правее дуги металлической рамки панели, нарисованной в
+// самой текстуре: её внутренний край на нижней строке квадрата - x = 0x36. У нижнего края панели
+// квадрат ужимается
 void DrawOfferMap(GfxSurface* surface, int32 town) {
-    constexpr int32 kTableLeft  = 0x27;
-    constexpr int32 kTableRight = 0xD5;
-    constexpr int32 kMapTop     = 0x2BC;
-    constexpr int32 kBottomGap  = 6;
+    constexpr int32 kMapLeft   = 0x37;
+    constexpr int32 kMapRight  = 0xD5;
+    constexpr int32 kMapTop    = 0x2BC;
+    constexpr int32 kBottomGap = 6;
     if (!gHudSettings.orderMap || !IsOrderMapPlace(town)) {
         return;
     }
-    int32 left       = gSideBarOffsetX + kTableLeft;
+    int32 left       = gSideBarOffsetX + kMapLeft;
     const int32 top  = gSideBarOffsetY + kMapTop;
-    int32 size       = kTableRight - kTableLeft;
+    int32 size       = kMapRight - kMapLeft;
     const int32 room = GetSideHudVisibleBottom() - kBottomGap - top;
     if (room < size) {
         left += (size - room) / 2;
