@@ -113,6 +113,35 @@ struct FrameCounters {
     int mBudget {};
 };
 
+// Инварианты шага: те же поля за кадр (пишутся в phys_inv.csv при записи сцены) и за весь прогон (Summary)
+struct Inv {
+    int mSteps {};      // вызовов MovingItem::RunStep
+    int mSubSteps {};   // сумма номеров под-шагов на закрытии шага
+    int mNest {};       // вложенных входов на тело, уже стоящее в RunStep
+    int mNestMax {};    // наибольшая глубина стека RunStep
+    int mRollback {};   // исчерпан бюджет, поза откатилась на прошлый кадр
+    int mKeep {};       // исчерпан бюджет, поза принята из точки касания с соседом
+    int mContacts {};   // вызовов решателей удара (пара, стена, упор колеса)
+    int mCmax {};       // наибольшее число контактов в одном RunStep
+    float mInjVz {};    // наибольший прирост вертикальной скорости после удара о боковую (|n.z| < 0.5) поверхность, м/с
+    float mInjE {};     // наибольший прирост удельной кинетической энергии (0.5 (v2^2 - v1^2)) тела или пары за один удар, Дж/кг
+    float mPen {};      // наибольшая глубина мира внутри кузова игрока, м
+    int mPenHits {};
+};
+Inv gInvFrame;
+Inv gInvTot;
+std::vector<const MovingItem*> gStepStack;
+std::vector<int> gStepContacts;
+FILE* gInv {};
+// Неисправность для положительных контролей метрик (KING_TEST_FAULT): kick - каждый удар игрока о боковую стену подбрасывает
+// его на 3 м/с; freeze - после первого контакта поза игрока каждый кадр возвращается на кадр контакта, а скорость остаётся скоростью кадра контакта
+enum class Fault { None, Kick, Freeze };
+Fault gFault {Fault::None};
+bool gFaultRead;
+Matrix gFrozenPose;
+Vector3 gFrozenVel;
+bool gFrozenSet;
+
 // Скорость, которую тело держит до первого контакта: ИИ трафика иначе тормозит и сходит с линии
 struct Hold {
     Vehicle* mVehicle {};
@@ -204,6 +233,49 @@ const char* Tag(const MovingItem* item) {
     return it->second.c_str();
 }
 
+// В сцене с телами (phys) инварианты считаются только по телам сцены (A, B, C, прицепы, предмет); без сцены (прогон AI) - по всем
+bool Counted(const MovingItem* item) {
+    return !gA || Tag(item)[0] != 'x';
+}
+
+template <class F>
+void InvBoth(F f) {
+    f(gInvFrame);
+    f(gInvTot);
+}
+
+void NoteContact() {
+    if (!gStepStack.empty() && !Counted(gStepStack.back())) {
+        return;
+    }
+    InvBoth([](Inv& i) { ++i.mContacts; });
+    if (!gStepContacts.empty()) {
+        ++gStepContacts.back();
+    }
+}
+
+void NoteInject(const MovingItem* a, const Vector3& v1a, const MovingItem* b, const Vector3& v1b, const Vector3& n) {
+    if (!Counted(a) && !(b && Counted(b))) {
+        return;
+    }
+    float dvz = 0.0f;
+    if (std::fabs(n.z) < 0.5f) {
+        dvz = a->mVelocity.z - v1a.z;
+        if (b) {
+            dvz = std::max(dvz, b->mVelocity.z - v1b.z);
+        }
+    }
+    float ma = a->mBoxMass, mb = b ? b->mBoxMass : 0.0f;
+    float e0 = ma * (v1a.x * v1a.x + v1a.y * v1a.y + v1a.z * v1a.z) + (b ? mb * (v1b.x * v1b.x + v1b.y * v1b.y + v1b.z * v1b.z) : 0.0f);
+    float e1 = ma * (a->mVelocity.x * a->mVelocity.x + a->mVelocity.y * a->mVelocity.y + a->mVelocity.z * a->mVelocity.z) +
+               (b ? mb * (b->mVelocity.x * b->mVelocity.x + b->mVelocity.y * b->mVelocity.y + b->mVelocity.z * b->mVelocity.z) : 0.0f);
+    const float de = ma + mb > 0.0f ? 0.5f * (e1 - e0) / (ma + mb) : 0.0f;
+    InvBoth([&](Inv& i) {
+        i.mInjVz = std::max(i.mInjVz, dvz);
+        i.mInjE  = std::max(i.mInjE, de);
+    });
+}
+
 const char* TagOfCarData(const void* carData) {
     for (Vehicle* v : {gA, gB, gC}) {
         if (v && v->mCarData == carData) {
@@ -222,6 +294,10 @@ void OpenFiles(const std::string& outDir) {
     gHitch  = fopen((outDir + "/hitch.csv").c_str(), "w");
     if (gHitch) {
         fprintf(gHitch, "scene,frame,t,gap,gx,gy,gz,dvx,dvy,dvz,hTx,hTy,hTz,vTx,vTy,vTz,vSx,vSy,vSz,sub,free,untangle,lump,maxgap,maxrel,maxspring,art,yawT,yawS,speed,steer,state\n");
+    }
+    gInv = fopen((outDir + "/phys_inv.csv").c_str(), "w");
+    if (gInv) {
+        fprintf(gInv, "scene,frame,t,dtms,nsub,steps,substeps,nest,nestmax,rollback,keep,contacts,cmax,injvz,inje,pen,penhits\n");
     }
     if (gCsv) {
         fprintf(gCsv, "scene,frame,t,body,px,py,pz,vx,vy,vz,wx,wy,wz,ux,uy,uz,fx,fy,fz,airAll,airAny,subStep\n");
@@ -1091,7 +1167,9 @@ bool RunPile(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FI
 
 // Мир внутри кузова: пробы из центра к 8 углам и 4 серединам рёбер объёма кузова; попадание = поверхность мира между
 // центром и точкой на границе кузова, глубина - расстояние от попадания до границы
-void InsideCheck(Vehicle* v, const char* tag) {
+// Глубина мира внутри кузова: отрезки от центра к 12 точкам кузова (нормальные размеры легковой), самая длинная часть отрезка
+// за поверхностью. Тело, стоящее на колёсах, даёт 0 (поверхность под кузовом); ограждение или склон внутри - до метров
+float InsideDepth(Vehicle* v, int* hitsOut, Vector3* atOut, Vector3* nrmOut) {
     BlockBase* const room  = v->GetTaskBlock();
     const Matrix m         = v->GetTaskPosMatrix();
     const float hl         = kHalfLength;
@@ -1115,6 +1193,17 @@ void InsideCheck(Vehicle* v, const char* tag) {
             }
         }
     }
+    *hitsOut = hits;
+    *atOut   = at;
+    *nrmOut  = nrm;
+    return depth;
+}
+
+void InsideCheck(Vehicle* v, const char* tag) {
+    int hits    = 0;
+    Vector3 at  = gZeroVector;
+    Vector3 nrm = gZeroVector;
+    const float depth = InsideDepth(v, &hits, &at, &nrm);
     if (hits) {
         Event("inside", tag, "-", at, nrm, depth, static_cast<float>(hits));
     }
@@ -1145,6 +1234,13 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
     gHoldCount            = 0;
     gDrive                = Drive();
     gContactSeen          = false;
+    gFrozenSet            = false;
+    if (!gFaultRead) {
+        gFaultRead              = true;
+        const char* const fault = std::getenv("KING_TEST_FAULT");
+        gFault                  = !fault ? Fault::None : std::string(fault) == "kick" ? Fault::Kick : std::string(fault) == "freeze" ? Fault::Freeze : Fault::None;
+    }
+    gInvFrame = Inv();
     gPileCount            = 0;
     gInsideCheck          = p.Get("inside", 0.0f) > 0.5f;
 
@@ -1246,6 +1342,31 @@ void Tick(FILE* log, uint32 frame) {
     }
     gFrame = frame;
     ApplyHolds();
+    static Vector3 lastFree;
+    if (!gContactSeen) {
+        lastFree = v->mVelocity;
+    }
+    if (gFault == Fault::Freeze && gContactSeen) {
+        if (!gFrozenSet) {
+            gFrozenPose = v->GetTaskPosMatrix();
+            gFrozenVel  = lastFree;
+            gFrozenSet  = true;
+        } else {
+            v->DistributePoseNoCarData(v->GetTaskBlock(), &gFrozenPose);
+            Vector3 keep = gFrozenVel;
+            v->SetVelocity(&keep);
+        }
+    }
+    {
+        int penHits = 0;
+        Vector3 at  = gZeroVector;
+        Vector3 nrm = gZeroVector;
+        const float pen = InsideDepth(v, &penHits, &at, &nrm);
+        InvBoth([&](Inv& i) {
+            i.mPen = std::max(i.mPen, pen);
+            i.mPenHits = std::max(i.mPenHits, penHits);
+        });
+    }
     WriteRow("A", v, v->mCarData);
     WriteRow("B", gB, gB ? gB->mCarData : nullptr);
     WriteRow("C", gC, gC ? gC->mCarData : nullptr);
@@ -1301,10 +1422,20 @@ void Tick(FILE* log, uint32 frame) {
         fprintf(gEvents, "%s,%u,budget,-,-,0,0,0,0,0,0,%d,0\n", gRec.mScene.c_str(), frame, gCnt.mBudget);
     }
     gCnt = FrameCounters();
+    if (gInv) {
+        const Inv& i = gInvFrame;
+        const Vehicle* const pv = PlayerVehicle();
+        const int nsub          = pv && pv->mCarData ? static_cast<int>(pv->mCarData->mSolverState.mSubstepCount) : -1;
+        fprintf(gInv, "%s,%u,%.4f,%.1f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f,%.3f,%d\n", gRec.mScene.c_str(), frame, (frame - gRec.mStart) / gRec.mFps, GetClampedFrameDt() * 1000.0, nsub, i.mSteps, i.mSubSteps, i.mNest, i.mNestMax, i.mRollback, i.mKeep, i.mContacts, i.mCmax, i.mInjVz, i.mInjE, i.mPen, i.mPenHits);
+    }
+    gInvFrame = Inv();
     if (frame >= gRec.mUntil) {
         gRec.mOn = false;
         fflush(gCsv);
         fflush(gEvents);
+        if (gInv) {
+            fflush(gInv);
+        }
         if (gHitch) {
             fflush(gHitch);
         }
@@ -1316,9 +1447,11 @@ void Tick(FILE* log, uint32 frame) {
 PairScope::PairScope(const MovingItem* item, const MovingItem* other, const Vector3& point, const Vector3& normal)
     : mItem(item), mOther(other), mPoint(point), mNormal(normal), mV1(item->mVelocity), mV2(other->mVelocity), mW1(item->mAngularVelocity), mW2(other->mAngularVelocity) {
     ++gCnt.mPairAttempts;
+    NoteContact();
 }
 
 PairScope::~PairScope() {
+    NoteInject(mItem, mV1, mOther, mV2, mNormal);
     const Vector3 d1 = mItem->mVelocity - mV1;
     const Vector3 d2 = mOther->mVelocity - mV2;
     const Vector3 e1 = mItem->mAngularVelocity - mW1;
@@ -1336,6 +1469,7 @@ PairScope::~PairScope() {
 
 WallScope::WallScope(const MovingItem* item, int kind, const Vector3& point, const Vector3& normal)
     : mItem(item), mKind(kind), mPoint(point), mNormal(normal), mV(item->mVelocity), mW(item->mAngularVelocity) {
+    NoteContact();
     if (kind == 0) {
         ++gCnt.mWallRough;
     } else if (kind == 1) {
@@ -1346,6 +1480,10 @@ WallScope::WallScope(const MovingItem* item, int kind, const Vector3& point, con
 }
 
 WallScope::~WallScope() {
+    if (gFault == Fault::Kick && mItem == gA && std::fabs(mNormal.z) < 0.5f) {
+        const_cast<MovingItem*>(mItem)->mVelocity.z += 3.0f;
+    }
+    NoteInject(mItem, mV, nullptr, gZeroVector, mNormal);
     const Vector3 d = mItem->mVelocity - mV;
     if (std::fabs(mNormal.z) < kWallContactNz) {
         gContactSeen = true;
@@ -1373,6 +1511,7 @@ void SteerOverride(const void* carData, float& steer) {
 
 void WheelStop(const void* carData, int wheel, const Vector3& point, const Vector3& normal, const Vector3& velBefore, const Vector3& velAfter) {
     ++gCnt.mWheelStops;
+    NoteContact();
     char w[8];
     snprintf(w, sizeof(w), "w%d", wheel);
     Event("wheelstop", TagOfCarData(carData), w, point, normal, static_cast<float>(velBefore.Dot(normal)), static_cast<float>((velAfter - velBefore).Dot(normal)));
@@ -1421,9 +1560,53 @@ void CarPhase(const CarVBase* c, int phase) {
     fprintf(gT144, "\n");
 }
 
-void BudgetExhausted(const MovingItem* item) {
-    (void)item;
+void StepDone(int subSteps) {
+    if (!gStepStack.empty() && !Counted(gStepStack.back())) {
+        return;
+    }
+    InvBoth([&](Inv& i) { i.mSubSteps += subSteps; });
+}
+
+void BudgetExhausted(const MovingItem* item, bool keptContactPose) {
+    if (!Counted(item)) {
+        return;
+    }
     ++gCnt.mBudget;
+    InvBoth([&](Inv& i) { keptContactPose ? ++i.mKeep : ++i.mRollback; });
+}
+
+StepScope::StepScope(const MovingItem* item) : mItem(item) {
+    const bool nested = std::find(gStepStack.begin(), gStepStack.end(), item) != gStepStack.end();
+    gStepStack.push_back(item);
+    gStepContacts.push_back(0);
+    const int depth = static_cast<int>(gStepStack.size());
+    if (!Counted(item)) {
+        return;
+    }
+    InvBoth([&](Inv& i) {
+        ++i.mSteps;
+        i.mNest += nested ? 1 : 0;
+        i.mNestMax = std::max(i.mNestMax, depth);
+    });
+}
+
+StepScope::~StepScope() {
+    const int c = gStepContacts.empty() ? 0 : gStepContacts.back();
+    if (Counted(mItem)) {
+        InvBoth([&](Inv& i) { i.mCmax = std::max(i.mCmax, c); });
+    }
+    if (!gStepStack.empty()) {
+        gStepStack.pop_back();
+        gStepContacts.pop_back();
+    }
+}
+
+void Summary(FILE* log) {
+    if (!log) {
+        return;
+    }
+    const Inv& i = gInvTot;
+    fprintf(log, "physinv total steps %d nest %d nestmax %d rollback %d keep %d contacts %d cmax %d injvz %.2f inje %.2f pen %.2f\n", i.mSteps, i.mNest, i.mNestMax, i.mRollback, i.mKeep, i.mContacts, i.mCmax, i.mInjVz, i.mInjE, i.mPen);
 }
 
 void Damage(const MovingItem* item, float hit, float severity) {

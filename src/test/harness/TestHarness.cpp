@@ -754,6 +754,7 @@ void TestHarness::Thumb(const std::string& name) {
 
 void TestHarness::Quit() {
     if (mLog) {
+        physprobe::Summary(mLog);
         fprintf(mLog, "summary frames %u gamestart %u gameframes %u magframes %u\n", mFrame, mGameStart, GetGameFrame(), mMagentaFrames);
         fprintf(mLog, "magframes %u\nframe %u quit\n", mMagentaFrames, mFrame);
         fclose(mLog);

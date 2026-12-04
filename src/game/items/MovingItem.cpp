@@ -1268,6 +1268,7 @@ void MovingItem::UpdateNeighbours() {
 // получает адрес как int32*, слот 22 - значение как float (и не читает), поэтому
 // они передаются побитово.
 int MovingItem::RunStep(int32 dtBits, int32 flags) {
+    KING_PHYS_SCOPE(StepScope, stepProbe, this);
     int32 result = 0;
     if (PrepareStep(dtBits, &flags)) {
         result = RunSubSteps(flags);
@@ -1927,12 +1928,13 @@ Vector3 MovingItem::WallResponsePoint() const {
 // проходит мимо обоих клампов и мимо пересчёта mAngularMomentum. *out пишется только
 // в ветке "под-шаги кончились".
 void MovingItem::FinishStep(int32* out) {
+    KING_PHYS_PROBE(StepDone(mSubStepIndex));
     if (mSubStepIndex > mSubStepBudget + mSubStepBonus) {
         // Бюджет под-шагов исчерпан: поза откатывается на снимок прошлого кадра. Если
         // последний под-шаг остановил сосед, берётся поза до точки касания с ним -
         // откат на прошлый кадр замораживал бы машину, прижатую к соседу, целиком.
         *out = 1;
-        KING_PHYS_PROBE(BudgetExhausted(this));
+        KING_PHYS_PROBE(BudgetExhausted(this, HasItemContact()));
         if (HasItemContact()) {
             mBlockA     = mBlockAlt;
             mPosMatrixA = mPosMatrixAlt;

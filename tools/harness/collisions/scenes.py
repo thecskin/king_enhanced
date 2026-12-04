@@ -197,6 +197,11 @@ def vary(sc, k):
         kv["speed"] = str(round(float(kv["speed"]) * mult, 2))
         kv["shift"] = str(shift)
         kv["ang"] = str(int(float(kv.get("ang", 0))) + dang)
+    elif verb == "hitch":
+        kv["speed"] = str(round(float(kv["speed"]) * mult, 2))
+        if not sc.get("fixyaw"):
+            kv["x"] = str(round(float(kv["x"]) + dx, 1))
+            kv["y"] = str(round(float(kv["y"]) + dy, 1))
     elif verb == "drop":
         kv["x"] = str(round(float(kv["x"]) + dx, 1))
         kv["y"] = str(round(float(kv["y"]) + dy, 1))
@@ -227,7 +232,99 @@ def gate_build(variants=(0, 1, 2), modes=False):
 def batches(scenes, per_batch=8):
     """Пачки по месту: одна загрузка игры и один переезд на пачку"""
     out = []
-    for place in ("depot", "tunnel", "canyon", "road"):
+    for place in ("depot", "tunnel", "canyon", "road", "rail"):
         group = [s for s in scenes if s.get("place", "depot") == place]
         out += [group[i:i + per_batch] for i in range(0, len(group), per_batch)]
     return out
+
+# ---- KE155: наборы сцен матрицы (matrix.py): сцена x шаг кадра ----
+
+# Каждая сцена набора - один найденный дефект (см. FINDINGS в matrix.py); машина и переменные окружения набора
+SET_CAR = {"truck": "MACK_TRACTOR1", "bmw": "BmwM5", "trailer": "URAGAN_TRACTOR1"}
+SET_ENV = {"truck": {"KING_T147_NOTRAILER": "1"}}
+# Дорога 471 с ограждением (KE137): место для сцен посадки на ограждение
+PLACES["rail"] = (-2944.0, -4144.0, 20.0, -45)
+RAIL_P0 = (-2925.18, -4135.08)
+RAIL_N = (-0.7071, 0.7071)
+RAIL_Z0 = 20.0
+TRUCK_SCENES = WALL_SCENES + ("tip_r65", "trip_vlat_12", "roll_drop_100_20", "slide_roofh_60")
+# Попытка воспроизвести "BMW переворачивается в быстром повороте" (KE132/134/147): машина BmwM5, асфальт и поворот
+BMW_SCENES = ("asph_turn_s30_up", "asph_turn_s40_up", "asph_cur_s30_v12", "asph_cur_vlat_12", "asph_str_s50_v12", "trip_vlat_16", "fast_s50_v12")
+
+
+def rail_build():
+    """Посадка кузова на одностороннюю плоскость ограждения сверху (KE137, S11): 24 сцены, часть стартует внутри склона (недействительны, проверка в metrics)"""
+    import math
+    out = []
+    for th in (45, 90, 135, 270):
+        for sh in (0.0, 0.6, 1.2):
+            for mo in (0, 1):
+                yaw = -45 + th
+                a = math.radians(yaw)
+                f = (-math.sin(a), math.cos(a))
+                r = (math.cos(a), math.sin(a))
+                sp = vl = 0.0
+                vz = 0
+                if mo:
+                    sp = round(-6 * (f[0] * RAIL_N[0] + f[1] * RAIL_N[1]), 2)
+                    vl = round(-6 * (r[0] * RAIL_N[0] + r[1] * RAIL_N[1]), 2)
+                    vz = -3
+                x = RAIL_P0[0] + RAIL_N[0] * sh
+                y = RAIL_P0[1] + RAIL_N[1] * sh
+                out.append(dict(name="rail_t%d_s%.1f_m%d" % (th, sh, mo), group="rail", place="rail", fixyaw=True, secs=5, va=0.0,
+                                cmd="drop,x=%.2f,y=%.2f,z=%.2f,yaw=%d,speed=%s,vlat=%s,vz=%d,snap=0,hold=0" % (x, y, RAIL_Z0 + 3.0, yaw, sp, vl, vz)))
+    return out
+
+
+def pile_build():
+    """Куча машин (KE137, S12 "pile-up FATAL"): попытка воспроизвести; признак - NaN, провал, выход игры"""
+    out = []
+    for sd in (1, 2, 3):
+        out.append(dict(name="pile_ring_%d" % sd, group="pile", secs=6, va=20.0,
+                        cmd="pile,n=7,mode=1,rad=6,speed=20,jit=20,seed=%d,x=%s,y=%s" % (sd, X0, Y0)))
+    return out
+
+
+def trailer_build():
+    """Тягач с полуприцепом (KE142/144): сцены сцепки; id вида hitch_*"""
+    def h(x, y, yaw, v, extra=""):
+        return "hitch,x=%s,y=%s,yaw=%s,speed=%s%s" % (x, y, yaw, v, extra)
+    R = ROAD_STR
+    up = [(0.0, "keydown", "Up")]
+    sc = []
+    for v in (8, 15):
+        sc.append(dict(name="hitch_str_v%d" % v, group="trailer", place="road", fixyaw=True, secs=6, va=v, keys=up, cmd=h(R[0], R[1], 0, v)))
+    sc.append(dict(name="hitch_strbrk_v15", group="trailer", place="road", fixyaw=True, secs=7, va=15, keys=[(0.0, "keydown", "Up"), (1.0, "keyup", "Up"), (1.0, "keydown", "Down")], cmd=h(R[0], R[1], 0, 15)))
+    sc.append(dict(name="hitch_kerb_v15", group="trailer", place="road", fixyaw=True, secs=5, va=15, keys=up, cmd=h(R[0], -4606.0, 0, 15)))
+    sc.append(dict(name="hitch_circ_s0.25_v13", group="trailer", secs=14, va=13, cmd=h(X0, Y0, 0, 13, ",steer=0.25")))
+    # тесный поворот: сцепка должна дать сгиб 52-59 градусов (кинематика поворота у кингпина), KE142
+    sc.append(dict(name="hitch_tight_s1_v7", group="trailer", secs=14, va=7, cmd=h(X0, Y0, 0, 7, ",steer=1.0")))
+    sc.append(dict(name="hitch_tight_s0.6_v4", group="trailer", secs=14, va=4, cmd=h(X0, Y0, 0, 4, ",steer=0.6")))
+    for st, v in ((0.25, 12), (0.17, 16), (0.25, 16)):
+        sc.append(dict(name="hitch_cbrk_s%g_v%d" % (st, v), group="trailer", secs=9, va=v, cmd=h(X0, Y0, 0, v, ",steer=%s" % st),
+                       keys=[(0.0, "keydown", "Up"), (3.0, "keyup", "Up"), (3.0, "keydown", "Down")]))
+    for v in (8, 14):
+        sc.append(dict(name="hitch_wall_v%d" % v, group="trailer", secs=8, va=v, keys=up,
+                       cmd="wall,x=%s,y=%s,vert=1,mind=2,dist=8.0,speed=%s,ang=0,hold=0" % (X0, Y0, v)))
+    return sc
+
+
+SET_NAMES = ("player", "truck", "bmw", "rail", "pile", "trailer")
+
+
+def set_build(name, variants=(0, 1, 2)):
+    """Сцены набора name с вариантами; порядок один и тот же для всех сборок"""
+    base = {s["name"]: s for s in build()}
+    if name == "player":
+        return [vary(base[n], k) for n in GATE_SCENES for k in variants]
+    if name == "truck":
+        return [vary(base[n], k) for n in TRUCK_SCENES for k in variants]
+    if name == "bmw":
+        return [vary(base[n], k) for n in BMW_SCENES for k in variants if k < 2]
+    if name == "rail":
+        return rail_build()
+    if name == "pile":
+        return pile_build()
+    if name == "trailer":
+        return [vary(s, k) for s in trailer_build() for k in variants]
+    raise KeyError(name)

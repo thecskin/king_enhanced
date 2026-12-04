@@ -15,6 +15,8 @@ sys.path.insert(0, HERE)
 import analyze  # noqa: E402
 
 SEEDS = (0, 9, 18, 27, 36, 45)
+# 36 зёрен для хаотических счётов (KE154): 18 с шагом 9 от 0 и 18 с шагом 9 от 4
+SEEDS36 = tuple(range(0, 162, 9)) + tuple(range(4, 158, 9))
 # ключ: (порог на 100 машин, описание)
 PER_100 = {
     'verge_stuck': (1.0, 'C1 застряла за полем дороги (3 с и дольше, дальше 1 м)'),
@@ -28,18 +30,62 @@ MAX_LONG_WAITS_PER_SEED = 1.0 / 6.0
 MAX_WAIT = 60.0
 
 
-def gate(runs_dir, build, seeds=SEEDS):
+WEDGE_WIN = 10.0     # окно, с
+WEDGE_V = 1.5        # средняя скорость по журналу выше, м/с
+WEDGE_FRAC = 0.2     # смещение меньше этой доли от скорость * окно: машина "стоит" при скорости (заклинило)
+
+
+def wedged(run):
+    """Число машин, стоящих на месте при скорости по журналу выше WEDGE_V дольше окна (KE133/139: пара борт к борту)"""
+    import csv
+    import collections
+    cars = collections.defaultdict(list)
+    with open(os.path.join(run, 'ai.csv'), newline='') as f:
+        for r in csv.DictReader(f):
+            cars[int(r['id'])].append((float(r['t']), float(r['speed']), float(r['x']), float(r['y'])))
+    bad = 0
+    for rows in cars.values():
+        i = 0
+        hit = False
+        for j in range(len(rows)):
+            while rows[j][0] - rows[i][0] > WEDGE_WIN:
+                i += 1
+            if rows[j][0] - rows[i][0] >= WEDGE_WIN - 0.5:
+                v = sum(r[1] for r in rows[i:j + 1]) / (j - i + 1)
+                d = ((rows[j][2] - rows[i][2]) ** 2 + (rows[j][3] - rows[i][3]) ** 2) ** 0.5
+                if v > WEDGE_V and d < WEDGE_FRAC * v * WEDGE_WIN:
+                    hit = True
+                    break
+        bad += hit
+    return bad
+
+
+def physinv(run):
+    """Сводка инвариантов физики из harness.log: вложенные входы RunStep и откаты бюджета за прогон"""
+    import re
+    try:
+        text = open(os.path.join(run, 'harness.log')).read()
+    except OSError:
+        return {}
+    m = re.search(r'physinv total steps (\d+) nest (\d+) nestmax (\d+) rollback (\d+) keep (\d+)', text)
+    return dict(zip(('steps', 'nest', 'nestmax', 'rollback', 'keep'), map(int, m.groups()))) if m else {}
+
+
+def gate(runs_dir, build, seeds=SEEDS, tag='cl'):
     tot = {}
     per_seed = []
     wmax = 0.0
     n = 0
     for s in seeds:
-        run = os.path.join(runs_dir, '%s_cl_s%d' % (build, s))
+        run = os.path.join(runs_dir, '%s_%s_s%d' % (build, tag, s))
         if not os.path.exists(os.path.join(run, 'ai.csv')):
             continue
         m = analyze.analyze(run)
+        m['wedged'] = wedged(run)
+        for k, v in physinv(run).items():
+            m['inv_' + k] = v
         n += 1
-        for k in ('cars', 'long_waits') + tuple(PER_100):
+        for k in ('cars', 'long_waits', 'wedged', 'inv_nest', 'inv_rollback') + tuple(PER_100):
             tot[k] = tot.get(k, 0) + m.get(k, 0)
         per_seed.append(m.get('verge_stuck', 0))
         wmax = max(wmax, m.get('wait_max', 0))
@@ -52,6 +98,8 @@ def gate(runs_dir, build, seeds=SEEDS):
         ok = rate <= limit and (k != 'verge_stuck' or max(per_seed) <= MAX_STUCK_PER_SEED)
         rows.append((text, '%d (%.2f на 100 машин, порог %.1f)' % (tot[k], rate, limit), ok))
     ok = tot['long_waits'] <= n * MAX_LONG_WAITS_PER_SEED and wmax <= MAX_WAIT
+    rows.append(('C7 заклинило (стоит при скорости, 10 с)', '%d (%.2f на 100 машин, порог 0)' % (tot['wedged'], 100.0 * tot['wedged'] / cars), tot['wedged'] == 0))
+    rows.append(('C8 вложенных входов RunStep', '%d, откатов бюджета %d (справочно; порог 0 вложенных)' % (tot['inv_nest'], tot['inv_rollback']), tot['inv_nest'] == 0))
     rows.append(('C3 простой от 15 с', '%d на %d зёрен, максимум %.0f с (порог 1 на 6 зёрен и 60 с)' % (tot['long_waits'], n, wmax), ok))
     return n, cars, per_seed, rows
 
@@ -60,9 +108,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--runs-dir', required=True)
     p.add_argument('--build', action='append', required=True)
+    p.add_argument('--seeds36', action='store_true', help='36 зёрен вместо 6')
+    p.add_argument('--tag', default='cl', help='имя сцены в именах прогонов <build>_<tag>_s<зерно>')
     args = p.parse_args()
     for b in args.build:
-        g = gate(args.runs_dir, b)
+        g = gate(args.runs_dir, b, SEEDS36 if args.seeds36 else SEEDS, args.tag)
         if g is None:
             print(b, ': нет прогонов')
             continue

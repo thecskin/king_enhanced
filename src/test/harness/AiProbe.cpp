@@ -8,7 +8,9 @@
 #include "game/blocks/BlockRoom.h"
 #include "game/config/GameCnfLoad.h"
 #include "game/core/TheGame.h"
+#include "game/ai/EVehicle.h"
 #include "game/economy/AiTown.h"
+#include "game/economy/VehicleOrders.h"
 #include "game/economy/PeriodicJob.h"
 #include "game/items/MovingBox.h"
 #include "game/road/LocalRoadParameters.h"
@@ -64,6 +66,16 @@ constexpr double kViewHalfAngleDeg = 50.0;
 constexpr double kOverlapShrink = 0.1;
 // Попыток создать запись с нужным ходом
 constexpr int kSpawnAttempts = 40;
+constexpr int kHeavyAttempts = 400;
+// Масса записи трафика по её технике (кг): тягач и грузовик трафика начинаются с 4000
+double OrderMass(const AI_Player* ai) {
+    if (!ai->mTractorOrders || ai->mTractorOrders->mId.mId < 0 || ai->mTractorOrders->mId.mId >= static_cast<int>(gEVehicles.size())) {
+        return 0.0;
+    }
+    const EVehicle* const rec = gEVehicles[static_cast<size_t>(ai->mTractorOrders->mId.mId)];
+    return rec && rec->mTechIndex >= 0 ? gTechData[rec->mTechIndex].mMass : 0.0;
+}
+double gSpawnMinMass = 0.0;
 // Повтор команды перехода по сети дорог, кадров
 constexpr uint32 kGotoRepeat = 10;
 // Телепорт к цели, комната которой ещё не загружена: пробы назад к машине через столько метров
@@ -621,7 +633,8 @@ void SpawnToward(const Vector3& at, const Vector3& want, double holdSeconds, dou
     // запись не пойдёт нужным ходом; отвергнутые уходят в снос
     AI_Player* last = nullptr;
     int attempts    = 0;
-    for (; attempts < kSpawnAttempts; ++attempts) {
+    const int maxAttempts = gSpawnMinMass > 0.0 ? kHeavyAttempts : kSpawnAttempts;
+    for (; attempts < maxAttempts; ++attempts) {
         const size_t before = PoolSize();
         SpawnGhostPlayer(spot);
         if (PoolSize() <= before) {
@@ -634,7 +647,7 @@ void SpawnToward(const Vector3& at, const Vector3& want, double holdSeconds, dou
         last                    = &*lastId;
         const bool reversed     = (last->mPosition.mDirFlags & kPositionReversed) != 0;
         const bool travelsAlong = along != reversed;
-        if (travelsAlong && (last->mFlags & AI_Player::kFlagDoomed) == 0) {
+        if (travelsAlong && (last->mFlags & AI_Player::kFlagDoomed) == 0 && OrderMass(last) >= gSpawnMinMass) {
             break;
         }
         MarkPlayerForRemoval(lastId);
@@ -656,7 +669,7 @@ void SpawnToward(const Vector3& at, const Vector3& want, double holdSeconds, dou
         }
     }
     if (log) {
-        fprintf(log, "aiprobe spawn g%u at %.0f %.0f road %d along %d attempts %d %s\n", sState.frame, at.x, at.y, spot.mRoadId, along ? 1 : 0, attempts + 1, last ? "ok" : "FAILED");
+        fprintf(log, "aiprobe spawn g%u at %.0f %.0f road %d along %d attempts %d mass %.0f %s\n", sState.frame, at.x, at.y, spot.mRoadId, along ? 1 : 0, attempts + 1, last ? OrderMass(last) : 0.0, last ? "ok" : "FAILED");
     }
 }
 
@@ -768,6 +781,9 @@ void RunCommand(Command& cmd, FILE* log) {
             }
         }
         SpawnAhead(ArgNum(cmd, 0, 160), ArgNum(cmd, 1, 0), opposite, hold, stopAt, release, log);
+    } else if (name == "minmass") {
+        // minmass <кг>: следующие spawn/spawnat берут запись с техникой не легче (0 - любую); тяжёлый трафик
+        gSpawnMinMass = ArgNum(cmd, 0, 0);
     } else if (name == "spawnat") {
         // spawnat <x> <y> <к x> <к y> [z]: запись на дороге в точке, едущая в сторону второй точки
         const Vector3 at   = {static_cast<float>(ArgNum(cmd, 0, 0)), static_cast<float>(ArgNum(cmd, 1, 0)), static_cast<float>(ArgNum(cmd, 4, 0))};
@@ -833,7 +849,7 @@ void Init() {
     sState.events = fopen((sState.outDir + "/ai_events.csv").c_str(), "w");
     if (sState.csv) {
         fprintf(sState.csv, "t,frame,id,near,role,road,dir,lane,slot,x,y,z,speed,free,desired,reason,limiter,stopdist,laneflags,state,mask,lanein,lat,roadhalf,dirdot,"
-                            "ahead_gap,ahead_id,ahead_speed,ahead_player,player_dist,inview,roadspd,cul_kind,cul_dist,cul_id,cul_road,fol_kind,fol_dist,fol_lat,fol_speed\n");
+                            "ahead_gap,ahead_id,ahead_speed,ahead_player,player_dist,inview,roadspd,cul_kind,cul_dist,cul_id,cul_road,fol_kind,fol_dist,fol_lat,fol_speed,mass\n");
     }
     if (sState.events) {
         fprintf(sState.events, "t,kind,id,dist,inview,detail\n");
@@ -908,7 +924,7 @@ void LogBody(const Body& body, const std::vector<Body>& all, const Vector3& play
     const Culprit culprit     = trace ? FindCulprit(body, *trace, all) : Culprit {};
     const FollowInfo follower = trace ? FindFollower(body, *trace, all) : FollowInfo {};
     const Vector3 rel         = body.pos - playerPos;
-    fprintf(sState.csv, "%.3f,%u,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%s,%.2f,%.1f,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.1f,%d,%.2f,%d,%.1f,%d,%.2f,%d,%.1f,%d,%d,%d,%.1f,%.1f,%.1f\n", sState.frame * kFrameSeconds, sState.frame, body.id, trace ? 1 : 0, body.ai ? body.ai->mRole : 0, body.ai ? body.ai->mPosition.mRoadId : -1, body.ai ? (body.ai->mPosition.mDirFlags & kPositionReversed) : 0, body.ai ? body.ai->mLaneSlot : -1, body.car->mAiLaneSlot, body.pos.x, body.pos.y, body.pos.z, body.speed, trace ? trace->freeSpeed : 0.0, trace ? trace->desired : 0.0, ReasonName(reason), trace ? trace->limiter : -1.0, body.car->mAiStopDistance, body.car->mAiLaneFlags, body.car->mAiState, body.car->mAiTrafficMask, trace ? trace->lane : -1, trace ? trace->lateral : 0.0, trace ? trace->halfLane + trace->sideMargin : 0.0, trace ? trace->dirDot : 1.0, ahead.gap > 1e8 ? -1.0 : ahead.gap, ahead.id, ahead.speed, ahead.player ? 1 : 0, Len2(rel), InView(body.pos) ? 1 : 0, trace ? trace->roadSpeed : 0.0, culprit.kind, culprit.dist, culprit.id, culprit.sameRoad, follower.kind, follower.dist, follower.lat, follower.speed);
+    fprintf(sState.csv, "%.3f,%u,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%s,%.2f,%.1f,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.1f,%d,%.2f,%d,%.1f,%d,%.2f,%d,%.1f,%d,%d,%d,%.1f,%.1f,%.1f,%.0f\n", sState.frame * kFrameSeconds, sState.frame, body.id, trace ? 1 : 0, body.ai ? body.ai->mRole : 0, body.ai ? body.ai->mPosition.mRoadId : -1, body.ai ? (body.ai->mPosition.mDirFlags & kPositionReversed) : 0, body.ai ? body.ai->mLaneSlot : -1, body.car->mAiLaneSlot, body.pos.x, body.pos.y, body.pos.z, body.speed, trace ? trace->freeSpeed : 0.0, trace ? trace->desired : 0.0, ReasonName(reason), trace ? trace->limiter : -1.0, body.car->mAiStopDistance, body.car->mAiLaneFlags, body.car->mAiState, body.car->mAiTrafficMask, trace ? trace->lane : -1, trace ? trace->lateral : 0.0, trace ? trace->halfLane + trace->sideMargin : 0.0, trace ? trace->dirDot : 1.0, ahead.gap > 1e8 ? -1.0 : ahead.gap, ahead.id, ahead.speed, ahead.player ? 1 : 0, Len2(rel), InView(body.pos) ? 1 : 0, trace ? trace->roadSpeed : 0.0, culprit.kind, culprit.dist, culprit.id, culprit.sameRoad, follower.kind, follower.dist, follower.lat, follower.speed, body.car ? static_cast<double>(body.car->m_fMass) : 0.0);
 }
 
 void Sample(FILE* log) {

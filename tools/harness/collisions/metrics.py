@@ -4,6 +4,7 @@
 первого контакта t0 (для падений и скольжения - с начала сцены)."""
 import csv
 import math
+import os
 from collections import defaultdict
 
 G = 9.81
@@ -64,6 +65,40 @@ THRESHOLDS = {
     # Предмет после удара машиной: скорость не больше 1.6 * скорость машины (лёгкий ящик
     # при упругом ударе уходит до 2 v; с запасом на подвеску)
     "item_speed": 1.7,
+    # KE155: инварианты шага (phys_inv.csv). Пороги заданы до первого прогона основной ветки
+    # Глубина мира внутри кузова игрока (InsideDepth: отрезки центр -> 12 точек кузова). Машина на боку на ровной земле даёт
+    # до 0.15 м (поверхность на уровне борта); 0.4 - вдвое больше. В покое (медиана последней секунды) и пиково
+    "pen_rest": 0.4,
+    "pen_max": 0.8,
+    # Вложенный вход RunStep на тело, уже стоящее в RunSubSteps (повторный вход затирает индекс и бюджет под-шагов): ни одного
+    "nest": 0,
+    # Кадры, в которых бюджет под-шагов исчерпан и поза откатилась на прошлый кадр (без касания соседа)
+    "rollback_frames": 3,
+    # Удар не добавляет энергии: прирост вертикальной скорости после удара о боковую поверхность (|n.z| < 0.5) не больше
+    # 1.5 м/с (подвеска и клевок), прирост удельной кинетической энергии за удар не больше 0.5 Дж/кг (около 1 м/с лишней
+    # вертикальной скорости на скорости 10 м/с)
+    "inj_vz": 1.5,
+    "inj_e": 0.5,
+    # Тело "стоит" при скорости: окно 0.5 с, средняя скорость выше 2 м/с, а смещение меньше 20% от скорость * окно.
+    # Допустимо не больше 0.5 с суммарно
+    "stall_v": 2.0,
+    "stall_frac": 0.2,
+    "stall_win": 0.5,
+    "stall_s": 0.5,
+    # Скольжение на боку или крыше не "на льду": среднее торможение за скольжение не меньше 0.25 g (трение кузова об асфальт 0.4-1.0)
+    "slide_mean_min": 0.25 * G,
+    # Сцена недействительна, если центр кузова провалился сквозь землю: конец ниже начала больше чем на 6 м
+    "fell": 6.0,
+    # Сцены стены у тяжёлой машины: подъём центра над точкой касания (бросок "Spider-Man"), м
+    "throw": 3.0,
+    # KE155, сцепка (KE142/144): зазор точек седла в свободной езде, м, медиана за сцену (KE142: среднее 3-5 см; на кочке
+    # при 15 м/с пик до 24-39 см, поэтому не максимум); 0.08 - пружина-демпфер без сгибов); при ударе о стену сцепка не должна растягиваться больше 0.3 м (KE142: 0.5-2.3 м);
+    # торможение в повороте не раскачивает прицеп больше 25 градусов (KE144: 45-57 при N=1, 6-10 при N>=3); в тесном
+    # повороте сгиб должен достигать 50 градусов (кинематика кингпина 52-59, KE142: потолок 40)
+    "hitch_gap_cruise": 0.08,
+    "hitch_gap_wall": 0.3,
+    "hitch_swing": 25.0,
+    "hitch_fold": 50.0,
 }
 
 
@@ -76,6 +111,18 @@ def load(run_dir):
     with open(run_dir + "/phys_events.csv", newline="") as f:
         for r in csv.DictReader(f):
             ev[r["scene"]].append(r)
+    hit = run_dir + "/hitch.csv"
+    if os.path.exists(hit):
+        with open(hit, newline="") as f:
+            for r in csv.DictReader(f):
+                r["kind"] = "hitch"
+                ev[r["scene"]].append(r)
+    inv = run_dir + "/phys_inv.csv"
+    if os.path.exists(inv):
+        with open(inv, newline="") as f:
+            for r in csv.DictReader(f):
+                r["kind"] = "inv"
+                ev[r["scene"]].append(r)
     return rows, ev
 
 
@@ -187,7 +234,7 @@ def analyse(scene, bodies, events):
         m["dmg_" + tag] = sum(dm)
         m["dmgn_" + tag] = len(dm)
 
-    drop_like = scene["group"] in ("land", "roll", "slide")
+    drop_like = scene["group"] in ("land", "roll", "slide", "rail", "pile", "trailer")
     t0 = frames[0]
     tracked = ("A", "B", "C", "I", "TA", "TB")
     contact_frames = [int(e["frame"]) for e in ev if e["a"] in tracked or e["b"] in tracked]
@@ -331,7 +378,98 @@ def analyse(scene, bodies, events):
         m["surface_mode"] = int(float(cm["v1"]))
         m["player_driven"] = int(float(cm["v2"]))
     gate_extras(m, bodies, frames[0], t0)
+    inv_metrics(m, bodies, events, frames[0], t0)
+    hitch_metrics(m, events, t0)
+    if scene["group"] == "rail":
+        m["clean_start"] = rail_clean_start(a[0])
     return m
+
+
+def hitch_metrics(m, events, t0):
+    """Зазор и сгиб сцепки по hitch.csv (yawT, yawS пересчитываются в сгиб: колонка art врёт у +-180 градусов)"""
+    hs = [e for e in events if e["kind"] == "hitch"]
+    if not hs:
+        return
+    gaps = [float(e["gap"]) for e in hs if float(e["t"]) > 0.4]
+    m["hitch_gap_mean"] = sum(gaps) / len(gaps) if gaps else 0.0
+    m["hitch_gap_max"] = max(gaps, default=0.0)
+    m["hitch_gap_med"] = sorted(gaps)[len(gaps) // 2] if gaps else 0.0
+    arts = []
+    for e in hs:
+        d = math.degrees(float(e["yawS"]) - float(e["yawT"]))
+        d = (d + 180.0) % 360.0 - 180.0
+        arts.append(d)
+    m["art_peak"] = max((abs(a) for a in arts), default=0.0)
+    m["art_end"] = arts[-1] if arts else 0.0
+
+
+def rail_clean_start(first):
+    """Все углы кузова в начале сцены над дорогой и над склоном за ограждением (KE137 clean_start): иначе старт внутри склона, сцена недействительна"""
+    px, py, pz = float(first["px"]), float(first["py"]), float(first["pz"])
+    fx, fy = float(first["fx"]), float(first["fy"])
+    rx, ry = fy, -fx
+    worst = 99.0
+    for sf in (-1, 1):
+        for sr in (-1, 1):
+            for dz in (-0.9, 0.6):
+                cx = px + fx * sf * 2.3 + rx * sr * 0.95
+                cy = py + fy * sf * 2.3 + ry * sr * 0.95
+                d = -((cx - -2925.18) * -0.7071 + (cy - -4135.08) * 0.7071)
+                if d >= 1.0:
+                    worst = min(worst, (pz + dz - 20.0) - (1.5 + 0.613 * (d - 1.0)))
+    return worst > 0.05
+
+
+def stall_seconds(rows):
+    """Секунды, когда тело "стоит" при скорости: в окне stall_win средняя скорость выше stall_v, а смещение мало"""
+    th = THRESHOLDS
+    n = max(2, int(th["stall_win"] * FPS))
+    if len(rows) <= n:
+        return 0.0
+    sp = [speed(r) for r in rows]
+    pos = [vec(r, "px", "py", "pz") for r in rows]
+    bad = 0
+    for i in range(len(rows) - n):
+        v = sum(sp[i:i + n]) / n
+        if v > th["stall_v"]:
+            d = norm(tuple(a - b for a, b in zip(pos[i + n], pos[i])))
+            if d < th["stall_frac"] * v * th["stall_win"]:
+                bad += 1
+    return bad / FPS
+
+
+def inv_metrics(m, bodies, events, f0, t0):
+    """Инварианты шага из phys_inv.csv и показатели по phys.csv: stall, провал сквозь землю, шаг кадра"""
+    th = THRESHOLDS
+    inv = [e for e in events if e["kind"] == "inv"]
+    for t in ("A", "B", "C"):
+        if len(bodies.get(t, [])) > 3:
+            m["stall_" + t] = stall_seconds(bodies[t])
+    a = bodies["A"]
+    m["fell"] = fl(a[0], "pz") - fl(a[-1], "pz") > th["fell"]
+    if not inv:
+        return
+    rows = [e for e in inv if int(e["frame"]) >= t0] or inv
+
+    def col(k, f=float, rr=None):
+        return [f(e[k]) for e in (rr if rr is not None else rows)]
+    m["inv_frames"] = len(rows)
+    m["inv_nest"] = sum(col("nest", int))
+    m["inv_nestmax"] = max(col("nestmax", int))
+    m["inv_rollback"] = sum(1 for v in col("rollback", int) if v > 0)
+    m["inv_keep"] = sum(1 for v in col("keep", int) if v > 0)
+    m["inv_cmax"] = max(col("cmax", int))
+    m["inv_contacts"] = sum(col("contacts", int))
+    m["inv_injvz"] = max(col("injvz"))
+    m["inv_inje"] = max(col("inje"))
+    m["inv_pen_max"] = max(col("pen"))
+    tail = [e for e in inv][-max(1, int(1.0 * FPS)):]
+    pens = sorted(col("pen", float, tail))
+    m["inv_pen_rest"] = pens[len(pens) // 2]
+    m["dt_ms"] = sum(col("dtms", float, inv)) / len(inv)
+    ns = col("nsub", int, inv)
+    m["nsub_A"] = max(set(ns), key=ns.count)
+    m["substeps_per_step"] = sum(col("substeps", int)) / max(1, sum(col("steps", int)))
 
 
 def gate_extras(m, bodies, f0, t0):
@@ -367,6 +505,47 @@ def gate_extras(m, bodies, f0, t0):
         m["late_climb_A"] = (max(z[il:]) - z[il]) if il is not None and il < len(z) - 1 else 0.0
 
 
+def inv_verdict(m):
+    """Инварианты шага KE155: вложенный вход, откаты, глубина проникновения, прирост энергии после удара, стояние на скорости"""
+    th = THRESHOLDS
+    bad = []
+    if "inv_nest" in m:
+        if m["inv_nest"] > th["nest"]:
+            bad.append(("nest", m["inv_nest"], th["nest"]))
+        if m["inv_rollback"] > th["rollback_frames"]:
+            bad.append(("rollback", m["inv_rollback"], th["rollback_frames"]))
+        if m["inv_pen_rest"] > th["pen_rest"]:
+            bad.append(("pen_rest", round(m["inv_pen_rest"], 2), th["pen_rest"]))
+        if m["inv_pen_max"] > th["pen_max"]:
+            bad.append(("pen_max", round(m["inv_pen_max"], 2), th["pen_max"]))
+        if m["inv_injvz"] > th["inj_vz"]:
+            bad.append(("inj_vz", round(m["inv_injvz"], 2), th["inj_vz"]))
+        if m["inv_inje"] > th["inj_e"]:
+            bad.append(("inj_e", round(m["inv_inje"], 2), th["inj_e"]))
+    for t in ("A", "B", "C"):
+        if m.get("stall_" + t, 0.0) > th["stall_s"]:
+            bad.append(("stall_" + t, round(m["stall_" + t], 2), th["stall_s"]))
+    return bad
+
+
+def trailer_verdict(scene, m):
+    """Сцены сцепки: зазор, растяжение при ударе, раскачка при торможении, сгиб в тесном повороте + инварианты"""
+    th = THRESHOLDS
+    n = scene["name"].split("~")[0]
+    bad = []
+    if n.startswith(("hitch_str", "hitch_kerb", "hitch_circ")) and m.get("hitch_gap_med", 0.0) > th["hitch_gap_cruise"]:
+        bad.append(("hitch_gap", round(m["hitch_gap_med"], 3), th["hitch_gap_cruise"]))
+    if n.startswith("hitch_wall") and m.get("hitch_gap_max", 0.0) > th["hitch_gap_wall"]:
+        bad.append(("hitch_stretch", round(m["hitch_gap_max"], 2), th["hitch_gap_wall"]))
+    if n.startswith("hitch_cbrk") and m.get("art_peak", 0.0) > th["hitch_swing"]:
+        bad.append(("hitch_swing", round(m["art_peak"], 1), th["hitch_swing"]))
+    if n.startswith("hitch_tight") and m.get("art_peak", 0.0) < th["hitch_fold"]:
+        bad.append(("hitch_fold", round(m.get("art_peak", 0.0), 1), th["hitch_fold"]))
+    if "hitch_gap_max" not in m:
+        bad.append(("no_hitch", 0, 1))
+    return bad + inv_verdict(m)
+
+
 def verdict(scene, m):
     """Список нарушений: [(метрика, значение, порог)]. Пустой - сцена прошла."""
     th = THRESHOLDS
@@ -379,6 +558,14 @@ def verdict(scene, m):
         bad.append(("no_contact", 0, 1))
         return bad
     g = scene["group"]
+    if m.get("fell"):
+        return [("invalid_fell", 1, 0)]
+    if g == "rail" and not m.get("clean_start", True):
+        return [("invalid_start", 0, 1)]
+    if g == "trailer":
+        return trailer_verdict(scene, m)
+    if g in ("rail", "pile"):
+        return inv_verdict(m)
     vc = m.get("vclose", 0.0)
     if g in ("pair",):
         for t in ("A", "B", "C"):
@@ -403,6 +590,9 @@ def verdict(scene, m):
     if g in ("slide", "slidewall"):
         if m.get("slide_decel", 0.0) > th["slide_decel"]:
             bad.append(("slide_decel", round(m["slide_decel"], 1), round(th["slide_decel"], 1)))
+    if g in ("slide",) and m.get("slide_overturned") and not m.get("slide_rerighted") and m.get("slide_decel_mean") is not None:
+        if m["slide_decel_mean"] < th["slide_mean_min"]:
+            bad.append(("slide_ice", round(m["slide_decel_mean"], 1), round(th["slide_mean_min"], 1)))
     if g in ("slidewall",):
         if m.get("climb", 0.0) > th["climb"]:
             bad.append(("climb", round(m["climb"], 2), th["climb"]))
@@ -421,6 +611,9 @@ def verdict(scene, m):
             bad.append(("energy", round(er, 2), th["energy_gain"]))
     if m["budget"] > th["budget_frames"]:
         bad.append(("budget", m["budget"], th["budget_frames"]))
+    if m.get("fell"):
+        return [("invalid_fell", 1, 0)]
+    bad += inv_verdict(m)
     if m.get("hang_frames", 0) > th["hang_frames"]:
         bad.append(("wall_hang", m["hang_frames"], th["hang_frames"]))
     return bad

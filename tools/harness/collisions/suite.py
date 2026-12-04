@@ -72,21 +72,35 @@ def run_batch(args, tag, idx, batch):
            "--exe", os.path.abspath(args.exe), "--game-dir", args.game_dir, "--runs-dir", runs, "--timeout", str(args.timeout)]
     if args.settings:
         cmd += ["--settings", args.settings]
-    if args.car:
-        cmd += ["--car", args.car]
+    car = args.car or scenes.SET_CAR.get(getattr(args, "set", None) or "")
+    if car:
+        cmd += ["--car", car]
     if args.dev:
         cmd += ["--dev", os.path.abspath(args.dev)]
     text = " ".join(shlex.quote(c) for c in cmd)
     if args.wrap:
         text = args.wrap.replace("{cmd}", text) if "{cmd}" in args.wrap else args.wrap + " " + text
     t = time.time()
-    p = subprocess.run(text, shell=True, capture_output=True, text=True)
+    env = dict(os.environ)
+    env.update(scenes.SET_ENV.get(getattr(args, "set", None) or "", {}))
+    for kv in getattr(args, "env", None) or []:
+        k, v = kv.split("=", 1)
+        env[k] = v
+    # пути вывода проб, которые не лежат рядом с phys.csv (hitch.csv и t144.csv пишутся в KING_T144_DIR)
+    env["KING_T144_DIR"] = os.path.join(runs, name)
+    os.makedirs(os.path.join(runs, name), exist_ok=True)
+    p = subprocess.run(text, shell=True, capture_output=True, text=True, env=env)
     ok = os.path.exists(os.path.join(runs, name, "phys.csv"))
     print("batch %s: %s %.0fs" % (name, "ok" if ok else "FAILED\n" + p.stdout[-600:] + p.stderr[-400:], time.time() - t), flush=True)
     return name, ok
 
 
 def select(args):
+    if getattr(args, "set", None):
+        sc = scenes.set_build(args.set, tuple(args.variants))
+        if args.only:
+            sc = [s for s in sc if any(o in s["name"] for o in args.only)]
+        return sc
     if getattr(args, "cars", False) or getattr(args, "walls", False):
         sc = scenes.car_build(tuple(args.variants), args.walls)
     else:
@@ -207,6 +221,8 @@ def main():
     r.add_argument("--cars", action="store_true", help="сцены для настоящей машины игрока (scenes.CAR_SCENES): ровная земля и асфальт")
     r.add_argument("--walls", action="store_true", help="стены и склоны для тяжёлой машины (scenes.WALL_SCENES)")
     r.add_argument("--variants", nargs="+", type=int, default=[0, 1, 2])
+    r.add_argument("--set", choices=scenes.SET_NAMES, help="KE155: набор сцен матрицы (scenes.set_build), машина и окружение набора берутся из SET_CAR / SET_ENV")
+    r.add_argument("--env", nargs="*", help="KEY=VALUE для процесса игры (KING_HARNESS_FAULT=kick и др.)")
     r.set_defaults(fn=cmd_run)
     q = sub.add_parser("report")
     q.add_argument("--tags", nargs="+", required=True)

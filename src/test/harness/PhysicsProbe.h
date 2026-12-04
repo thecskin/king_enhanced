@@ -58,7 +58,28 @@ private:
 };
 
 void WheelStop(const void* carData, int wheel, const Vector3& point, const Vector3& normal, const Vector3& velBefore, const Vector3& velAfter);
-void BudgetExhausted(const MovingItem* item);
+// Бюджет под-шагов исчерпан в FinishStep: keptContactPose - поза принята из точки касания с соседом (HasItemContact),
+// иначе откат на прошлый кадр. Счётчик откатов и "замороженных" шагов инвариантов (phys_inv.csv)
+void BudgetExhausted(const MovingItem* item, bool keptContactPose);
+
+// Инварианты шага: один вызов MovingItem::RunStep. Вложенный вход на то же тело (удар по соседу, сосед бьёт в ответ,
+// пока внешний RunSubSteps ещё на стеке) считается как nest; глубина стека - nestmax; число контактов за шаг - cmax.
+class StepScope {
+public:
+    explicit StepScope(const MovingItem* item);
+    ~StepScope();
+    StepScope(const StepScope&)            = delete;
+    StepScope& operator=(const StepScope&) = delete;
+
+private:
+    const MovingItem* mItem;
+};
+
+// Конец шага в FinishStep: номер под-шага (число пройденных под-шагов)
+void StepDone(int subSteps);
+
+// Сводка инвариантов за весь прогон (в том числе вне записи сцены): строка "physinv total ..." в журнал харнесса
+void Summary(FILE* log);
 // Решатель гладкого удара: kind 1 - нулевое плечо (деление на ноль), 2 - обратная инерция по касательной <= 0 ("d<=0"),
 // 3 - отношение k вне [0, 1.01] или NaN, 4 - энергия после удара больше 1.01 энергии до (условия "FATAL" оригинала)
 void SmoothSolve(int kind, const Vector3& point, const Vector3& normal, float v1, float v2);
