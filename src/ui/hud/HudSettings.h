@@ -37,6 +37,8 @@ struct HudSettings : config::Section<HudSettings, config::Scope::User> {
 
     CONFIG_FIELD(double, minimapSize, 1.0, {.min = kMinimapSizeMin, .max = kMinimapSizeMax, .label = "Размер мини-карты", .tooltip = "Размер рамки мини-карты: 1 - половина высоты вида. Масштаб дорог в ней не меняется, видно больше или меньше окрестностей", .format = "%.2f"})
 
+    CONFIG_FIELD(bool, orderMap, false, {.label = "Карта на странице заказа", .tooltip = "Если груз везут на заправку или в пункт без названия, под таблицей заказа показана карта вокруг места назначения, как вторая карта по Tab: с ближайшим городом, а если он не вмещается - со стрелкой к нему. Выключено - как в оригинале: места на карте не видно, пока заказ не взят"})
+
     static constexpr double kMapLineScaleMin = 0.5;
     static constexpr double kMapLineScaleMax = 4.0;
 

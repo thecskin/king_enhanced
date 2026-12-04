@@ -43,7 +43,7 @@ namespace {
 const double kSimplifyTolerance = 0.05;
 
 // Сдвиг угла иконки от её точки карты
-const int32 kIconOffset = 5;
+const int32 kIconOffset = kMapIconOffset;
 
 // Рамка мини-карты на поверхности, границы включаются. Растёт вправо от левого края и от
 // середины высоты
@@ -59,8 +59,7 @@ Rect MapFrame(GfxSurface* surface) {
 }
 
 // 0x528FD0 - точка вне рамки мини-карты
-bool IsOutsideMapFrame(GfxSurface* surface, int32 x, int32 y) {
-    const Rect frame = MapFrame(surface);
+bool IsOutsideMapFrame(const Rect& frame, int32 x, int32 y) {
     return x > frame.right || x < frame.left || y > frame.bottom || y < frame.top;
 }
 
@@ -69,6 +68,17 @@ DrawTransformScope MapIconScope(GfxSurface* surface, int32 x, int32 y) {
     const Rect window = surface->GetWindowRect();
     const float scale = GetMapIconScale();
     return DrawTransformScope(scale, static_cast<int32>(std::lround((window.left + x) * (1.0f - scale))), static_cast<int32>(std::lround((window.top + y) * (1.0f - scale))));
+}
+
+// Наибольшая сторона значка карты, пикселей при масштабе иконок 1
+int32 MaxIconSize() {
+    int32 size = 0;
+    for (const Mask* mask : {I_gazhold_msk, I_repair_msk, I_park_msk, I_debris_msk, I_race_msk, I_tr_myc_msk, I_tr_opp_msk, I_trailer_msk, I_box_msk, I_tank_msk, I_city_msk[0], I_fuel_msk[0], gTruckIconMasks[0]}) {
+        if (mask) {
+            size = std::max({size, static_cast<int32>(mask->mWidth), static_cast<int32>(mask->mHeight)});
+        }
+    }
+    return size;
 }
 
 // Сужает участок [from, to] отрезка до полуплоскости delta * t <= limit; false - весь
@@ -252,9 +262,41 @@ void Map::MarkRoadDiscovered(int32 roadId) {
     }
 }
 
-void Map::Draw(GfxSurface* surface, int32 minimap) {
+double Map::Scale(const GfxSurface* surface, int32 minimap) const {
+    double scaleX = static_cast<double>(surface->mWidth - 80) / (mMaxX - mMinX);
+    double scaleY = static_cast<double>(surface->mHeight - 130) / (mMaxY - mMinY);
+    if (minimap) {
+        scaleX = scaleX + scaleX;
+        scaleY = scaleY + scaleY;
+    }
+    // При NaN остаётся scaleX
+    return scaleX > scaleY ? scaleY : scaleX;
+}
+
+Vector3 Map::TownLabelPoint(int32 town, int32 minimap, double mapSize) const {
+    const uint32 resolution = 3 - (gMenuGraphics->GetHudMode() - 0x10) / 16;
+    const Vector3 label     = GetTownNameCoordinates(town, minimap, resolution);
+    // Город без узла оставляет точку подписи
+    Vector3 townPos = label;
+    GetTownCoordinates(&townPos, town);
+    return townPos + (label - townPos) * static_cast<float>(gHudSettings.mapIconScale / mapSize);
+}
+
+RectF Map::TownLabelExtent(int32 town) const {
+    const float iconScale         = GetMapIconScale();
+    const std::vector<char>& name = gTowns[town]->mDisplayName;
+    const float textWidth         = name.empty() ? 0.0f : static_cast<float>(gMatrix1Font->GetProportionalTextLen(name.data()));
+    const float textHeight        = static_cast<float>(gMatrix1Font->mDefaultCharHeight);
+    // Текст рисуется от (x - kMapLabelShiftX, y - kMapLabelShiftY), y - нижняя строка
+    return {-kMapLabelShiftX * iconScale, -(kMapLabelShiftY + textHeight) * iconScale, (textWidth - kMapLabelShiftX) * iconScale, -kMapLabelShiftY * iconScale};
+}
+
+void Map::Draw(GfxSurface* surface, int32 minimap, const MapView* view) {
     if (mSegments.empty()) {
         return;
+    }
+    if (view) {
+        minimap = 1;
     }
 
     // Стрелка своей машины: 24 сектора по 15 градусов
@@ -277,29 +319,27 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
     const int32 heading = sector % 24;
     ownY                = -ownY;
 
-    const int32 width  = surface->mWidth;
-    const int32 height = surface->mHeight;
-    double scaleX      = static_cast<double>(width - 80) / (mMaxX - mMinX);
-    double scaleY      = static_cast<double>(height - 130) / (mMaxY - mMinY);
-    if (minimap) {
-        scaleX = scaleX + scaleX;
-        scaleY = scaleY + scaleY;
-    }
-    // При NaN остаётся scaleX
-    double scale = scaleX;
-    if (scaleX > scaleY) {
-        scale = scaleY;
-    }
+    double scale = Scale(surface, minimap);
     // Уменьшенная полная карта остаётся в левом верхнем углу
     const double mapSize = minimap ? 1.0 : gHudSettings.mapSize;
     scale *= mapSize;
     double offsetX = 40.0 - scale * mMinX;
     double offsetY = 40.0 - scale * mMinY;
 
-    const Rect frame = MapFrame(surface);
+    const Rect frame = view ? view->frame : MapFrame(surface);
+    // В виде значок целиком внутри рамки, как дороги: точка значка отстоит от краёв на его размеры
+    Rect pointFrame = frame;
+    if (view) {
+        const double iconScale = GetMapIconScale();
+        const int32 before     = static_cast<int32>(std::ceil(kIconOffset * iconScale));
+        const int32 after      = static_cast<int32>(std::ceil((MaxIconSize() - kIconOffset) * iconScale));
+        pointFrame             = {frame.left + before, frame.top + before, frame.right - after, frame.bottom - after};
+    }
     if (minimap) {
-        offsetX = static_cast<double>((frame.left + frame.right) / 2) - static_cast<double>(ownX) * scale;
-        offsetY = static_cast<double>((frame.top + frame.bottom) / 2) - static_cast<double>(ownY) * scale;
+        const double centerX = view ? view->centerX : ownX;
+        const double centerY = view ? view->centerY : ownY;
+        offsetX              = static_cast<double>((frame.left + frame.right) / 2) - centerX * scale;
+        offsetY              = static_cast<double>((frame.top + frame.bottom) / 2) - centerY * scale;
     }
     mLines.clear();
     for (const MapSegment& segment : mSegments) {
@@ -330,7 +370,9 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
         pos           = present.mMatrix.pos;
         const int32 x = static_cast<int32>(pos.x * scale + offsetX - kIconOffset);
         const int32 y = static_cast<int32>(-static_cast<double>(pos.y) * scale + offsetY - kIconOffset);
-        if (minimap && IsOutsideMapFrame(surface, x, y)) {
+        // (x, y) - угол значка; в виде проверяется его точка, как у остальных значков
+        const int32 anchor = view ? kIconOffset : 0;
+        if (minimap && IsOutsideMapFrame(pointFrame, x + anchor, y + anchor)) {
             continue;
         }
         Mask* icon;
@@ -362,6 +404,9 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
         orderTowns[orderCount] = order.mDestTownIndex;
         ++orderCount;
     }
+    if (view && view->town >= 0) {
+        orderTowns[orderCount++] = view->town;
+    }
     int32 period = static_cast<int32>(0.125 / gTheGame->mGlobalRate + 0.5);
     if (period < 1) {
         period = 1;
@@ -375,7 +420,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
         pos.y         = -pos.y;
         const int32 x = static_cast<int32>(pos.x * scale + offsetX);
         const int32 y = static_cast<int32>(pos.y * scale + offsetY);
-        if (minimap && IsOutsideMapFrame(surface, x, y)) {
+        if (minimap && IsOutsideMapFrame(pointFrame, x, y)) {
             continue;
         }
         if (FindOrderTown(orderTowns, orderCount, town) < orderCount) {
@@ -407,7 +452,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
         pos           = info.mPos;
         const int32 x = static_cast<int32>(pos.x * scale + offsetX);
         const int32 y = static_cast<int32>(-static_cast<double>(pos.y) * scale + offsetY);
-        if (!minimap || !IsOutsideMapFrame(surface, x, y)) {
+        if (!minimap || !IsOutsideMapFrame(pointFrame, x, y)) {
             const DrawTransformScope iconScope = MapIconScope(surface, x, y);
             DrawMask2(surface, x - kIconOffset, y - kIconOffset, I_debris_msk, 0);
         }
@@ -417,7 +462,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
     {
         const int32 x = static_cast<int32>(offsetX - scale * 3000.0);
         const int32 y = static_cast<int32>(scale * 2750.0 + offsetY);
-        if (!minimap || !IsOutsideMapFrame(surface, x, y)) {
+        if (!minimap || !IsOutsideMapFrame(pointFrame, x, y)) {
             const DrawTransformScope iconScope = MapIconScope(surface, x, y);
             DrawMask2(surface, x - kIconOffset, y - kIconOffset, I_race_msk, 0);
             DrawMenuText(surface, x - 20, y - 5, gMatrix1Font, GetLocaleString(kStrRing), 5, 0);
@@ -434,7 +479,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
         pos.y                   = -pos.y;
         const int32 x           = static_cast<int32>(pos.x * scale + offsetX);
         const int32 y           = static_cast<int32>(pos.y * scale + offsetY);
-        if (minimap && IsOutsideMapFrame(surface, x, y)) {
+        if (minimap && IsOutsideMapFrame(pointFrame, x, y)) {
             continue;
         }
         const DrawTransformScope iconScope = MapIconScope(surface, x, y);
@@ -449,17 +494,18 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
     }
 
     // Отступ подписи от города растёт с иконкой и не сжимается вместе с картой
-    const float labelOffset = static_cast<float>(gHudSettings.mapIconScale / mapSize);
     for (int32 town = 0; static_cast<uint32>(town) < gTowns.size(); ++town) {
-        const uint32 resolution = 3 - (gMenuGraphics->GetHudMode() - 0x10) / 16;
-        pos                     = GetTownNameCoordinates(town, minimap, resolution);
-        Vector3 townPos         = pos;
-        GetTownCoordinates(&townPos, town);
-        pos           = townPos + (pos - townPos) * labelOffset;
+        pos           = TownLabelPoint(town, minimap, mapSize);
         const int32 x = static_cast<int32>(pos.x * scale + offsetX);
         const int32 y = static_cast<int32>(-static_cast<double>(pos.y) * scale + offsetY);
-        if (minimap && IsOutsideMapFrame(surface, x, y)) {
+        if (minimap && IsOutsideMapFrame(pointFrame, x, y)) {
             continue;
+        }
+        if (view) {
+            const RectF extent = TownLabelExtent(town);
+            if (x + extent.left < frame.left || x + extent.right > frame.right || y + extent.top < frame.top || y + extent.bottom > frame.bottom) {
+                continue;
+            }
         }
         if (gTowns[town]->mFlags & AI_Town::kFlagSellsFuel) {
             continue;
@@ -468,7 +514,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
             continue;
         }
         const DrawTransformScope iconScope = MapIconScope(surface, x, y);
-        DrawMenuText(surface, x - 20, y - 5, gMatrix1Font, gTowns[town]->mDisplayName.data(), 5, 0);
+        DrawMenuText(surface, x - kMapLabelShiftX, y - kMapLabelShiftY, gMatrix1Font, gTowns[town]->mDisplayName.data(), 5, 0);
     }
 
     // Игроки: в одиночной игре только отмеченные битом 0x80
@@ -490,7 +536,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
         pos.y         = -pos.y;
         const int32 x = static_cast<int32>(pos.x * scale + offsetX);
         const int32 y = static_cast<int32>(pos.y * scale + offsetY);
-        if (minimap && IsOutsideMapFrame(surface, x, y)) {
+        if (minimap && IsOutsideMapFrame(pointFrame, x, y)) {
             continue;
         }
         const DrawTransformScope iconScope = MapIconScope(surface, x, y);
@@ -517,7 +563,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
         pos.y         = -pos.y;
         const int32 x = static_cast<int32>(pos.x * scale + offsetX);
         const int32 y = static_cast<int32>(pos.y * scale + offsetY);
-        if ((!minimap || !IsOutsideMapFrame(surface, x, y)) && I_tr_myc_msk) {
+        if ((!minimap || !IsOutsideMapFrame(pointFrame, x, y)) && I_tr_myc_msk) {
             const char* const selected = gMenuInGameMy->GetPlayerList()->GetActiveRowText();
             if (!selected || std::strcmp(selected, playerData.mVrName) != 0 || static_cast<int32>(gTheGame->mTimePassed + gTheGame->mTimePassed) % 2 != 0) {
                 const DrawTransformScope iconScope = MapIconScope(surface, x, y);
@@ -531,7 +577,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
         pos.y         = -pos.y;
         const int32 x = static_cast<int32>(pos.x * scale + offsetX);
         const int32 y = static_cast<int32>(pos.y * scale + offsetY);
-        if (minimap && IsOutsideMapFrame(surface, x, y)) {
+        if (minimap && IsOutsideMapFrame(pointFrame, x, y)) {
             continue;
         }
         if (FindOrderTown(orderTowns, orderCount, town) >= orderCount) {
@@ -549,13 +595,15 @@ void Map::Draw(GfxSurface* surface, int32 minimap) {
         DrawMask2(surface, x - kIconOffset, y - kIconOffset, icon, 0);
     }
 
-    // Своя машина: сдвиг -5 и +15 до усечения
-    offsetY                            = static_cast<double>(ownY) * scale + offsetY;
-    offsetX                            = static_cast<double>(ownX) * scale + offsetX;
-    const DrawTransformScope iconScope = MapIconScope(surface, static_cast<int32>(offsetX), static_cast<int32>(offsetY));
-    DrawMask2(surface, static_cast<int32>(offsetX - kIconOffset), static_cast<int32>(offsetY - kIconOffset), gTruckIconMasks[heading * 6 + blink], 0);
-    if (gMenuControls->GetMultiplayerMode()) {
-        GetPlayerData(GetCurrentPlayerId(), &playerData);
-        DrawMenuText(surface, static_cast<int32>(offsetX + 15.0), static_cast<int32>(offsetY), gMatrix1Font, playerData.mVrName, 5, 0);
+    // Своя машина: сдвиг -5 и +15 до усечения; в виде - только внутри рамки
+    offsetY = static_cast<double>(ownY) * scale + offsetY;
+    offsetX = static_cast<double>(ownX) * scale + offsetX;
+    if (!view || !IsOutsideMapFrame(frame, static_cast<int32>(offsetX), static_cast<int32>(offsetY))) {
+        const DrawTransformScope iconScope = MapIconScope(surface, static_cast<int32>(offsetX), static_cast<int32>(offsetY));
+        DrawMask2(surface, static_cast<int32>(offsetX - kIconOffset), static_cast<int32>(offsetY - kIconOffset), gTruckIconMasks[heading * 6 + blink], 0);
+        if (gMenuControls->GetMultiplayerMode()) {
+            GetPlayerData(GetCurrentPlayerId(), &playerData);
+            DrawMenuText(surface, static_cast<int32>(offsetX + 15.0), static_cast<int32>(offsetY), gMatrix1Font, playerData.mVrName, 5, 0);
+        }
     }
 }

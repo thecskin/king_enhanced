@@ -126,6 +126,7 @@ void GetPresentData(PlayerId player, PresentId present, PresentData* out) {
         const Merchandise& merch = *cargoMerch;
         info.mMerchId            = cargo->mMerchId;
         info.mDestTownName       = cargoTown->mDisplayName;
+        info.mDestTownIndex      = cargo->mDestTownId;
         info.mMerchName          = merch.mName;
         info.mDeliveryTime       = cargo->mBaseValue;
         if (player != gPlayersPool.end()) {
@@ -168,6 +169,7 @@ void GetPresentData(PlayerId player, PresentId present, PresentData* out) {
             const Merchandise& merch = *orderMerch;
             info.mMerchId            = order->mMerchId;
             info.mDestTownName       = orderTown->mDisplayName;
+            info.mDestTownIndex      = order->mDestTownId;
             info.mMerchName          = merch.mName;
             if (p->mDroppedByPlayer) {
                 info.mDeliveryTime = order->mDeadline - GetAiGameTime();

@@ -1,13 +1,29 @@
 #pragma once
 #include "core/common.h"
 #include "game/ai/PlayerId.h"
+#include "math/Rect.h"
+#include "math/Vector3.h"
 
 #include <vector>
 
 class GfxSurface;
 struct LineSegment;
-struct Rect;
-class Vector3;
+
+// Смещения значков и подписей городов от своей точки карты, пикселей при масштабе иконок 1:
+// левый верхний угол значка отстоит на kMapIconOffset, подпись начинается левее и выше точки
+inline constexpr int32 kMapIconOffset  = 5;
+inline constexpr int32 kMapLabelShiftX = 20;
+inline constexpr int32 kMapLabelShiftY = 5;
+
+// Вид карты вместо мини-карты с центром на игроке: рамка в пикселях поверхности, центр в
+// координатах карты (y на юг) и город, который мигает как город заказа. Игрок рисуется,
+// только если он внутри рамки
+struct MapView {
+    Rect frame;
+    double centerX {};
+    double centerY {};
+    int32 town {-1};
+};
 
 // Отрезок дороги на карте. Y уже перевёрнут: карта рисуется с -world.y.
 struct MapSegment {
@@ -44,8 +60,15 @@ public:
     // 0x5297D0 - открыть все отрезки дороги
     void MarkRoadDiscovered(int32 roadId);
     // 0x529810 - карта на HUD; minimap - угловая мини-карта с центром на игроке, иначе на весь
-    // экран
-    void Draw(GfxSurface* surface, int32 minimap);
+    // экран; view - вид вместо мини-карты с центром на игроке (minimap тогда 1)
+    void Draw(GfxSurface* surface, int32 minimap, const MapView* view = nullptr);
+    // Точка подписи города town на карте (y не перевёрнут); mapSize - размер полной карты
+    Vector3 TownLabelPoint(int32 town, int32 minimap, double mapSize) const;
+    // Что занимает подпись города относительно её точки, пикселей поверхности (с масштабом иконок)
+    RectF TownLabelExtent(int32 town) const;
+    bool IsEmpty() const { return mSegments.empty(); }
+    // Пикселей поверхности на единицу карты: у мини-карты вдвое больше, чем у полной
+    double Scale(const GfxSurface* surface, int32 minimap) const;
 };
 
 // 0x6CE518

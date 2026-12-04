@@ -14,6 +14,9 @@
 #include "graphics/GfxSurface.h"
 #include "ui/Font.h"
 #include "ui/Locale.h"
+#include "ui/hud/HudLayout.h"
+#include "ui/hud/HudSettings.h"
+#include "ui/hud/OrderMap.h"
 #include "ui/menu/MenuGameStart.h"     // gRightSideBarOffsetX/Y
 #include "ui/menu/ingame/InGameMenu.h" // gSideBarOffsetX/Y
 #include "ui/menu/ingame/MenuInGameMy.h"
@@ -88,6 +91,27 @@ void DrawOrderTail(GfxSurface* surface, int32 x, int32 y, const OrderInfo& order
     DrawMenuText(surface, x, y + 0x87, gMatrix1Font, text, 5, 0);
 }
 
+// Карта места назначения под таблицей карточки заказа: на панели BackOrder таблица кончается
+// на 0x2BC, ниже - картинка. Квадрат по ширине таблицы, у нижнего края панели ужимается
+void DrawOfferMap(GfxSurface* surface, int32 town) {
+    constexpr int32 kTableLeft  = 0x27;
+    constexpr int32 kTableRight = 0xD5;
+    constexpr int32 kMapTop     = 0x2BC;
+    constexpr int32 kBottomGap  = 6;
+    if (!gHudSettings.orderMap || !IsOrderMapPlace(town)) {
+        return;
+    }
+    int32 left       = gSideBarOffsetX + kTableLeft;
+    const int32 top  = gSideBarOffsetY + kMapTop;
+    int32 size       = kTableRight - kTableLeft;
+    const int32 room = GetSideHudVisibleBottom() - kBottomGap - top;
+    if (room < size) {
+        left += (size - room) / 2;
+        size = room;
+    }
+    DrawOrderMap(surface, town, {left, top, left + size, top + size});
+}
+
 } // namespace
 
 // 0x56BC10. Панель выбирается кодом события mPanelEvent (неизвестный код -
@@ -136,6 +160,7 @@ void TaskInfo::DrawRightSideHud() {
             }
             DrawMenuText(scr, x, y + 0x23, gMatrix1Font, order.mDestTownText, 5, 0);
             DrawOrderTail(scr, x, y, order, props, "$%d", "%02d:%02d");
+            DrawOfferMap(scr, order.mDestTownIndex);
             break;
         }
 
@@ -213,6 +238,7 @@ void TaskInfo::DrawRightSideHud() {
                 DrawMenuText(scr, x, y + 0x23, gMatrix1Font, order.mDestTownText, 5, 0);
             }
             DrawOrderTail(scr, x, y, order, props, "%d", "%d:%d");
+            DrawOfferMap(scr, order.mDestTownIndex);
             break;
         }
 
