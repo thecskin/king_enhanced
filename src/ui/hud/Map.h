@@ -16,13 +16,15 @@ inline constexpr int32 kMapLabelShiftX = 20;
 inline constexpr int32 kMapLabelShiftY = 5;
 
 // Вид карты вместо мини-карты с центром на игроке: рамка в пикселях поверхности, центр в
-// координатах карты (y на юг) и город, который мигает как город заказа. Игрок рисуется,
+// координатах карты (y на юг), масштаб и город, который мигает как город заказа. Игрок рисуется,
 // только если он внутри рамки
 struct MapView {
     Rect frame;
     double centerX {};
     double centerY {};
     int32 town {-1};
+    // Пикселей поверхности на единицу карты
+    double scale {};
 };
 
 // Отрезок дороги на карте. Y уже перевёрнут: карта рисуется с -world.y.
@@ -67,8 +69,6 @@ public:
     // Что занимает подпись города относительно её точки, пикселей поверхности (с масштабом иконок)
     RectF TownLabelExtent(int32 town) const;
     bool IsEmpty() const { return mSegments.empty(); }
-    // Пикселей поверхности на единицу карты: у мини-карты вдвое больше, чем у полной
-    double Scale(const GfxSurface* surface, int32 minimap) const;
 };
 
 // 0x6CE518

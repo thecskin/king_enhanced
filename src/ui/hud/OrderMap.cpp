@@ -16,6 +16,9 @@
 
 namespace {
 
+// Ширина квадрата в метрах мира: масштаб карты задаётся ею, а не размером кадра, поэтому на всех
+// разрешениях виден один участок
+const double kSpan = 1600.0;
 // Поле внутри рамки, свободное от значка и подписи города, пикселей
 const double kMargin = 6.0;
 // Половина стороны значка места назначения без подписи, пикселей при масштабе иконок 1
@@ -193,9 +196,9 @@ void DrawOrderMap(GfxSurface* surface, int32 town, const Rect& square) {
     frame = {frame.left - window.left, frame.top - window.top, frame.right - window.left, frame.bottom - window.top};
     const DrawTransformScope identity(1.0f, 0, 0, DrawClipTop());
 
-    const double scale  = gMap.Scale(surface, 1);
+    const double scale  = frame.Width() / kSpan;
     const Choice choice = ChooseView(town, scale, frame);
-    const MapView view {frame, choice.centerX, choice.centerY, town};
+    const MapView view {frame, choice.centerX, choice.centerY, town, scale};
     gMap.Draw(surface, 1, &view);
     if (!choice.framed && choice.near >= 0) {
         DrawEdgePointer(surface, frame, choice, scale);

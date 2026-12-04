@@ -262,17 +262,6 @@ void Map::MarkRoadDiscovered(int32 roadId) {
     }
 }
 
-double Map::Scale(const GfxSurface* surface, int32 minimap) const {
-    double scaleX = static_cast<double>(surface->mWidth - 80) / (mMaxX - mMinX);
-    double scaleY = static_cast<double>(surface->mHeight - 130) / (mMaxY - mMinY);
-    if (minimap) {
-        scaleX = scaleX + scaleX;
-        scaleY = scaleY + scaleY;
-    }
-    // При NaN остаётся scaleX
-    return scaleX > scaleY ? scaleY : scaleX;
-}
-
 Vector3 Map::TownLabelPoint(int32 town, int32 minimap, double mapSize) const {
     const uint32 resolution = 3 - (gMenuGraphics->GetHudMode() - 0x10) / 16;
     const Vector3 label     = GetTownNameCoordinates(town, minimap, resolution);
@@ -319,7 +308,22 @@ void Map::Draw(GfxSurface* surface, int32 minimap, const MapView* view) {
     const int32 heading = sector % 24;
     ownY                = -ownY;
 
-    double scale = Scale(surface, minimap);
+    const int32 width  = surface->mWidth;
+    const int32 height = surface->mHeight;
+    double scaleX      = static_cast<double>(width - 80) / (mMaxX - mMinX);
+    double scaleY      = static_cast<double>(height - 130) / (mMaxY - mMinY);
+    if (minimap) {
+        scaleX = scaleX + scaleX;
+        scaleY = scaleY + scaleY;
+    }
+    // При NaN остаётся scaleX
+    double scale = scaleX;
+    if (scaleX > scaleY) {
+        scale = scaleY;
+    }
+    if (view) {
+        scale = view->scale;
+    }
     // Уменьшенная полная карта остаётся в левом верхнем углу
     const double mapSize = minimap ? 1.0 : gHudSettings.mapSize;
     scale *= mapSize;
