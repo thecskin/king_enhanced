@@ -545,8 +545,10 @@ void ReleasePair(Tractor* t) {
 
 // Сцепить тягач с подходящим полуприцепом мира: прицеп ставится так, что его верхнее седло совпадает с нижним седлом тягача
 // при общем курсе, затем CoupleSemiTrailer. Остальные машины мира уходят от сцены
-Trailer* CoupleBehind(Vehicle* v, Tractor* t, BlockBase* room, const Matrix& m, const Vector3& vel, FILE* log, uint32 game) {
-    const float yaw = std::atan2(-m.front.x, m.front.y);
+Trailer* CoupleBehind(Vehicle* v, Tractor* t, BlockBase* room, const Matrix& m, const Vector3& vel, FILE* log, uint32 game, float yawOverride = 1e9f) {
+    // Курс - по скорости сцены (матрица задачи сразу после Place ещё может нести старую ориентацию)
+    const float vh  = std::sqrt(vel.x * vel.x + vel.y * vel.y);
+    const float yaw = yawOverride < 1e8f ? yawOverride : (vh > 1.0f ? std::atan2(-vel.x, vel.y) : std::atan2(-m.front.x, m.front.y));
     std::vector<Trailer*> cands;
     for (DoubleLinkedNode* n = gTheGame->mTaskManager.mOwnedTasks; n; n = n->mNext) {
         if (Trailer* const c = dynamic_cast<Trailer*>(n); c && c->mCarData) {
@@ -624,7 +626,7 @@ bool RunHitch(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, F
     EvacuateOthers(v, room, x, y, cur.pos.z, nullptr, nullptr);
     LogFlatness(v, room, x, y, cur.pos.z);
     Place(v, room, pos, yaw, 0.0f, 0.0f, vel, gZeroVector, true);
-    if (!CoupleBehind(v, t, room, v->GetTask()->GetPosMatrix(), vel, log, game)) {
+    if (!CoupleBehind(v, t, room, v->GetTask()->GetPosMatrix(), vel, log, game, yaw)) {
         return false;
     }
     gSteerOn   = p.Has("steer");
