@@ -18,6 +18,7 @@
 #include "game/vehicle/VehicleRunTrace.h"
 #include "game/vehicle/carv/Car_V.h"
 #include "game/vehicle/tech/TechData.h"
+#include "test/harness/PhysicsProbe.h"
 #include "math/EngineAxes.h"
 #include "math/Matrix.h"
 #include "ui/menu/MenuControls.h"
@@ -401,6 +402,7 @@ void Tractor::Move(int32 flags, int32 trailerFlags) {
             }
 
             mIsSaddleAligning = 1;
+            KING_PHYS_PROBE(HitchEvent(2));
             const float step  = !(trailerTask->mStepFraction >= task->mStepFraction) ? trailerTask->mStepFraction : task->mStepFraction;
             bool tractorSteps;
             if (contact != 0 && contactS != 0) {
@@ -1572,6 +1574,7 @@ int32 Tractor::RunCoupledTrailerPhysics() {
             mCarData->mCabState.mExtDampTorques[torqueSlotT]    = invFrameT.TransformDir(dampTorque);
             S->mCarData->mCabState.mExtDampTorques[torqueSlotS] = invFrameS.TransformDir(-dampTorque);
 
+            KING_PHYS_PROBE(HitchSubstep(gapLen, (float)relVel.Length(), (float)springForce.Length(), 0));
             // Сравнение с округлённым gapLen; влияет на возврат всей функции
             if (gapLen > 5.0f) {
                 result = 1;
@@ -1613,6 +1616,7 @@ int32 Tractor::RunCoupledTrailerPhysics() {
                 freeForce         = freeForce * (float)damp;
             }
 
+            KING_PHYS_PROBE(HitchSubstep(gapLen, (float)relLen, 0.0f, 1));
             mCarData->mCabState.mExtForces[forceSlotT]    = freeForce;
             S->mCarData->mCabState.mExtForces[forceSlotS] = -freeForce;
         }
@@ -1702,6 +1706,9 @@ int32 Tractor::RunCoupledTrailerPhysics() {
         Matrix newPoseS;
         S->mCarData->GetSolverWheel0Pose(&newPoseS);
         result = (UnTangleSemiTrailer(&newPoseT, &newPoseS) != 0) ? 1 : 0;
+        if (result != 0) {
+            KING_PHYS_PROBE(HitchEvent(1));
+        }
         CommitCoupledSubstepPose(&newPoseT, &newPoseS);
     }
 

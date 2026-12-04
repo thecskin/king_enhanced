@@ -63,6 +63,14 @@ void SmoothSolve(int kind, const Vector3& point, const Vector3& normal, float v1
 // Удар, дошедший до урона кузову: hit - скорость удара (импульс / масса), severity - тяжесть для зон повреждений
 void Damage(const MovingItem* item, float hit, float severity);
 
+// Сцепка: один суб-шаг RunCoupledTrailerPhysics. mode 0 - ветка связи седла (пружина + демпфер), 1 - свободная.
+// gap - зазор точек сцепки, rel - модуль относительной скорости точек, spring - модуль пружины
+void HitchSubstep(float gap, float rel, float spring, int mode);
+// Счётчики сцепки: kind 1 - UnTangleSemiTrailer сработал, 2 - суб-шаг Tractor::Move с контактом (пара считается одним телом)
+void HitchEvent(int kind);
+// Руление: сцена фиксирует mSteerInput машины игрока (ключ steer), чтобы круги шли с заданным рулём
+void SteerOverride(const void* carData, float& steer);
+
 } // namespace physprobe
 
 #ifdef KING_TEST_HARNESS

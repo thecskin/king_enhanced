@@ -4602,6 +4602,7 @@ int CarVBase::run1() {
     mTimeSinceSpawn = (float)(GetGameTickCount() - (double)mSpawnTime);
     WheelDamageAndDrivetrain();
     UpdateSteering();
+    KING_PHYS_PROBE(SteerOverride(this, mSteerInput));
 
     // --- Ф1: сброс аккумуляторов + масса-взвешенная опора седла ---
     mTirePunctureEvent = 0;
@@ -5898,6 +5899,7 @@ int CarVBase::IntegrateStep() {
     // --- I1: драйвтрейн + руление; ранний выход при перегрузке седла ---
     WheelDamageAndDrivetrain();
     UpdateSteering();
+    KING_PHYS_PROBE(SteerOverride(this, mSteerInput));
     if (mSaddleOverload && !mCabState.mControlsResetPending) {
         return -1;
     }

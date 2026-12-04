@@ -18,7 +18,9 @@
 #include "game/vehicle/Tractor.h"
 #include "game/vehicle/Trailer.h"
 #include "game/vehicle/Vehicle.h"
+#include "game/vehicle/VehicleGlobals.h"
 #include "game/vehicle/VehicleNodes.h"
+#include "game/vehicle/tech/TechData.h"
 #include "game/vehicle/carv/CarVBase.h"
 #include "math/Angles.h"
 #include "math/EngineAxes.h"
@@ -29,6 +31,7 @@
 #include <map>
 #include <string>
 #include <typeinfo>
+#include <vector>
 
 namespace physprobe {
 namespace {
@@ -137,6 +140,23 @@ Recording gRec;
 FrameCounters gCnt;
 FILE* gCsv {};
 FILE* gEvents {};
+FILE* gHitch {};
+
+// Сцепка (verb hitch): счётчики суб-шагов RunCoupledTrailerPhysics за кадр, фиксированный руль (steer)
+struct HitchFrame {
+    int mSub {};
+    int mFree {};
+    int mUntangle {};
+    int mLump {};
+    float mMaxGap {};
+    float mMaxRel {};
+    float mMaxSpring {};
+};
+HitchFrame gHF;
+bool gSteerOn;
+float gSteerVal;
+float gSteerFrom;
+Vector3 gHitchLocalT, gHitchLocalS;
 uint32 gFrame {};
 Vehicle* gA {};
 Vehicle* gB {};
@@ -199,6 +219,10 @@ void OpenFiles(const std::string& outDir) {
     }
     gCsv    = fopen((outDir + "/phys.csv").c_str(), "w");
     gEvents = fopen((outDir + "/phys_events.csv").c_str(), "w");
+    gHitch  = fopen((outDir + "/hitch.csv").c_str(), "w");
+    if (gHitch) {
+        fprintf(gHitch, "scene,frame,t,gap,gx,gy,gz,dvx,dvy,dvz,hTx,hTy,hTz,vTx,vTy,vTz,vSx,vSy,vSz,sub,free,untangle,lump,maxgap,maxrel,maxspring,art,yawT,yawS,speed,steer,state\n");
+    }
     if (gCsv) {
         fprintf(gCsv, "scene,frame,t,body,px,py,pz,vx,vy,vz,wx,wy,wz,ux,uy,uz,fx,fy,fz,airAll,airAny,subStep\n");
     }
@@ -508,6 +532,105 @@ void RunDrop(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FI
     Event("surf", "-", "-", {x, y, gz}, gZeroVector, static_cast<float>(SurfaceParam(v, room, x, y, cur.pos.z)), 0.0f);
     Place(v, room, pos, yaw, p.Get("pitch", 0.0f) * kDegToRad, p.Get("roll", 0.0f) * kDegToRad, vel, om, p.Get("snap", 0.0f) > 0.5f);
     fprintf(log, "phys g%u %s placed %.2f %.2f %.2f ground %.2f\n", game, gRec.mScene.c_str(), pos.x, pos.y, pos.z, gz);
+}
+
+// Расцепить пару (сцепка каждой сцены строится заново: PlaceAtPose прицепа разрывает её)
+void ReleasePair(Tractor* t) {
+    if (t && t->mTrailer) {
+        Trailer* const old = t->mTrailer;
+        old->ReleaseTractor();
+        t->ReleaseTrailer();
+    }
+}
+
+// Сцепить тягач с подходящим полуприцепом мира: прицеп ставится так, что его верхнее седло совпадает с нижним седлом тягача
+// при общем курсе, затем CoupleSemiTrailer. Остальные машины мира уходят от сцены
+Trailer* CoupleBehind(Vehicle* v, Tractor* t, BlockBase* room, const Matrix& m, const Vector3& vel, FILE* log, uint32 game) {
+    const float yaw = std::atan2(-m.front.x, m.front.y);
+    std::vector<Trailer*> cands;
+    for (DoubleLinkedNode* n = gTheGame->mTaskManager.mOwnedTasks; n; n = n->mNext) {
+        if (Trailer* const c = dynamic_cast<Trailer*>(n); c && c->mCarData) {
+            cands.push_back(c);
+        }
+    }
+    Trailer* tr = nullptr;
+    int32 r     = -1;
+    for (Trailer* const c : cands) {
+        const TechData& techT0 = gTechData[t->mTechId];
+        const TechData& techS0 = gTechData[c->mTechId];
+        const Vector3 lT       = v->GetTask()->mBodyMatrixInv.TransformPoint(techT0.mLowSaddle);
+        const Vector3 lS       = c->GetTask()->mBodyMatrixInv.TransformPoint(gWorldFront * techT0.mShiftSaddle + techS0.mTopSaddle);
+        const float cx = std::cos(yaw), sx = std::sin(yaw);
+        const float dx = lT.x - lS.x, dy = lT.y - lS.y, dz = lT.z - lS.z;
+        const Vector3 tp = {m.pos.x + cx * dx - sx * dy, m.pos.y + sx * dx + cx * dy, m.pos.z + dz};
+        Place(c, room, tp, yaw, 0.0f, 0.0f, vel, gZeroVector, true);
+        const int32 fit = Tractor::CheckCouplingFit(v, c);
+        fprintf(log, "phys g%u %s hitchcand tech %s mass %.0f fit %d\n", game, gRec.mScene.c_str(), gVehicleNodes[c->mTechId].mCarNode ? gVehicleNodes[c->mTechId].mCarNode->mName : "?", c->mCarData->m_fMass, fit);
+        if (fit == 0) {
+            r  = 1 - Tractor::CoupleSemiTrailer(v, c, 1);
+            tr = c;
+            break;
+        }
+    }
+    fprintf(log, "phys g%u %s hitch attach result %d\n", game, gRec.mScene.c_str(), r);
+    if (!tr || !t->mTrailer) {
+        return nullptr;
+    }
+    EvacuateOthers(v, room, m.pos.x, m.pos.y, m.pos.z, tr, nullptr);
+    Vector3 vv = vel;
+    Vector3 ww = gZeroVector;
+    tr->SetVelocity(&vv);
+    tr->SetAngularVelocity(&ww);
+    v->SetVelocity(&vv);
+    v->SetAngularVelocity(&ww);
+    MovingBox* const taskT = v->GetTask();
+    MovingBox* const taskS = tr->GetTask();
+    const TechData& techT  = gTechData[t->mTechId];
+    const TechData& techS  = gTechData[tr->mTechId];
+    gHitchLocalT           = taskT->mBodyMatrixInv.TransformPoint(techT.mLowSaddle);
+    gHitchLocalS           = taskS->mBodyMatrixInv.TransformPoint(gWorldFront * techT.mShiftSaddle + techS.mTopSaddle);
+    fprintf(log, "phys g%u %s hitchgeom massT %.0f massS %.0f saddleT %.3f %.3f %.3f saddleS %.3f %.3f %.3f\n", game, gRec.mScene.c_str(), taskT->mBoxMass, taskS->mBoxMass, gHitchLocalT.x, gHitchLocalT.y, gHitchLocalT.z, gHitchLocalS.x, gHitchLocalS.y, gHitchLocalS.z);
+    for (int k = 0; k < 2; ++k) {
+        const TechData& te  = k ? techS : techT;
+        MovingBox* const tk = k ? taskS : taskT;
+        fprintf(log, "phys g%u %s hitchwheels %s n %d", game, gRec.mScene.c_str(), k ? "S" : "T", te.mNumWheels);
+        for (int i = 0; i < te.mNumWheels && i < 8; ++i) {
+            const Vector3 w = tk->mBodyMatrixInv.TransformPoint(te.mRs[i]);
+            fprintf(log, " %.3f,%.3f,%.3f", w.x, w.y, w.z);
+        }
+        fprintf(log, "\n");
+    }
+    return tr;
+}
+
+// Тягач игрока с полуприцепом на ровной земле или дороге: как drop, прицеп садится на седло. Ключи: x, y, yaw, h, speed, vlat;
+// steer - фиксированный руль [-1, 1] с момента steert (с)
+bool RunHitch(Vehicle* v, BlockBase* room, const Matrix& cur, const Params& p, FILE* log, uint32 game) {
+    Tractor* const t = dynamic_cast<Tractor*>(v);
+    if (!t) {
+        fprintf(log, "phys g%u %s hitch: player is not a tractor\n", game, gRec.mScene.c_str());
+        return false;
+    }
+    ReleasePair(t);
+    const float x     = p.Get("x", cur.pos.x);
+    const float y     = p.Get("y", cur.pos.y);
+    const float yaw   = p.Get("yaw", 0.0f) * kDegToRad;
+    const float speed = p.Get("speed", 0.0f);
+    const float vlat  = p.Get("vlat", 0.0f);
+    const float gz    = GroundZ(v, room, x, y, cur.pos.z, cur.pos.z);
+    const Vector3 dir = {-std::sin(yaw), std::cos(yaw), 0.0f};
+    const Vector3 vel = {dir.x * speed + std::cos(yaw) * vlat, dir.y * speed + std::sin(yaw) * vlat, 0.0f};
+    const Vector3 pos = {x, y, gz + p.Get("h", 1.2f)};
+    EvacuateOthers(v, room, x, y, cur.pos.z, nullptr, nullptr);
+    LogFlatness(v, room, x, y, cur.pos.z);
+    Place(v, room, pos, yaw, 0.0f, 0.0f, vel, gZeroVector, true);
+    if (!CoupleBehind(v, t, room, v->GetTask()->GetPosMatrix(), vel, log, game)) {
+        return false;
+    }
+    gSteerOn   = p.Has("steer");
+    gSteerVal  = p.Get("steer", 0.0f);
+    gSteerFrom = game + p.Get("steert", 0.0f) * gRec.mFps;
+    return true;
 }
 
 // Стена: ближайшая стена по горизонтальной пробе от (x, y) в направлении dir (или вертикальная
@@ -1074,12 +1197,19 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
     if (p.mName == "drop") {
         RunDrop(v, room, cur, p, log, frame);
     } else if (p.mName == "wall") {
+        Tractor* const tw = dynamic_cast<Tractor*>(v);
+        ReleasePair(tw);
         ok = RunWall(v, room, cur, p, log, frame);
+        if (ok && tw) {
+            ok = CoupleBehind(v, tw, v->GetTaskBlock(), v->GetTask()->GetPosMatrix(), v->mVelocity, log, frame) != nullptr;
+        }
     } else if (p.mName == "item") {
         RunItem(v, room, cur, p, log, frame);
         ok = gItem != nullptr;
     } else if (p.mName == "pair") {
         ok = RunPair(v, room, cur, p, log, frame);
+    } else if (p.mName == "hitch") {
+        ok = RunHitch(v, room, cur, p, log, frame);
     } else if (p.mName == "pile") {
         ok = RunPile(v, room, cur, p, log, frame);
     } else {
@@ -1132,6 +1262,32 @@ void Tick(FILE* log, uint32 frame) {
     if (gInsideCheck) {
         InsideCheck(v, "A");
     }
+    if (Tractor* const t = dynamic_cast<Tractor*>(gA); t && t->mTrailer && gHitch) {
+        MovingBox* const taskT = t->GetTask();
+        MovingBox* const taskS = t->mTrailer->GetTask();
+        const Matrix mT        = taskT->GetPosMatrix();
+        const Matrix mS        = taskS->GetPosMatrix();
+        const Vector3 armT     = mT.TransformDir(gHitchLocalT);
+        const Vector3 armS     = mS.TransformDir(gHitchLocalS);
+        const Vector3 hT       = armT + mT.pos;
+        const Vector3 hS       = armS + mS.pos;
+        const Vector3 g        = hT - hS;
+        const Vector3 vT       = taskT->mVelocity + taskT->mAngularVelocity.Cross(armT);
+        const Vector3 vS       = taskS->mVelocity + taskS->mAngularVelocity.Cross(armS);
+        const Vector3 dv       = vT - vS;
+        const float yawT       = std::atan2(-mT.front.x, mT.front.y);
+        const float yawS       = std::atan2(-mS.front.x, mS.front.y);
+        float art              = yawS - yawT;
+        while (art > 3.14159265f) {
+            art -= 6.2831853f;
+        }
+        while (art < -3.14159265f) {
+            art += 6.2831853f;
+        }
+        const float spd = std::sqrt(taskT->mVelocity.x * taskT->mVelocity.x + taskT->mVelocity.y * taskT->mVelocity.y);
+        fprintf(gHitch, "%s,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d,%.4f,%.3f,%.0f,%.4f,%.4f,%.4f,%.3f,%.3f,%d\n", gRec.mScene.c_str(), frame, (frame - gRec.mStart) / gRec.mFps, g.Length(), g.x, g.y, g.z, dv.x, dv.y, dv.z, hT.x, hT.y, hT.z, vT.x, vT.y, vT.z, vS.x, vS.y, vS.z, gHF.mSub, gHF.mFree, gHF.mUntangle, gHF.mLump, gHF.mMaxGap, gHF.mMaxRel, gHF.mMaxSpring, art, yawT, yawS, spd, t->mCarData ? t->mCarData->mSteerInput : 0.0f, static_cast<int>(t->mHitchState));
+    }
+    gHF = HitchFrame();
     for (Vehicle* o : {gA, gB}) {
         if (Tractor* const t = dynamic_cast<Tractor*>(o); t && t->mTrailer) {
             WriteRow(o == gA ? "TA" : "TB", t->mTrailer, t->mTrailer->mCarData);
@@ -1146,6 +1302,10 @@ void Tick(FILE* log, uint32 frame) {
         gRec.mOn = false;
         fflush(gCsv);
         fflush(gEvents);
+        if (gHitch) {
+            fflush(gHitch);
+        }
+        gSteerOn = false;
     }
     gFrame = frame + 1;
 }
@@ -1188,6 +1348,24 @@ WallScope::~WallScope() {
         gContactSeen = true;
     }
     Event(mKind == 0 ? "wallrough" : (mKind == 1 ? "wallsmooth" : "wallplain"), Tag(mItem), "-", mPoint, mNormal, static_cast<float>(mV.Dot(mNormal)), static_cast<float>(d.Dot(mNormal)));
+}
+
+void HitchSubstep(float gap, float rel, float spring, int mode) {
+    ++gHF.mSub;
+    gHF.mFree += mode;
+    gHF.mMaxGap    = std::max(gHF.mMaxGap, gap);
+    gHF.mMaxRel    = std::max(gHF.mMaxRel, rel);
+    gHF.mMaxSpring = std::max(gHF.mMaxSpring, spring);
+}
+
+void HitchEvent(int kind) {
+    (kind == 1 ? gHF.mUntangle : gHF.mLump)++;
+}
+
+void SteerOverride(const void* carData, float& steer) {
+    if (gSteerOn && gA && gA->mCarData == carData && gFrame >= gSteerFrom) {
+        steer = gSteerVal;
+    }
 }
 
 void WheelStop(const void* carData, int wheel, const Vector3& point, const Vector3& normal, const Vector3& velBefore, const Vector3& velAfter) {
