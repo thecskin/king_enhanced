@@ -1,0 +1,19 @@
+#@ frames 1800
+# плотный поток на прямой: 12 машин в обе стороны подряд
+g2 density 0
+g10 goto -4175.1 1249.8 24.6 169
+a20 clear 0
+a25 place 0 7.5 0
+a40 mark start
+a41 spawn 165 0 opp
+a42 spawn -165 0 same
+a101 spawn 165 0 opp
+a102 spawn -165 0 same
+a161 spawn 165 0 opp
+a162 spawn -165 0 same
+a221 spawn 165 0 opp
+a222 spawn -165 0 same
+a281 spawn 165 0 opp
+a282 spawn -165 0 same
+a341 spawn 165 0 opp
+a342 spawn -165 0 same

@@ -1,0 +1,45 @@
+#@ frames 45000
+# длинный прогон: 14 мест по карте по ближайшему соседу (около 80 с стоя, игрок на обочине, естественный трафик), перенос между ними
+g2 density 60
+g10 goto -3250 -4200
+a30 place 0 9 0
+a40 mark stop0
+a2400 goto -3139.7 -2635
+a30 place 0 9 0
+a40 mark stop1
+a2400 goto -1550 -2700.1
+a30 place 0 9 0
+a40 mark stop2
+a2400 goto 375 -2200
+a30 place 0 9 0
+a40 mark stop3
+a2400 goto 550 -553
+a30 place 0 9 0
+a40 mark stop4
+a2400 goto 300 -530
+a30 place 0 9 0
+a40 mark stop5
+a2400 goto 502 1000
+a30 place 0 9 0
+a40 mark stop6
+a2400 goto -1900 -50
+a30 place 0 9 0
+a40 mark stop7
+a2400 goto -2050 310
+a30 place 0 9 0
+a40 mark stop8
+a2400 goto -3200 1650
+a30 place 0 9 0
+a40 mark stop9
+a2400 goto -3850 975
+a30 place 0 9 0
+a40 mark stop10
+a2400 goto -4175.1 1249.8
+a30 place 0 9 0
+a40 mark stop11
+a2400 goto -1900 2550
+a30 place 0 9 0
+a40 mark stop12
+a2400 goto -2250 3700
+a30 place 0 9 0
+a40 mark stop13

@@ -30,6 +30,7 @@
 #include "math/Angles.h"
 #include "math/EngineAxes.h"
 #include "platform/Window.h"
+#include "test/harness/AiProbe.h"
 #include "test/harness/HarnessUtil.h"
 #include "test/harness/PhysicsProbe.h"
 #include "ui/menu/MenuControls.h"
@@ -244,6 +245,9 @@ void TestHarness::OnPresent() {
     AnalyzeFrame(shotName);
     LogState();
     physprobe::Tick(mLog, GetGameFrame());
+    if (mGameStart != 0) {
+        aiprobe::OnFrame(GetGameFrame(), mLog);
+    }
     KingSrand(kSeedBase + mFrame);
     for (const ScenarioStep& step : mScenario.GetSteps()) {
         if (IsStepNow(step)) {
