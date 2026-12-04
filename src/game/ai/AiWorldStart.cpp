@@ -65,6 +65,10 @@
 #include <cstring>
 #include <functional>
 
+#ifdef KING_TEST_HARNESS
+#include "test/harness/HarnessHooks.h"
+#endif
+
 // 0x66C6E8 - задержка первого предложения гонки: старт мира разыгрывает её
 // (ran3 % 600 + 600 с) и закладывает в gRaceEndTime псевдо-прошлое
 // now + delay - 300.
@@ -1155,6 +1159,9 @@ int xAiStartWorld(CfbStorage* saveStorage, int flags, AiWorldStartInfo* info) {
         gLiveVehicleName = info->mLiveVehicleName;
         AssignCString(gNameStart, info->mPlayerName);
     }
+#ifdef KING_TEST_HARNESS
+    gLiveVehicleName = harness::OverrideLiveVehicle(gLiveVehicleName);
+#endif
 
     if (saveStorage && gMpRestoreFromSave) {
         gByte66C68C = 0;

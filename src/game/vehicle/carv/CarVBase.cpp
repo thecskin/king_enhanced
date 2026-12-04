@@ -28,6 +28,7 @@
 #include "game/world/CollisionQuery.h"
 #include "game/world/SharpNodeQuery.h"
 #include "math/EngineAxes.h"
+#include "test/harness/PhysicsProbe.h"
 #include "ui/menu/MenuControls.h"
 #include "ui/menu/MenuHost.h"
 
@@ -4601,6 +4602,7 @@ int CarVBase::run1() {
     mTimeSinceSpawn = (float)(GetGameTickCount() - (double)mSpawnTime);
     WheelDamageAndDrivetrain();
     UpdateSteering();
+    KING_PHYS_PROBE(SteerOverride(this, mSteerInput));
 
     // --- Ф1: сброс аккумуляторов + масса-взвешенная опора седла ---
     mTirePunctureEvent = 0;
@@ -4925,6 +4927,17 @@ void CarVBase::SetupSolverState(int multiSubstep) {
     if ((mCabState.mIsPlayerDriven != 0 && !(m_fMass >= 2500.0f)) || mCabState.mSurfaceMode != 0) {
         s.mSubstepCount = (int)(floor((double)s.mFrameDt * 100.0) + 1.0);
     }
+#ifdef KING_TEST_HARNESS
+    {
+        // Проба KE144: KING_T144_NSUB=N задаёт число суб-шагов кадра (A/B одного переключателя)
+        static const char* const sNsub = std::getenv("KING_T144_NSUB");
+        static const char* const sNsubMass = std::getenv("KING_T144_NSUB_MASS"); // "lt" - только лёгкая машина (полуприцеп), "ge" - только тяжёлая
+        const bool massOk                  = !sNsubMass || (sNsubMass[0] == 'l' ? m_fMass < 8000.0f : m_fMass >= 8000.0f);
+        if (sNsub && massOk) {
+            s.mSubstepCount = std::atoi(sNsub);
+        }
+    }
+#endif
     double n         = (double)s.mSubstepCount;
     s.mSubstepCountF = (float)n;
     double dtSub     = (double)s.mFrameDt / n;
@@ -5897,6 +5910,7 @@ int CarVBase::IntegrateStep() {
     // --- I1: драйвтрейн + руление; ранний выход при перегрузке седла ---
     WheelDamageAndDrivetrain();
     UpdateSteering();
+    KING_PHYS_PROBE(SteerOverride(this, mSteerInput));
     if (mSaddleOverload && !mCabState.mControlsResetPending) {
         return -1;
     }
@@ -6035,6 +6049,7 @@ int CarVBase::IntegrateStep() {
     std::memset(mWheelImpulseLog, 0, sizeof(mWheelImpulseLog));
     mSuspOvertravelLog = 0;
     mSubStepIndex      = 0;
+    KING_PHYS_PROBE(CarPhase(this, 0));
     return 1;
 }
 
@@ -6193,6 +6208,11 @@ void PerformSmoothCollision(const Vector3* colPoint, const Vector3* colNormal, c
     // --- подготовка (плечо контакта, локальные оси, реактивная составляющая угл.момента) ---
     Vector3 arm          = *colPoint - bodyM->pos;
     float armLen         = (float)std::sqrt(arm.DotD(arm));
+#ifdef KING_TEST_HARNESS
+    if (!(armLen > 0.0)) {
+        KING_PHYS_PROBE(SmoothSolve(1, *colPoint, *colNormal, armLen, 0.0f));
+    }
+#endif
     Vector3 armN         = arm / armLen;
     Vector3 armLocal     = invBodyM->TransformDir(armN);
     Vector3 normLocal    = invBodyM->TransformDir(*colNormal);
@@ -6222,10 +6242,29 @@ void PerformSmoothCollision(const Vector3* colPoint, const Vector3* colNormal, c
             float halfMass      = mass * 0.5f;
             float impulseTerm   = linNormal * leverMass + angTanDot;
             float invInertiaTan = (float)(tanAxis.DotD(tanAxis / *invInertia) * 0.5); // dot*0.5 в double, одно округление во float
+#ifdef KING_TEST_HARNESS
+            if (!(invInertiaTan > 0.0f)) {
+                KING_PHYS_PROBE(SmoothSolve(2, *colPoint, *colNormal, invInertiaTan, 0.0f));
+            }
+#endif
             if (invInertiaTan > 0.0f) {
                 float quadB         = leverMass * impulseTerm * invInertiaTan;
                 float quadA         = invInertiaTan * leverMass * leverMass + halfMass;
                 float root          = quadB / quadA; // дискриминант всегда 0 -> оба корня равны
+#ifdef KING_TEST_HARNESS
+                {
+                    const float e0 = linNormal * linNormal * halfMass + angTanDot * angTanDot * invInertiaTan;
+                    const float k  = (quadA * e0 != 0.0f) ? (halfMass * invInertiaTan * impulseTerm * impulseTerm) / (quadA * e0) : 0.5f;
+                    if (!(k <= 1.01f) || k < 0.0f) {
+                        KING_PHYS_PROBE(SmoothSolve(3, *colPoint, *colNormal, k, e0));
+                    }
+                    const float angImp = impulseTerm - root * leverMass;
+                    const float e1     = root * root * halfMass + angImp * angImp * invInertiaTan;
+                    if (e0 > 0.0f && !(e1 / e0 <= 1.01f)) {
+                        KING_PHYS_PROBE(SmoothSolve(4, *colPoint, *colNormal, e1 / e0, e0));
+                    }
+                }
+#endif
                 float angImpulse    = impulseTerm - root * leverMass;
                 float normalImpulse = (root - linNormal) * mass;
                 if (normalImpulse > 0.0f) { // подрезка реактивного момента трением
@@ -6324,8 +6363,31 @@ int CarVBase::SolverIterationStep(int /*placementMode - телом не испо
         } else {
             loadSrc = s.mSuspSpringForce;
         }
+#ifdef KING_TEST_HARNESS
+        {
+            // Проба KE144: KING_T144_S0LOAD=1 - нагрузка колёс для обновления трения на суб-шаге берётся как в начале кадра
+            static const bool sFrameLoad = std::getenv("KING_T144_S0LOAD") != nullptr;
+            if (sFrameLoad) {
+                loadSrc = mWheelLoad;
+            }
+        }
+#endif
+#ifdef KING_TEST_HARNESS
+        {
+            // Проба KE144: KING_T144_S0SKIP=1 - без пересчёта блокировки колёс на суб-шаге, 2 - без пересчёта сил трения
+            static const char* const sSkip = std::getenv("KING_T144_S0SKIP");
+            const int skip                 = sSkip ? std::atoi(sSkip) : 0;
+            if (skip != 2) {
+                MakeFrictionForces(loadSrc);
+            }
+            if (skip != 1) {
+                DistributeWheelForces();
+            }
+        }
+#else
         MakeFrictionForces(loadSrc);
         DistributeWheelForces();
+#endif
 
         // Сброс аккумулятора/скаляра тяги + PerWheelTraction по контактным не-упёртым колёсам.
         for (int i = 0; i < mWheelsCount; ++i) {
@@ -6489,6 +6551,7 @@ int CarVBase::SolverIterationStep(int /*placementMode - телом не испо
                     s.mRotVelocity      = s.mWorkingPose.TransformDir(s.mWorldAngVel);
                     mWheelImpulseLog[i] = (int)(colNorm[i].DotD(s.mLinVelocity - savedLin) * m_fMass + (double)mWheelImpulseLog[i]);
                     mWheelAirborne[i]   = 0;
+                    KING_PHYS_PROBE(WheelStop(this, i, s.mWheelContactPoint[i], colNorm[i], savedLin, s.mLinVelocity));
                 }
                 goto LABEL_82;
             }
@@ -6680,6 +6743,7 @@ int CarVBase::SolverIterationStep(int /*placementMode - телом не испо
     }
     int next       = s.mIterCounter + 1;
     s.mIterCounter = next;
+    KING_PHYS_PROBE(CarPhase(this, 1));
     return (next <= s.mSubstepCount) ? 1 : 0;
 }
 

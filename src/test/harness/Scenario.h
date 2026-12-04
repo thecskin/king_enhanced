@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-// Строка сценария "[g]<кадр> <команда> [аргумент | x y]". Кадр с префиксом g
+// Строка сценария "[g]<кадр> <команда> [аргумент | x y [z курс]]". Кадр с префиксом g
 // считается от первого кадра с трёхмерной сценой, без него - от запуска
 struct ScenarioStep {
     bool mRelative {};
@@ -13,6 +13,9 @@ struct ScenarioStep {
     std::string mArg;
     float mX {};
     float mY {};
+    float mZ {};
+    float mYaw {};
+    int32 mNumberCount {}; // сколько чисел x y z курс прочитано
 };
 
 class Scenario {

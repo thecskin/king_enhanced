@@ -42,6 +42,7 @@
 #include "math/EngineAxes.h"
 #include "math/dVector3.h"
 #include "net/InetMessage.h"
+#include "test/harness/PhysicsProbe.h"
 #include "ui/menu/MenuControls.h"
 
 #include <cmath>
@@ -2252,6 +2253,7 @@ void Vehicle::ApplyImpulse(Vector3* dir, Vector3* impulse) {
     const double bell    = (load - 10.0f) * 0.04f;
     const float severity = static_cast<float>((1.0 - std::exp(-(bell * bell)) * 0.96) * (load * 15.0f / (load + 5.0f) + 1.0f) * load);
 
+    KING_PHYS_PROBE(Damage(box, hitF, severity));
     const Vector3 local = box->mPosMatrixInv.TransformPoint(*dir);
     const Vector3 n     = local.Normalized();
     if (mCarData) {
