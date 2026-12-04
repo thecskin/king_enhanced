@@ -826,7 +826,9 @@ int CarVBase::ApplyPoseMatrix(BlockBase* root, Matrix* pose) {
     return mWheelsCount;
 }
 
-// 0x4F1050 - то же, что ApplyPoseMatrix, без CalcWheelWeights и без mWheelLoad.
+// 0x4F1050 - то же, что ApplyPoseMatrix, без CalcWheelWeights и без mWheelLoad. Сцепление колёс не сбрасывается:
+// IntegrateStep следующего кадра считает силы шин до пробы земли и берёт сцепление прошлой пробы
+// (после размещения его ставит ApplyPoseMatrix).
 void CarVBase::ApplyPoseNoWeights(BlockBase* root, Matrix* pose) {
     mMatrix    = *pose;
     mInvMatrix = mMatrix.GetInverse();
@@ -840,7 +842,6 @@ void CarVBase::ApplyPoseNoWeights(BlockBase* root, Matrix* pose) {
         mWheelForceAccum[i]      = gZeroVector;
         mWheelTractionForce[i]   = 0.0f;
         mWheelRollResistCoeff[i] = 0.01f;
-        mWheelGrip[i]            = 0.5f;
     }
 }
 
