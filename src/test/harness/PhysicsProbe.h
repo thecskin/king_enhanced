@@ -11,6 +11,8 @@ class MovingItem;
 // предметов и стен, покадровая запись поз и скоростей в phys.csv, события контактов
 // (пара, стена, упор колеса, исчерпанный бюджет под-шагов) в phys_events.csv.
 // Крючки в коде игры стоят под KING_TEST_HARNESS через KING_PHYS_PROBE.
+class CarVBase;
+
 namespace physprobe {
 
 // Команда сценария "phys <глагол>,<ключ>=<значение>,..."
@@ -70,6 +72,9 @@ void HitchSubstep(float gap, float rel, float spring, int mode);
 void HitchEvent(int kind);
 // Руление: сцена фиксирует mSteerInput машины игрока (ключ steer), чтобы круги шли с заданным рулём
 void SteerOverride(const void* carData, float& steer);
+
+// KE144: состояние машины сцепки (T - тягач, S - полуприцеп) в фазе: 0 - конец IntegrateStep (силы кадра), 1 - конец суб-шага солвера
+void CarPhase(const CarVBase* car, int phase);
 
 } // namespace physprobe
 

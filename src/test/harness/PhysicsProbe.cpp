@@ -1382,6 +1382,44 @@ void SmoothSolve(int kind, const Vector3& point, const Vector3& normal, float v1
     Event(names[kind], "-", "-", point, normal, v1, v2);
 }
 
+FILE* gT144 {};
+
+void CarPhase(const CarVBase* c, int phase) {
+    if (!gHitch) {
+        return;
+    }
+    const Tractor* const t = dynamic_cast<const Tractor*>(gA);
+    if (!t || !t->mTrailer) {
+        return;
+    }
+    const char* who = c == t->mCarData ? "T" : (c == t->mTrailer->mCarData ? "S" : nullptr);
+    if (!who) {
+        return;
+    }
+    if (!gT144) {
+        const char* dir = std::getenv("KING_T144_DIR");
+        gT144           = fopen(((dir ? std::string(dir) : std::string(".")) + "/t144.csv").c_str(), "w");
+        if (!gT144) {
+            return;
+        }
+        fprintf(gT144, "scene,frame,body,phase,iter,nsub,dt,brake,brakeOn,planar,fwd,wz,tracx,tracy,tractz,sidex,sidey,nsliding,nslipflag,cgF,sinSlip,wheels\n");
+    }
+    Vector3 side = gZeroVector;
+    int sliding = 0, slipFlag = 0;
+    for (int i = 0; i < c->mWheelsCount; ++i) {
+        side += c->mWheelSideForce[i];
+        sliding += c->mWheelSliding[i];
+        slipFlag += c->mWheelSlipFlag[i];
+    }
+    const Vector3 trL = c->mInvMatrix.TransformDir(c->mTractionForceAccum);
+    const Vector3 siL = c->mInvMatrix.TransformDir(side);
+    fprintf(gT144, "%s,%u,%s,%d,%d,%d,%.5f,%.3f,%d,%.3f,%.3f,%.4f,%.0f,%.0f,%.0f,%.0f,%.0f,%d,%d,%.3f,%.4f,", gRec.mScene.c_str(), gFrame, who, phase, c->mSolverState.mIterCounter, c->mSolverState.mSubstepCount, c->mSolverState.mSubstepDtLin, c->mBrake, c->mIsBrakeApplied, c->mPlanarSpeed, c->mForwardSpeed, c->mAngVelocityLocal.z, trL.x, trL.y, c->mTractionTorqueAccum.z, siL.x, siL.y, sliding, slipFlag, c->mCgSpeedFromFront, c->mSinBodySlip);
+    for (int i = 0; i < c->mWheelsCount; ++i) {
+        fprintf(gT144, "%s%.3f/%.0f/%.0f", i ? ";" : "", c->mWheelSlipAngle[i], c->mWheelLoad[i], c->mWheelSideForce[i].Length());
+    }
+    fprintf(gT144, "\n");
+}
+
 void BudgetExhausted(const MovingItem* item) {
     (void)item;
     ++gCnt.mBudget;

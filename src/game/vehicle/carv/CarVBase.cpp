@@ -4927,6 +4927,17 @@ void CarVBase::SetupSolverState(int multiSubstep) {
     if ((mCabState.mIsPlayerDriven != 0 && !(m_fMass >= 2500.0f)) || mCabState.mSurfaceMode != 0) {
         s.mSubstepCount = (int)(floor((double)s.mFrameDt * 100.0) + 1.0);
     }
+#ifdef KING_TEST_HARNESS
+    {
+        // Проба KE144: KING_T144_NSUB=N задаёт число суб-шагов кадра (A/B одного переключателя)
+        static const char* const sNsub = std::getenv("KING_T144_NSUB");
+        static const char* const sNsubMass = std::getenv("KING_T144_NSUB_MASS"); // "lt" - только лёгкая машина (полуприцеп), "ge" - только тяжёлая
+        const bool massOk                  = !sNsubMass || (sNsubMass[0] == 'l' ? m_fMass < 8000.0f : m_fMass >= 8000.0f);
+        if (sNsub && massOk) {
+            s.mSubstepCount = std::atoi(sNsub);
+        }
+    }
+#endif
     double n         = (double)s.mSubstepCount;
     s.mSubstepCountF = (float)n;
     double dtSub     = (double)s.mFrameDt / n;
@@ -6038,6 +6049,7 @@ int CarVBase::IntegrateStep() {
     std::memset(mWheelImpulseLog, 0, sizeof(mWheelImpulseLog));
     mSuspOvertravelLog = 0;
     mSubStepIndex      = 0;
+    KING_PHYS_PROBE(CarPhase(this, 0));
     return 1;
 }
 
@@ -6351,8 +6363,31 @@ int CarVBase::SolverIterationStep(int /*placementMode - телом не испо
         } else {
             loadSrc = s.mSuspSpringForce;
         }
+#ifdef KING_TEST_HARNESS
+        {
+            // Проба KE144: KING_T144_S0LOAD=1 - нагрузка колёс для обновления трения на суб-шаге берётся как в начале кадра
+            static const bool sFrameLoad = std::getenv("KING_T144_S0LOAD") != nullptr;
+            if (sFrameLoad) {
+                loadSrc = mWheelLoad;
+            }
+        }
+#endif
+#ifdef KING_TEST_HARNESS
+        {
+            // Проба KE144: KING_T144_S0SKIP=1 - без пересчёта блокировки колёс на суб-шаге, 2 - без пересчёта сил трения
+            static const char* const sSkip = std::getenv("KING_T144_S0SKIP");
+            const int skip                 = sSkip ? std::atoi(sSkip) : 0;
+            if (skip != 2) {
+                MakeFrictionForces(loadSrc);
+            }
+            if (skip != 1) {
+                DistributeWheelForces();
+            }
+        }
+#else
         MakeFrictionForces(loadSrc);
         DistributeWheelForces();
+#endif
 
         // Сброс аккумулятора/скаляра тяги + PerWheelTraction по контактным не-упёртым колёсам.
         for (int i = 0; i < mWheelsCount; ++i) {
@@ -6708,6 +6743,7 @@ int CarVBase::SolverIterationStep(int /*placementMode - телом не испо
     }
     int next       = s.mIterCounter + 1;
     s.mIterCounter = next;
+    KING_PHYS_PROBE(CarPhase(this, 1));
     return (next <= s.mSubstepCount) ? 1 : 0;
 }
 
