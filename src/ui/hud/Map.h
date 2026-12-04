@@ -50,6 +50,8 @@ private:
     double mMaxX {};
     double mMinY {};
     double mMaxY {};
+    // Во сколько раз точка подписи города уходит от города
+    double LabelFactor(const GfxSurface* surface, double viewScale) const;
     // Отрезки кадра для одной отрисовки
     std::vector<LineSegment> mLines;
 
@@ -64,8 +66,11 @@ public:
     // 0x529810 - карта на HUD; minimap - угловая мини-карта с центром на игроке, иначе на весь
     // экран; view - вид вместо мини-карты с центром на игроке (minimap тогда 1)
     void Draw(GfxSurface* surface, int32 minimap, const MapView* view = nullptr);
-    // Точка подписи города town на карте (y не перевёрнут); mapSize - размер полной карты
-    Vector3 TownLabelPoint(int32 town, int32 minimap, double mapSize) const;
+    // Пикселей поверхности на единицу карты: у мини-карты вдвое больше, чем у полной
+    double Scale(const GfxSurface* surface, int32 minimap) const;
+    // Точка подписи города town на карте (y не перевёрнут); mapSize - размер полной карты, viewScale -
+    // масштаб вида, 0 - без вида
+    Vector3 TownLabelPoint(const GfxSurface* surface, int32 town, int32 minimap, double mapSize, double viewScale) const;
     // Что занимает подпись города относительно её точки, пикселей поверхности (с масштабом иконок)
     RectF TownLabelExtent(int32 town) const;
     bool IsEmpty() const { return mSegments.empty(); }

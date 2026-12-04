@@ -54,11 +54,11 @@ bool IsNamedTown(int32 town) {
 
 // Что занимает город на мини-карте при масштабе scale, относительно точки карты (0, 0): значок
 // и подпись, как их рисует карта
-Box TownBox(int32 town, double scale) {
+Box TownBox(const GfxSurface* surface, int32 town, double scale) {
     const double iconScale = GetMapIconScale();
     Vector3 pos;
     GetTownCoordinates(&pos, town);
-    const Vector3 label = gMap.TownLabelPoint(town, 1, 1.0);
+    const Vector3 label = gMap.TownLabelPoint(surface, town, 1, 1.0, scale);
     const double tx     = pos.x * scale;
     const double ty     = -static_cast<double>(pos.y) * scale;
     const double lx     = label.x * scale;
@@ -80,7 +80,7 @@ struct Choice {
 
 // Вид для города town: он вместе с ближайшим названным городом, если те вмещаются в рамку,
 // иначе - по центру рамки
-Choice ChooseView(int32 town, double scale, const Rect& frame) {
+Choice ChooseView(const GfxSurface* surface, int32 town, double scale, const Rect& frame) {
     Vector3 dest;
     GetTownCoordinates(&dest, town);
     const double destX = dest.x;
@@ -90,7 +90,7 @@ Choice ChooseView(int32 town, double scale, const Rect& frame) {
     const double iconHalf = kMarkerHalf * GetMapIconScale();
     Box own {destX * scale - iconHalf, destY * scale - iconHalf, destX * scale + iconHalf, destY * scale + iconHalf};
     if (gTowns[town]->mFlags & AI_Town::kFlagGasStation) {
-        own = TownBox(town, scale);
+        own = TownBox(surface, town, scale);
     }
     const double maxWidth  = frame.Width() - 2.0 * kMargin;
     const double maxHeight = frame.Height() - 2.0 * kMargin;
@@ -110,7 +110,7 @@ Choice ChooseView(int32 town, double scale, const Rect& frame) {
         if (distance > fitDistance || (choice.framed && distance >= choice.distance)) {
             continue;
         }
-        const Box box       = TownBox(other, scale);
+        const Box box       = TownBox(surface, other, scale);
         const double left   = std::min(own.left, box.left);
         const double top    = std::min(own.top, box.top);
         const double right  = std::max(own.right, box.right);
@@ -197,7 +197,7 @@ void DrawOrderMap(GfxSurface* surface, int32 town, const Rect& square) {
     const DrawTransformScope identity(1.0f, 0, 0, DrawClipTop());
 
     const double scale  = frame.Width() / kSpan;
-    const Choice choice = ChooseView(town, scale, frame);
+    const Choice choice = ChooseView(surface, town, scale, frame);
     const MapView view {frame, choice.centerX, choice.centerY, town, scale};
     gMap.Draw(surface, 1, &view);
     if (!choice.framed && choice.near >= 0) {

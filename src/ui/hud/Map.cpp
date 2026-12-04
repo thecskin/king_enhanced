@@ -262,13 +262,32 @@ void Map::MarkRoadDiscovered(int32 roadId) {
     }
 }
 
-Vector3 Map::TownLabelPoint(int32 town, int32 minimap, double mapSize) const {
+double Map::Scale(const GfxSurface* surface, int32 minimap) const {
+    double scaleX = static_cast<double>(surface->mWidth - 80) / (mMaxX - mMinX);
+    double scaleY = static_cast<double>(surface->mHeight - 130) / (mMaxY - mMinY);
+    if (minimap) {
+        scaleX = scaleX + scaleX;
+        scaleY = scaleY + scaleY;
+    }
+    // При NaN остаётся scaleX
+    return scaleX > scaleY ? scaleY : scaleX;
+}
+
+double Map::LabelFactor(const GfxSurface* surface, double viewScale) const {
+    // Точки подписей заданы в единицах карты под масштаб мини-карты кадра, он растёт с высотой кадра
+    // вместе с автомасштабом значков, поэтому множитель - только настройка игрока; в виде другого
+    // масштаба отступ приводится к тому же числу пикселей
+    const double fit = viewScale > 0.0 ? Scale(surface, 1) / viewScale : 1.0;
+    return gHudSettings.mapIconScale * fit;
+}
+
+Vector3 Map::TownLabelPoint(const GfxSurface* surface, int32 town, int32 minimap, double mapSize, double viewScale) const {
     const uint32 resolution = 3 - (gMenuGraphics->GetHudMode() - 0x10) / 16;
     const Vector3 label     = GetTownNameCoordinates(town, minimap, resolution);
     // Город без узла оставляет точку подписи
     Vector3 townPos = label;
     GetTownCoordinates(&townPos, town);
-    return townPos + (label - townPos) * static_cast<float>(gHudSettings.mapIconScale / mapSize);
+    return townPos + (label - townPos) * static_cast<float>(LabelFactor(surface, viewScale) / mapSize);
 }
 
 RectF Map::TownLabelExtent(int32 town) const {
@@ -308,19 +327,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap, const MapView* view) {
     const int32 heading = sector % 24;
     ownY                = -ownY;
 
-    const int32 width  = surface->mWidth;
-    const int32 height = surface->mHeight;
-    double scaleX      = static_cast<double>(width - 80) / (mMaxX - mMinX);
-    double scaleY      = static_cast<double>(height - 130) / (mMaxY - mMinY);
-    if (minimap) {
-        scaleX = scaleX + scaleX;
-        scaleY = scaleY + scaleY;
-    }
-    // При NaN остаётся scaleX
-    double scale = scaleX;
-    if (scaleX > scaleY) {
-        scale = scaleY;
-    }
+    double scale = Scale(surface, minimap);
     if (view) {
         scale = view->scale;
     }
@@ -499,7 +506,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap, const MapView* view) {
 
     // Отступ подписи от города растёт с иконкой и не сжимается вместе с картой
     for (int32 town = 0; static_cast<uint32>(town) < gTowns.size(); ++town) {
-        pos           = TownLabelPoint(town, minimap, mapSize);
+        pos           = TownLabelPoint(surface, town, minimap, mapSize, view ? view->scale : 0.0);
         const int32 x = static_cast<int32>(pos.x * scale + offsetX);
         const int32 y = static_cast<int32>(-static_cast<double>(pos.y) * scale + offsetY);
         if (minimap && IsOutsideMapFrame(pointFrame, x, y)) {
@@ -602,7 +609,7 @@ void Map::Draw(GfxSurface* surface, int32 minimap, const MapView* view) {
     // Своя машина: сдвиг -5 и +15 до усечения; в виде - только внутри рамки
     offsetY = static_cast<double>(ownY) * scale + offsetY;
     offsetX = static_cast<double>(ownX) * scale + offsetX;
-    if (!view || !IsOutsideMapFrame(frame, static_cast<int32>(offsetX), static_cast<int32>(offsetY))) {
+    if (!view || !IsOutsideMapFrame(pointFrame, static_cast<int32>(offsetX), static_cast<int32>(offsetY))) {
         const DrawTransformScope iconScope = MapIconScope(surface, static_cast<int32>(offsetX), static_cast<int32>(offsetY));
         DrawMask2(surface, static_cast<int32>(offsetX - kIconOffset), static_cast<int32>(offsetY - kIconOffset), gTruckIconMasks[heading * 6 + blink], 0);
         if (gMenuControls->GetMultiplayerMode()) {
