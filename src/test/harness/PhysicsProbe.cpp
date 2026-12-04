@@ -1202,7 +1202,8 @@ void Command(const std::string& arg, FILE* log, uint32 frame, const std::string&
         Tractor* const tw = dynamic_cast<Tractor*>(v);
         ReleasePair(tw);
         ok = RunWall(v, room, cur, p, log, frame);
-        if (ok && tw) {
+        // KE147: KING_T147_NOTRAILER - тягач без полуприцепа (сцепка не находит прицеп и обрывала сцену)
+        if (ok && tw && !std::getenv("KING_T147_NOTRAILER")) {
             ok = CoupleBehind(v, tw, v->GetTaskBlock(), v->GetTask()->GetPosMatrix(), v->mVelocity, log, frame) != nullptr;
         }
     } else if (p.mName == "item") {
