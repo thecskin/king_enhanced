@@ -58,7 +58,10 @@ int dRoadCurve::AdvanceT(double* t, double* offset, double* step) {
     // offset (step = offset / arc(t0, t0+step) * step).
     for (int32 k = 6; k != 0; --k) {
         double arc = ArcLengthSigned(t0, t0 + *step);
-        *step      = *offset / arc * *step;
+        if (arc == 0.0) { // шаг ниже разрешения t: делить на 0 нельзя, step уже точен до ulp
+            break;
+        }
+        *step = *offset / arc * *step;
     }
     double tNew = *step + t0;
     *t          = tNew;
