@@ -17,7 +17,8 @@ CANYON = (15.8, -2366.6, 189.6, 135)
 ROAD_STR = (-2853.5, -4588.0, 20.0, 0)    # прямая с отступом 9 м от её начала (край плитки дороги даёт ступеньку), 3.5 м левее оси (комната ap_018), курс на +y
 ROAD_CURVE = (-2863.6, -4463.5, 20.0, 29)  # середина поворота, 3 м левее оси (комната ap_019), курс дороги 29 градусов
 ROAD = (-2850.0, -4545.0, 20.0, 0)
-PLACES = {"tunnel": TUNNEL, "canyon": CANYON, "road": ROAD}
+# curve: поворот в 80 м от ROAD; сцена, сброшенная туда из ROAD, падает сквозь ещё не загруженную землю (проба земли есть только рядом с машиной)
+PLACES = {"tunnel": TUNNEL, "canyon": CANYON, "road": ROAD, "curve": ROAD_CURVE}
 X1 = TUNNEL[0]
 Y1 = TUNNEL[1]
 
@@ -131,7 +132,7 @@ def build():
                                    ("str_s50_v8", ROAD_STR[0], ROAD_STR[1], ROAD_STR[3], 50, 8), ("str_s50_v12", ROAD_STR[0], ROAD_STR[1], ROAD_STR[3], 50, 12),
                                    ("cur_vlat_12", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 0, 12), ("cur_s20_v8", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 20, 8),
                                    ("cur_s30_v8", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 30, 8), ("cur_s30_v12", ROAD_CURVE[0], ROAD_CURVE[1], ROAD_CURVE[3], 30, 12)):
-        sc.append(dict(name="asph_" + name, group="roll", place="road", fixyaw=True,
+        sc.append(dict(name="asph_" + name, group="roll", place="curve" if name.startswith("cur_") else "road", fixyaw=True,
                        cmd="drop,x=%s,y=%s,yaw=%s,h=0.55,speed=%d,vlat=%d,roll=0" % (x, y, yaw, sp, v), secs=6, va=v))
     # KE134: поворот руля на скорости (настоящий ввод: keydown/keyup Left из сценария): прямая, потом поворот налево; руль
     # влево с 0.3 с на 1.7 с, без газа (катится) и с газом (Up)
@@ -232,7 +233,7 @@ def gate_build(variants=(0, 1, 2), modes=False):
 def batches(scenes, per_batch=8):
     """Пачки по месту: одна загрузка игры и один переезд на пачку"""
     out = []
-    for place in ("depot", "tunnel", "canyon", "road", "rail"):
+    for place in ("depot", "tunnel", "canyon", "road", "curve", "rail"):
         group = [s for s in scenes if s.get("place", "depot") == place]
         out += [group[i:i + per_batch] for i in range(0, len(group), per_batch)]
     return out
@@ -247,14 +248,19 @@ PLACES["rail"] = (-2944.0, -4144.0, 20.0, -45)
 RAIL_P0 = (-2925.18, -4135.08)
 RAIL_N = (-0.7071, 0.7071)
 RAIL_Z0 = 20.0
+# запас над склоном при сбросе (м): сцены с движением (m1) сдвигаются до первого кадра журнала, при запасе 0.05 первый кадр уже внутри склона
+RAIL_START_MARGIN = 0.5
 TRUCK_SCENES = WALL_SCENES + ("tip_r65", "trip_vlat_12", "roll_drop_100_20", "slide_roofh_60")
 # Попытка воспроизвести "BMW переворачивается в быстром повороте" (KE132/134/147): машина BmwM5, асфальт и поворот
 BMW_SCENES = ("asph_turn_s30_up", "asph_turn_s40_up", "asph_cur_s30_v12", "asph_cur_vlat_12", "asph_str_s50_v12", "trip_vlat_16", "fast_s50_v12")
 
 
 def rail_build():
-    """Посадка кузова на одностороннюю плоскость ограждения сверху (KE137, S11): 24 сцены, часть стартует внутри склона (недействительны, проверка в metrics)"""
+    """Посадка кузова на одностороннюю плоскость ограждения сверху (KE137, S11): 24 сцены. Высота сброса - наименьшая из 3.0, 3.3, ...,
+    при которой все углы кузова над склоном за ограждением (metrics.rail_clean_margin): при сдвиге 0 задние углы при 3.0 м уже внутри склона,
+    а это не сцена; метрика недействительности (invalid_start) остаётся для сцен, у которых и с запасом высоты старт внутри."""
     import math
+    import metrics
     out = []
     for th in (45, 90, 135, 270):
         for sh in (0.0, 0.6, 1.2):
@@ -271,8 +277,11 @@ def rail_build():
                     vz = -3
                 x = RAIL_P0[0] + RAIL_N[0] * sh
                 y = RAIL_P0[1] + RAIL_N[1] * sh
+                h = 3.0
+                while h < 6.0 and metrics.rail_clean_margin(x, y, RAIL_Z0 + h, f[0], f[1]) <= RAIL_START_MARGIN:
+                    h = round(h + 0.3, 1)
                 out.append(dict(name="rail_t%d_s%.1f_m%d" % (th, sh, mo), group="rail", place="rail", fixyaw=True, secs=5, va=0.0,
-                                cmd="drop,x=%.2f,y=%.2f,z=%.2f,yaw=%d,speed=%s,vlat=%s,vz=%d,snap=0,hold=0" % (x, y, RAIL_Z0 + 3.0, yaw, sp, vl, vz)))
+                                cmd="drop,x=%.2f,y=%.2f,z=%.2f,yaw=%d,speed=%s,vlat=%s,vz=%d,snap=0,hold=0" % (x, y, RAIL_Z0 + h, yaw, sp, vl, vz)))
     return out
 
 

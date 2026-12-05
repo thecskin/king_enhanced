@@ -403,10 +403,8 @@ def hitch_metrics(m, events, t0):
     m["art_end"] = arts[-1] if arts else 0.0
 
 
-def rail_clean_start(first):
-    """Все углы кузова в начале сцены над дорогой и над склоном за ограждением (KE137 clean_start): иначе старт внутри склона, сцена недействительна"""
-    px, py, pz = float(first["px"]), float(first["py"]), float(first["pz"])
-    fx, fy = float(first["fx"]), float(first["fy"])
+def rail_clean_margin(px, py, pz, fx, fy):
+    """Запас (м) самого низкого угла кузова над склоном за ограждением; <= 0.05 - старт внутри склона. Дорога на z 20, склон от ограждения: 1.5 м + 0.613 на метр"""
     rx, ry = fy, -fx
     worst = 99.0
     for sf in (-1, 1):
@@ -417,7 +415,18 @@ def rail_clean_start(first):
                 d = -((cx - -2925.18) * -0.7071 + (cy - -4135.08) * 0.7071)
                 if d >= 1.0:
                     worst = min(worst, (pz + dz - 20.0) - (1.5 + 0.613 * (d - 1.0)))
-    return worst > 0.05
+    return worst
+
+
+def rail_clean_start(first):
+    """Все углы кузова в начале сцены над дорогой и над склоном за ограждением (KE137 clean_start): иначе старт внутри склона, сцена недействительна.
+    Первый кадр журнала - через t = шаг кадра после сброса; поза сброса восстанавливается обратным сдвигом по скорости (при шаге 100 мс сцена
+    с движением к ограждению иначе уезжает на 0.6 м и выглядит стартовавшей внутри склона)"""
+    t = float(first.get("t", 0.0))
+    px = float(first["px"]) - float(first["vx"]) * t
+    py = float(first["py"]) - float(first["vy"]) * t
+    pz = float(first["pz"]) - float(first["vz"]) * t
+    return rail_clean_margin(px, py, pz, float(first["fx"]), float(first["fy"])) > 0.05
 
 
 def stall_seconds(rows):

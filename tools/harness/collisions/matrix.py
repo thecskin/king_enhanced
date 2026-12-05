@@ -145,7 +145,8 @@ def evaluate_controls(runs, tag):
                     neg_hit += metric in b
         return {"fired": n > 0 and hit > 0 and neg_hit == 0, "pos_runs": n, "pos_hits": hit, "neg_hits": neg_hit}
     res["nest"] = positive("player", ("head_car", "head_truck", "rear_", "tbone_"), "nest", ("tip_", "land_"))
-    res["rollback"] = positive("player", ("slide_side", "slide_roof"), "rollback", ("land_h1", "tip_"))
+    # tip_r65/r80 откатывают шаги и на main (машина на пороге опрокидывания) - это находка, а не чистая сцена; чистые: сцены без контакта-переворота
+    res["rollback"] = positive("player", ("slide_side", "roll_drop_180"), "rollback", ("trip_vlat", "land_h4", "roll_drop_90", "tip_r50", "head_car", "wall_90deg"))
     res["pen"] = positive("rail", ("rail_",), "pen_rest", ())
     res["hitch"] = positive("trailer", ("hitch_wall",), "hitch_stretch", ("hitch_str_",))
     res["swing"] = positive("trailer", ("hitch_cbrk",), "hitch_swing", ("hitch_str_",))
@@ -200,6 +201,10 @@ def table(args):
                 row += "%9s" % cell(es)
                 for e in es:
                     inval = any(b[0].startswith("invalid") for b in e["bad"])
+                    if e["metrics"].get("fell"):
+                        # провал сквозь землю не скрывается недействительностью: считается отдельной строкой (S05)
+                        gate_runs.setdefault("fell_through", {}).setdefault(dt, 0)
+                        gate_runs["fell_through"][dt] += 1
                     for b in e["bad"]:
                         if not b[0].startswith("invalid"):
                             names_bad[b[0]] = names_bad.get(b[0], 0) + 1

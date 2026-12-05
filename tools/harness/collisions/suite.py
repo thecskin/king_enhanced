@@ -46,9 +46,9 @@ def write_script(path, batch):
             g += TRAVEL_STEP
         g += TRAVEL_STEP
     for n, sc in enumerate(batch):
-        if n and sc.get("place") == "road":
+        if n and sc.get("place") in ("road", "curve"):
             # сцена на дороге: предыдущая могла кончиться за обочиной, вне загруженных проб земли - назад на место
-            x, y, z, yaw = scenes.PLACES["road"]
+            x, y, z, yaw = scenes.PLACES[sc["place"]]
             lines.append("g%d teleport %s %s %s %s" % (g, x, y, z, yaw))
             g += 12
         cmd = sc["cmd"].replace(",x=", ",x=") + ",id=%s,secs=%s,fps=%s" % (sc["name"], sc["secs"], FPS)
