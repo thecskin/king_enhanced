@@ -20,6 +20,30 @@
 // ("Возьми новый evehicles.sch !!!!!")
 static const char* const kOldFormatMsg = "\xC2\xEE\xE7\xFC\xEC\xE8 \xED\xEE\xE2\xFB\xE9 evehicles.sch !!!!!";
 
+// Символы <рода> и <ролей> записи evehicles.sch
+static const struct {
+    const char* mName;
+    int32 mKind;
+} kKinds[] = {
+    {"car", EVehicle::kCar},
+    {"lorry", EVehicle::kLorry},
+    {"tractor", EVehicle::kTractor},
+    {"semitrailer", EVehicle::kSemitrailer},
+};
+
+static const struct {
+    const char* mName;
+    int32 mCode;
+} kRoles[] = {
+    {"dumb", EVehicle::kRoleDumb},
+    {"ghost", EVehicle::kRoleGhost},
+    {"dealer", EVehicle::kRoleDealer},
+    {"trucker", EVehicle::kRoleTrucker},
+    {"police", EVehicle::kRolePolice},
+    {"mafia", EVehicle::kRoleMafia},
+    {"none", EVehicle::kRoleNone},
+};
+
 // Запись таблицы vd.sch - пара, чей car совпадает с ключом либо является
 // символом с именем ключа.
 static bool IsAiVehicleEntry(SchemeValue& entry, SchemeValue& key) {
@@ -54,18 +78,6 @@ static std::vector<char>* FindAiVehicleDescription(SchemeValue id) {
 // рекурсивно). Число, строка или nil дают пустой список без диагностики.
 static void ParseEVehicleRoles(std::vector<int32>& out, SchemeValue value) {
     if ((uint8)value.mTag == kSchemeTagSymbol) {
-        static const struct {
-            const char* mName;
-            int32 mCode;
-        } kRoles[] = {
-            {"dumb", EVehicle::kRoleDumb},
-            {"ghost", EVehicle::kRoleGhost},
-            {"dealer", EVehicle::kRoleDealer},
-            {"trucker", EVehicle::kRoleTrucker},
-            {"police", EVehicle::kRolePolice},
-            {"mafia", EVehicle::kRoleMafia},
-            {"none", EVehicle::kRoleNone},
-        };
         bool matched = false;
         for (size_t i = 0; i < ARRAY_SIZE(kRoles) && !matched; ++i) {
             if (SchemeSymbol_NameEquals(&value, kRoles[i].mName)) {
@@ -144,15 +156,6 @@ static EVehicle* ParseEVehicleRecord(SchemePairPtr entry) {
 
     // <род> - цепочка сравнений символов; неизвестный род фатален.
     {
-        static const struct {
-            const char* mName;
-            int32 mKind;
-        } kKinds[] = {
-            {"car", EVehicle::kCar},
-            {"lorry", EVehicle::kLorry},
-            {"tractor", EVehicle::kTractor},
-            {"semitrailer", EVehicle::kSemitrailer},
-        };
         bool matched = false;
         for (size_t i = 0; i < ARRAY_SIZE(kKinds) && !matched; ++i) {
             SchemeValue head = SchemePair_CarChecked(entry);
@@ -366,6 +369,58 @@ void EVehicle_ComputeAverageLoadPerVolume() {
     }
 }
 
+// Одна запись evehicles.sch: разбор, номер записи техники по имени узла
+static void AddEVehicleRecord(SchemeValue item) {
+    if ((uint8)item.mTag != kSchemeTagPair) {
+        PrintAimsLog(45, 1, kAiMainFile, kAiMainId, 12229, "Incorrect resource format", "", "");
+    }
+
+    EVehicle* rec;
+    {
+        SchemePairPtr arg(item);
+        rec = ParseEVehicleRecord(arg);
+    }
+
+    // Имя узла техники записи: car(cdr(cdr(item))).
+    SchemeStringPtr techName;
+    {
+        SchemeValue a = SchemePair_Cdr(item);
+        SchemeValue b = SchemePair_Cdr(a);
+        SchemeValue c = SchemePair_Car(b);
+        techName      = SchemeStringPtr(c);
+    }
+
+    int32 techIdx = 0;
+    if (gTechDataCount > 0) {
+        while (strcmp(static_cast<SchemeString*>(techName.Deref())->GetText(),
+                   gTechData[techIdx].mCarNode) != 0) {
+            ++techIdx;
+            if (techIdx >= gTechDataCount) {
+                break;
+            }
+        }
+        if (techIdx < gTechDataCount) {
+            // Индекс вписывается и в s-выражение вместо <варианта окраски>;
+            // mColorId к этому моменту уже прочитан.
+            SchemePairPtr slot;
+            {
+                SchemeValue a = SchemePair_Cdr(item);
+                SchemeValue b = SchemePair_Cdr(a);
+                SchemeValue c = SchemePair_Cdr(b);
+                slot          = SchemePairPtr(c);
+            }
+            int isLiteral                                = 0;
+            SchemeValue num                              = Scheme_makeNumberFromInt(0, &isLiteral, &techIdx);
+            static_cast<SchemePair*>(slot.Deref())->mCar = num;
+            rec->mTechIndex                              = techIdx;
+        }
+    }
+    if (techIdx == gTechDataCount) {
+        // severity 100 - фатально (техника из конфига отсутствует в .tch).
+        PrintAimsLog(43, 100, kAiMainFile, kAiMainId, 12247, "No such vehicle in tech file:", static_cast<SchemeString*>(techName.Deref())->GetText(), "");
+    }
+}
+
 // 0x42EC50
 void LoadEVehiclesFromScheme() {
     // Записи не удаляются: на каждой смене уровня старый реестр утекает.
@@ -376,56 +431,7 @@ void LoadEVehiclesFromScheme() {
 
     SchemeValue cur = datum;
     while ((uint8)cur.mTag == kSchemeTagPair) {
-        SchemeValue item = SchemePair_Car(cur);
-        if ((uint8)item.mTag != kSchemeTagPair) {
-            PrintAimsLog(45, 1, kAiMainFile, kAiMainId, 12229, "Incorrect resource format", "", "");
-        }
-
-        EVehicle* rec;
-        {
-            SchemePairPtr arg(item);
-            rec = ParseEVehicleRecord(arg);
-        }
-
-        // Имя узла техники записи: car(cdr(cdr(item))).
-        SchemeStringPtr techName;
-        {
-            SchemeValue a = SchemePair_Cdr(item);
-            SchemeValue b = SchemePair_Cdr(a);
-            SchemeValue c = SchemePair_Car(b);
-            techName      = SchemeStringPtr(c);
-        }
-
-        int32 techIdx = 0;
-        if (gTechDataCount > 0) {
-            while (strcmp(static_cast<SchemeString*>(techName.Deref())->GetText(),
-                       gTechData[techIdx].mCarNode) != 0) {
-                ++techIdx;
-                if (techIdx >= gTechDataCount) {
-                    break;
-                }
-            }
-            if (techIdx < gTechDataCount) {
-                // Индекс вписывается и в s-выражение вместо <варианта окраски>;
-                // mColorId к этому моменту уже прочитан.
-                SchemePairPtr slot;
-                {
-                    SchemeValue a = SchemePair_Cdr(item);
-                    SchemeValue b = SchemePair_Cdr(a);
-                    SchemeValue c = SchemePair_Cdr(b);
-                    slot          = SchemePairPtr(c);
-                }
-                int isLiteral                                = 0;
-                SchemeValue num                              = Scheme_makeNumberFromInt(0, &isLiteral, &techIdx);
-                static_cast<SchemePair*>(slot.Deref())->mCar = num;
-                rec->mTechIndex                              = techIdx;
-            }
-        }
-        if (techIdx == gTechDataCount) {
-            // severity 100 - фатально (техника из конфига отсутствует в .tch).
-            PrintAimsLog(43, 100, kAiMainFile, kAiMainId, 12247, "No such vehicle in tech file:", static_cast<SchemeString*>(techName.Deref())->GetText(), "");
-        }
-
+        AddEVehicleRecord(SchemePair_Car(cur));
         cur = SchemePair_Cdr(cur);
     }
 }
