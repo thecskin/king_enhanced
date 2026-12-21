@@ -22,6 +22,7 @@
 #include "io/ConfigHelpers.h"
 #include "io/GameFile.h"
 #include "io/Ini.h"
+#include "modding/ModManager.h"
 #include "platform/Platform.h"
 #include "platform/Window.h"
 #include "platform/steam/Steam.h"
@@ -505,6 +506,8 @@ int GameMain(const char* commandLine) {
     // Ключи оригинала из truck.ini прочитаны при статической инициализации; настройки
     // Enhanced - здесь, когда каталог данных уже выбран на всех платформах
     LoadSettings();
+    // Моды накладываются до первого чтения данных игры
+    gModManager.Load();
     // Steam требует инициализации до создания устройства рендера, иначе не работает оверлей
     steam::Init();
     if (!RunDisplayDialog(commandLine)) {
