@@ -1,5 +1,6 @@
 #include "game/ai/AiSchemeLoad.h"
 
+#include "core/Log.h"
 #include "game/ai/Player.h"               // PrintAimsLog
 #include "game/config/SchemeConfigLoad.h" // SchemeConfig_OpenFile / _ReadDatum
 #include "game/scheme/SchemeItem.h"
@@ -7,6 +8,8 @@
 #include "game/scheme/SchemePair.h"
 #include "game/scheme/SchemeString.h"
 #include "game/scheme/SchemeSymbol.h" // SchemeSymbol_NameEquals
+#include "io/FilePath.h"
+#include "modding/ModManager.h"
 
 // Ёмкость сохраняется: таблица перезаполняется на каждой загрузке уровня.
 static void ReleaseAndClear(std::vector<SchemeValue>& table) {
@@ -33,6 +36,31 @@ static void LoadValueTable(std::vector<SchemeValue>& table, const char* fileName
         }
 
         cur = SchemePair_Cdr(cur);
+    }
+}
+
+// vd.sch модов (vehicles/vd.sch) - после записей игры. Запись не вида (символ . "имя")
+// пропускается: таблицу читают, считая каждую запись такой парой
+static void AppendModVehicleNames() {
+    for (const std::string& path : gModManager.GetVehicleFiles().mNames) {
+        SchemeValue port;
+        if (!SchemeConfig_OpenFileOptional(port, path.c_str())) {
+            DebugLog("Mods: %s не открылся", FilePath::GameToUtf8(path).c_str());
+            continue;
+        }
+        SchemeValue datum = SchemeConfig_ReadDatum(port);
+        int32 skipped     = 0;
+        for (SchemeValue cur = datum; static_cast<uint8>(cur.mTag) == kSchemeTagPair; cur = SchemePair_Cdr(cur)) {
+            SchemeValue item = SchemePair_Car(cur);
+            if (static_cast<uint8>(item.mTag) != kSchemeTagPair || static_cast<uint8>(SchemePair_Car(item).mTag) != kSchemeTagSymbol || static_cast<uint8>(SchemePair_Cdr(item).mTag) != kSchemeTagString) {
+                ++skipped;
+                continue;
+            }
+            PushValue(gAiVehicles, item);
+        }
+        if (skipped) {
+            DebugLog("Mods: %s - пропущено записей не вида (символ . \"имя\"): %d", FilePath::GameToUtf8(path).c_str(), skipped);
+        }
     }
 }
 
@@ -182,5 +210,6 @@ static void LoadVrIdentities() {
 void LoadAiSchemeFiles() {
     LoadValueTable(gAiMessages, "ms.sch", 2750);
     LoadValueTable(gAiVehicles, "vd.sch", 2765);
+    AppendModVehicleNames();
     LoadVrIdentities();
 }

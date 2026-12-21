@@ -45,6 +45,7 @@
 #include "io/FilePath.h"
 #include "io/GameFile.h"
 #include "io/Joystick.h"
+#include "modding/ModVehicles.h"
 #include "net/NetSession.h"
 #include "platform/Events.h"
 #include "platform/Platform.h"
@@ -1015,6 +1016,7 @@ void GameApp::StartGame(int argn, const char** argv) {
         WriteLogError("\n\nit is a INFO MESSAGE not error\nVas's sources date status.\n\n");
 
     ReadConfigFiles();
+    AppendModTechRecords();
     gTouchControls.Init();
 
     int width  = mWidth;

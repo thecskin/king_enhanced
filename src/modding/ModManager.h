@@ -47,6 +47,14 @@ public:
     // Списки *.lst включённых модов (формат KoTR_ResourceLoader), в порядке загрузки
     const LegacyLists& GetLegacyLists() const { return mLegacyLists; }
 
+    // Файлы машин из папок vehicles/ включённых модов, в порядке загрузки, пути от корня игры
+    struct VehicleFiles {
+        std::vector<std::string> mTech;      // <префикс>.tch - запись техники, секция [<префикс>]
+        std::vector<std::string> mEVehicles; // evehicles.sch - записи реестра техники
+        std::vector<std::string> mNames;     // vd.sch - отображаемые имена
+    };
+    const VehicleFiles& GetVehicleFiles() const { return mVehicleFiles; }
+
     // id модов через запятую, UTF-8
     static std::string JoinIds(const std::vector<std::string>& ids);
 
@@ -62,6 +70,7 @@ private:
     void ResolveOrder();
     void BuildOverlay();
     void ReadLegacyLists();
+    void ReadVehicleFiles();
     void SaveLoadOrder() const;
 
     std::vector<Mod> mMods;
@@ -71,6 +80,7 @@ private:
     std::vector<Conflict> mConflicts;
     std::vector<std::string> mSkippedFiles;
     LegacyLists mLegacyLists;
+    VehicleFiles mVehicleFiles;
     bool mPendingChanges {};
 };
 

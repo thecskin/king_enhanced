@@ -13,10 +13,11 @@ ModManager gModManager;
 
 namespace {
 
-const char* const kModsDirectory = "mods";
-const char* const kLoadOrderFile = "mods\\loadorder.json";
-const char* const kManifestName  = "mod.json";
-const char* const kDataDirectory = "data";
+const char* const kModsDirectory     = "mods";
+const char* const kLoadOrderFile     = "mods\\loadorder.json";
+const char* const kManifestName      = "mod.json";
+const char* const kDataDirectory     = "data";
+const char* const kVehiclesDirectory = "vehicles";
 
 // Глубже - скорее всего ссылка папки на саму себя
 const int32 kMaxTreeDepth = 16;
@@ -98,13 +99,16 @@ void ModManager::Load() {
     ResolveOrder();
     BuildOverlay();
     ReadLegacyLists();
+    ReadVehicleFiles();
 }
 
-// Папка мода: есть mod.json, data/ или список *.lst. Остальные папки в mods (например,
-// служебные папки архиваторов) модами не считаются
+// Папка мода: есть mod.json, data/, vehicles/ или список *.lst. Остальные папки в mods
+// (например, служебные папки архиваторов) модами не считаются
 static bool LooksLikeMod(const std::string& directory) {
-    if (FilePath::FileExists((directory + "\\" + kManifestName).c_str()) || FilePath::FileExists((directory + "\\" + kDataDirectory).c_str())) {
-        return true;
+    for (const char* name : {kManifestName, kDataDirectory, kVehiclesDirectory}) {
+        if (FilePath::FileExists((directory + "\\" + name).c_str())) {
+            return true;
+        }
     }
     std::vector<std::string> paths;
     std::vector<std::string> problems;
@@ -368,6 +372,26 @@ void ModManager::ReadLegacyLists() {
         }
     }
     SoundFile::ReserveSlots(static_cast<int32>(mLegacyLists.mSounds.size()));
+}
+
+void ModManager::ReadVehicleFiles() {
+    for (int32 index : mLoadSequence) {
+        const std::string directory = mMods[index].mDirectory + "\\" + kVehiclesDirectory;
+        for (const FileEntry& entry : FilePath::ListFiles(directory.c_str(), "*")) {
+            if (entry.mIsDirectory || entry.mName.empty() || entry.mName[0] == '.') {
+                continue;
+            }
+            const std::string path   = directory + "\\" + entry.mName;
+            const std::u16string key = FilePath::PathKey(entry.mName);
+            if (key == u"EVEHICLES.SCH") {
+                mVehicleFiles.mEVehicles.push_back(path);
+            } else if (key == u"VD.SCH") {
+                mVehicleFiles.mNames.push_back(path);
+            } else if (EndsWith(key, u".TCH")) {
+                mVehicleFiles.mTech.push_back(path);
+            }
+        }
+    }
 }
 
 std::string ModManager::JoinIds(const std::vector<std::string>& ids) {

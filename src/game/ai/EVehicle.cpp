@@ -1,8 +1,10 @@
 #include "game/ai/EVehicle.h"
 
-#include "core/GameHeap.h"           // gPoolFreeListsText
-#include "game/ai/AiSchemeLoad.h"    // gAiVehicles (vd.sch)
-#include "game/ai/Player.h"          // PrintAimsLog
+#include "core/GameHeap.h"        // gPoolFreeListsText
+#include "core/Log.h"
+#include "game/ai/AiSchemeLoad.h" // gAiVehicles (vd.sch)
+#include "game/ai/Player.h"       // PrintAimsLog
+#include "game/blocks/BlockContainer.h"
 #include "game/config/SchemeConfigLoad.h"
 #include "game/scheme/SchemeError.h" // Scheme_AssertType
 #include "game/scheme/SchemeItem.h"
@@ -13,7 +15,12 @@
 #include "game/vehicle/VehicleGlobals.h"      // gTechData
 #include "game/vehicle/tech/TechData.h"       // TechData::mCarNode
 #include "game/vehicle/tech/TechDataLoader.h" // gTechDataCount
+#include "io/FilePath.h"
+#include "modding/ModManager.h"
+#include "modding/ModVehicles.h"
 
+#include <algorithm>
+#include <iterator>
 #include <string.h>
 
 // 0x66DDE8 - предупреждение о старом формате записи, байты cp1251
@@ -421,6 +428,150 @@ static void AddEVehicleRecord(SchemeValue item) {
     }
 }
 
+// Роли записи: символ из kRoles или список таких (списки могут быть вложенными)
+static bool AreKnownRoles(SchemeValue value) {
+    if (static_cast<uint8>(value.mTag) == kSchemeTagSymbol) {
+        return std::any_of(std::begin(kRoles), std::end(kRoles), [&](const auto& role) { return SchemeSymbol_NameEquals(&value, role.mName); });
+    }
+    for (; static_cast<uint8>(value.mTag) == kSchemeTagPair; value = SchemePair_Cdr(value)) {
+        if (!AreKnownRoles(SchemePair_Car(value))) {
+            return false;
+        }
+    }
+    return static_cast<uint8>(value.mTag) == kSchemeTagNil;
+}
+
+// Поля записи evehicles.sch: (vehicle <имя> "<узел техники>" <число> <род> <роли> <цена>
+// <мощность> (<полуприцепы>) [<число>]) - в порядке разбора ParseEVehicleRecord
+enum EVehicleField : int32 {
+    kFieldHead,
+    kFieldName,
+    kFieldTechNode,
+    kFieldNumber,
+    kFieldKind,
+    kFieldRoles,
+    kFieldPrice,
+    kFieldPower,
+    kFieldTrailers,
+    kFieldCount, // обязательные поля; за ними необязательный хвост
+};
+
+// Вид значения поля: тег Scheme или список (пара либо пустой список)
+enum class FieldShape : uint8 {
+    Symbol,
+    String,
+    Number,
+    List,
+    SymbolOrList
+};
+
+static constexpr FieldShape kFieldShapes[kFieldCount] = {
+    FieldShape::Symbol,
+    FieldShape::Symbol,
+    FieldShape::String,
+    FieldShape::Number,
+    FieldShape::Symbol,
+    FieldShape::SymbolOrList,
+    FieldShape::Number,
+    FieldShape::Number,
+    FieldShape::List,
+};
+
+static bool HasShape(SchemeValue value, FieldShape shape) {
+    const uint8 tag   = static_cast<uint8>(value.mTag);
+    const bool isList = tag == kSchemeTagPair || tag == kSchemeTagNil;
+    switch (shape) {
+        case FieldShape::Symbol:
+            return tag == kSchemeTagSymbol;
+        case FieldShape::String:
+            return tag == kSchemeTagString;
+        case FieldShape::Number:
+            return tag == kSchemeTagNumber;
+        case FieldShape::List:
+            return isList;
+        case FieldShape::SymbolOrList:
+            return tag == kSchemeTagSymbol || isList;
+    }
+    return false;
+}
+
+// Запись evehicles.sch мода. nullptr - запись годна; иначе причина: такую запись игра
+// разобрать не может или остановилась бы на ней
+static const char* ModRecordProblem(SchemeValue item) {
+    SchemeValue fields[kFieldCount];
+    int32 count      = 0;
+    SchemeValue rest = item;
+    for (; static_cast<uint8>(rest.mTag) == kSchemeTagPair && count < kFieldCount; rest = SchemePair_Cdr(rest)) {
+        fields[count] = SchemePair_Car(rest);
+        if (!HasShape(fields[count], kFieldShapes[count])) {
+            return "запись не в формате evehicles.sch";
+        }
+        ++count;
+    }
+    // Необязательный хвост - пустой или список: разбор берёт из него голову, если она число
+    const uint8 tail = static_cast<uint8>(rest.mTag);
+    if (count < kFieldCount || (tail != kSchemeTagNil && tail != kSchemeTagPair)) {
+        return "запись не в формате evehicles.sch";
+    }
+    // Поиск по имени находит первую запись: запись с занятым именем была бы не видна
+    if (std::any_of(gEVehicles.begin(), gEVehicles.end(), [&](EVehicle* vehicle) { return vehicle->mSchemeName.KeyEquals(fields[kFieldName]); })) {
+        return "scheme-имя уже занято";
+    }
+    const auto isKind = [](SchemeValue& symbol) {
+        return std::any_of(std::begin(kKinds), std::end(kKinds), [&](const auto& kind) { return SchemeSymbol_NameEquals(&symbol, kind.mName); });
+    };
+    if (!isKind(fields[kFieldKind])) {
+        return "неизвестный род техники";
+    }
+    if (!AreKnownRoles(fields[kFieldRoles])) {
+        return "неизвестная роль";
+    }
+    for (SchemeValue cur = fields[kFieldTrailers]; static_cast<uint8>(cur.mTag) == kSchemeTagPair; cur = SchemePair_Cdr(cur)) {
+        SchemeValue trailer = SchemePair_Car(cur);
+        const bool known    = static_cast<uint8>(trailer.mTag) == kSchemeTagSymbol &&
+                           std::any_of(gEVehicles.begin(), gEVehicles.end(), [&](EVehicle* vehicle) { return vehicle->mSchemeName.KeyEquals(trailer); });
+        if (!known) {
+            return "неизвестный полуприцеп в списке (известны записи игры и модов раньше этой)";
+        }
+    }
+    const char* const techName = static_cast<SchemeString*>(SchemeStringPtr(fields[kFieldTechNode]).Deref())->GetText();
+    bool knownTech             = false;
+    for (int32 techId = 0; techId < gTechDataCount && !knownTech; ++techId) {
+        // Машина мода без загруженной модели не будет построена
+        knownTech = strcmp(techName, gTechData[techId].mCarNode) == 0 && (!IsModTechRecord(techId) || BlockContainer::FindBlockByName(nullptr, techName));
+    }
+    if (!knownTech) {
+        return "нет машины с таким узлом в таблице техники или её модели";
+    }
+    for (SchemeValue& entry : gAiVehicles) {
+        if (IsAiVehicleEntry(entry, fields[kFieldName])) {
+            return nullptr;
+        }
+    }
+    return "нет имени в vd.sch";
+}
+
+// evehicles.sch модов (vehicles/evehicles.sch) - после записей игры, номера записей игры
+// не меняются. Негодная запись пропускается с записью в журнал
+static void AppendModEVehicles() {
+    for (const std::string& path : gModManager.GetVehicleFiles().mEVehicles) {
+        SchemeValue port;
+        if (!SchemeConfig_OpenFileOptional(port, path.c_str())) {
+            DebugLog("Mods: %s не открылся", FilePath::GameToUtf8(path).c_str());
+            continue;
+        }
+        SchemeValue datum = SchemeConfig_ReadDatum(port);
+        for (SchemeValue cur = datum; static_cast<uint8>(cur.mTag) == kSchemeTagPair; cur = SchemePair_Cdr(cur)) {
+            SchemeValue item = SchemePair_Car(cur);
+            if (const char* problem = ModRecordProblem(item)) {
+                DebugLog("Mods: %s - запись пропущена: %s", FilePath::GameToUtf8(path).c_str(), problem);
+                continue;
+            }
+            AddEVehicleRecord(item);
+        }
+    }
+}
+
 // 0x42EC50
 void LoadEVehiclesFromScheme() {
     // Записи не удаляются: на каждой смене уровня старый реестр утекает.
@@ -434,4 +585,5 @@ void LoadEVehiclesFromScheme() {
         AddEVehicleRecord(SchemePair_Car(cur));
         cur = SchemePair_Cdr(cur);
     }
+    AppendModEVehicles();
 }

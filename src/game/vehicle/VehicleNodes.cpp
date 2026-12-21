@@ -17,6 +17,7 @@
 #include "io/FilePath.h"
 #include "io/Ini.h"
 #include "math/EngineAxes.h"
+#include "modding/ModVehicles.h"
 #include "platform/Platform.h"
 
 #include <stdio.h>
@@ -152,6 +153,13 @@ BlockBase* InitVehicleNodes() {
         strcpy(prefix, td.mResourcePrefix);
         char* const carNode = td.mCarNode;
         vn.mCarNode         = BlockContainer::FindBlockByName<BlockContainer>(nullptr, carNode);
+        // Машина мода без модели (модуль не загрузился) не строится: узлы записи остаются
+        // пустыми, и машина с этой записью не создаётся
+        if (!vn.mCarNode && IsModTechRecord(recIdx)) {
+            DebugLog("Mods: нет модели машины %s - запись техники %d не строится", FilePath::GameToUtf8(carNode).c_str(), recIdx);
+            vn = VehicleNodes {};
+            continue;
+        }
         if (!vn.mCarNode) {
             sprintf(msg, "There is No the node of Vehicle #%d with name \"%s\" in B3D file", recIdx + 1, carNode);
             WriteLogError(msg);

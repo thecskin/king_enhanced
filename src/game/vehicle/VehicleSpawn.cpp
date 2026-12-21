@@ -78,11 +78,16 @@ static_assert(kTechDataCapacity < VrStateObj::kIdClassStride, "techId не по�
 // загруженной без машины (mSpawned пуст) - так же, как запись без бита "строить"
 static bool HasKnownTech(const VehicleStateRecord* desc) {
     const int32 techId = RecordTechId(desc);
-    if (techId >= 0 && techId < gTechDataCount) {
-        return true;
+    if (techId < 0 || techId >= gTechDataCount) {
+        DebugLog("Vehicle: в записи техника %d, а в таблице %d записей - машина не создана", techId, gTechDataCount);
+        return false;
     }
-    DebugLog("Vehicle: в записи техника %d, а в таблице %d записей - машина не создана", techId, gTechDataCount);
-    return false;
+    // Узлы не построены у машины мода без модели
+    if (!gVehicleNodes[techId].mCarNode) {
+        DebugLog("Vehicle: у техники %d нет модели - машина не создана", techId);
+        return false;
+    }
+    return true;
 }
 
 // Машина без физики (VehX). Vehicle::SetState не зовётся: без Car_V он

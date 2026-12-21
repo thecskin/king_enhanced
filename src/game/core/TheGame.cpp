@@ -1172,9 +1172,11 @@ static TaskTrafficLight* SpawnWorldObjectByName(TheGame* game, char* moduleName,
         reg->RemoveById(vrIndex);
     }
     // Машина или полуприцеп с узлом, которого нет в таблице техники (у другой стороны или
-    // в записи другой набор машин), не создаётся: ей не из чего построиться. Реплей тогда
-    // идёт без этой машины, в том числе без машины игрока
-    if (VehicleStateRecord::IsRecordOfObject(vrIndex) && FindTechIndexByCarNode(nodeName) >= gTechDataCount) {
+    // в записи другой набор машин) или у которого не построены узлы (машина мода без
+    // модели), не создаётся: ей не из чего построиться. Реплей тогда идёт без этой машины,
+    // в том числе без машины игрока
+    const auto isBuilt = [](int32 techId) { return techId < gTechDataCount && gVehicleNodes[techId].mCarNode; };
+    if (VehicleStateRecord::IsRecordOfObject(vrIndex) && !isBuilt(FindTechIndexByCarNode(nodeName))) {
         DebugLog("Vehicle: узел %s не найден в таблице техники, машина не создана", nodeName);
         return nullptr;
     }
