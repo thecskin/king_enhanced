@@ -131,6 +131,15 @@ TestHarness::TestHarness() {
 void TestHarness::Start() {
     mStarted = true;
     mLog     = fopen((mOutDir + "/harness.log").c_str(), "a");
+    // Выход самой игры (кнопка "Выход"), а не командой quit: прогон закончен, а не оборвался
+    std::atexit([] {
+        TestHarness& harness = Get();
+        if (harness.mLog) {
+            fprintf(harness.mLog, "frame %u exit\n", harness.mFrame);
+            fclose(harness.mLog);
+            harness.mLog = nullptr;
+        }
+    });
     if (!mScenario.Load(mScriptPath.c_str()) && mLog) {
         fprintf(mLog, "script %s not found\n", mScriptPath.c_str());
     }

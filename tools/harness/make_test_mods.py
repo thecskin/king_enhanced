@@ -1,7 +1,7 @@
 """Тестовые моды для проверки каталога mods: собираются из файлов игры игрока.
 
-  make_test_mods.py make <папка игры> <папка mods>
-  make_test_mods.py check <папка прогона> [--in-game]
+  make_test_mods.py make <папка игры> <папка mods> [--plugin <библиотека> [--plugin-platform <папка>]]
+  make_test_mods.py check <папка прогона> [--in-game] [--plugin on|off [--exit]]
 
 make кладёт моды в <папка mods>, check проверяет строки "Mods:" в king_debug.log прогона
 с этими модами (--in-game - прогон дошёл до игры, списки *.lst загружены).
@@ -21,6 +21,10 @@ make кладёт моды в <папка mods>, check проверяет стр
   bad-name       - data/Café.txt: имени нет в CP1251, файл пропускается
   __MACOSX       - служебная папка архиватора (файл "._x"): не мод
   legacy-list    - ещё broken.lst с записью на несуществующий модуль: запись пропускается
+  native-example - с --plugin: собранный пример плагина (tools/modding/example_plugin) в
+                   plugins/<платформа>/ и рядом not-a-library - файл с тем же расширением,
+                   который не библиотека: первый загружается, второй нет
+  native-bare    - с --plugin: тот же пример, у мода только папка plugins (без mod.json)
 и mods/loadorder.json: original-menu, затем invert-menu (побеждает последний - фон
 инвертирован). Файлы игры не меняются.
 """
@@ -31,7 +35,9 @@ import math
 import importlib.util
 import json
 import pathlib
+import platform
 import shutil
+import sys
 import wave
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -138,18 +144,73 @@ EXPECTED = [
     ("__MACOSX", False),
 ]
 IN_GAME_EXPECTED = "Mods: из списков *.lst - модулей 1, ресурсов 1, звуков 1"
+# Кортеж - части одной строки журнала
+PLUGIN_EXPECTED = [
+    (("Mods: native-example/example_plugin", "example plugin loaded"), True),
+    (("Mods: плагин ", "example_plugin", " загружен"), True),
+    (("Mods: плагин ", "not-a-library", "не работает: библиотека не загрузилась"), True),
+    # Мод из одной папки plugins, без mod.json
+    (("Mods: native-bare/example_plugin", "example plugin loaded"), True),
+]
+# Те же моды с настройками по умолчанию: плагины видны, но не загружены
+PLUGIN_OFF_EXPECTED = [
+    ("Mods: нативные плагины выключены в настройках - не загружено: 3", True),
+    ("example plugin loaded", False),
+]
 
 
-def check(run_dir, in_game):
+def has_line(log_lines, text):
+    parts = text if isinstance(text, tuple) else (text,)
+    return any(all(part in line for part in parts) for line in log_lines)
+
+
+def plugin_platform():
+    """Папка plugins/<платформа> для игры, собранной под эту же систему"""
+    machine = platform.machine().lower()
+    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "amd64": "x64"}.get(machine, machine)
+    system = {"darwin": "macos", "linux": "linux", "win32": "windows"}.get(sys.platform, sys.platform)
+    return f"{system}-{arch}"
+
+
+# Прогон plugin_exit.txt с плагином: игра, перезапуск (конец и новое начало), выход
+PLUGIN_EXIT_SEQUENCE = ["game start", "game end", "game start", "game end", "shutdown"]
+
+
+def check_plugin_sequence(log):
+    lines = [line.rsplit(": ", 1)[-1] for line in log.splitlines() if "native-example/example_plugin" in line and line.rsplit(": ", 1)[-1] in PLUGIN_EXIT_SEQUENCE]
+    if lines != PLUGIN_EXIT_SEQUENCE:
+        print("НЕТ   порядок событий плагина " + " -> ".join(PLUGIN_EXIT_SEQUENCE) + ", в журнале: " + " -> ".join(lines))
+        return False
+    return True
+
+
+def check(run_dir, in_game, plugin, exited=False):
     log = (run_dir / "king_debug.log").read_text(encoding="utf-8", errors="replace")
-    expected = EXPECTED + ([(IN_GAME_EXPECTED, True)] if in_game else [])
+    expected = EXPECTED + ([(IN_GAME_EXPECTED, True)] if in_game else []) + ({"on": PLUGIN_EXPECTED, "off": PLUGIN_OFF_EXPECTED}.get(plugin, []))
     failed = 0
+    log_lines = log.splitlines()
     for text, present in expected:
-        if (text in log) != present:
+        if has_line(log_lines, text) != present:
             failed += 1
-            print(("НЕТ   " if present else "ЛИШНЕЕ ") + text)
+            print(("НЕТ   " if present else "ЛИШНЕЕ ") + (" ... ".join(text) if isinstance(text, tuple) else text))
+    if plugin and exited:
+        failed += 0 if check_plugin_sequence(log) else 1
+        expected = expected + [("порядок событий плагина", True)]
     print(f"проверено строк: {len(expected)}, не совпало: {failed}")
     return failed == 0
+
+
+def make_plugin_mod(mods_dir, library, platform_dir):
+    write_mod(mods_dir, "native-example", "Пример нативного плагина", {})
+    target = mods_dir / "native-example" / "plugins" / platform_dir
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(library, target / library.name)
+    (target / ("not-a-library" + library.suffix)).write_bytes(b"not a library")
+    bare = mods_dir / "native-bare"
+    if bare.exists():
+        shutil.rmtree(bare)
+    (bare / "plugins" / platform_dir).mkdir(parents=True)
+    shutil.copyfile(library, bare / "plugins" / platform_dir / library.name)
 
 
 def make(game_dir, mods_dir):
@@ -183,13 +244,19 @@ def main():
     make_parser = commands.add_parser("make")
     make_parser.add_argument("game_dir", type=pathlib.Path)
     make_parser.add_argument("mods_dir", type=pathlib.Path)
+    make_parser.add_argument("--plugin", type=pathlib.Path, help="собранный пример плагина")
+    make_parser.add_argument("--plugin-platform", default=plugin_platform(), help="папка в plugins/ (по умолчанию - эта система)")
     check_parser = commands.add_parser("check")
     check_parser.add_argument("run_dir", type=pathlib.Path)
     check_parser.add_argument("--in-game", action="store_true")
+    check_parser.add_argument("--plugin", choices=("on", "off"), help="прогон с модами --plugin: плагины включены или по умолчанию")
+    check_parser.add_argument("--exit", action="store_true", help="прогон plugin_exit.txt: порядок событий плагина")
     args = parser.parse_args()
     if args.command == "make":
         make(args.game_dir, args.mods_dir)
-    elif not check(args.run_dir, args.in_game):
+        if args.plugin:
+            make_plugin_mod(args.mods_dir, args.plugin, args.plugin_platform)
+    elif not check(args.run_dir, args.in_game, args.plugin, args.exit):
         raise SystemExit(1)
 
 

@@ -93,6 +93,7 @@
 #include "io/Ini.h"
 #include "io/Joystick.h"
 #include "math/Matrix.h"
+#include "modding/NativePlugins.h"
 #include "net/MpPlayersData.h" // gPlayersMpData - сообщение реплея 0x3B7
 #include "net/NetSession.h"
 #include "platform/Events.h"
@@ -1339,11 +1340,15 @@ void TheGame::OnSessionStart() {
     for (GameModule* module = mGameModules; module; module = static_cast<GameModule*>(module->mNext)) {
         TreeRender::BuildModuleTrees(module);
     }
+    gNativePlugins.GameStarted();
 }
 
 // 0x4E0770 (слот 35) - конец игровой сессии
 void TheGame::OnSessionEnd() {
-    gViewerInstance = nullptr;
+    // Игра шла - это её перезапуск (перезапуск, загрузка сохранения, новая гонка); вызов из
+    // начала сессии (GameBase::OnSessionStart) - ещё не игра
+    const bool restart = gNativePlugins.GameEnded();
+    gViewerInstance    = nullptr;
     // Сброс списка машин и рантайм-состояния CabChan
     ShutdownGameSessionVehicles();
 
@@ -1369,6 +1374,10 @@ void TheGame::OnSessionEnd() {
 
     memset(gPadButtonHeld, 0, sizeof(gPadButtonHeld));
     memset(gPadButtonPressTime, 0, sizeof(gPadButtonPressTime));
+    // Конец сессии здесь же и перезапускает её: для плагинов это конец игры и новое начало
+    if (restart) {
+        gNativePlugins.GameStarted();
+    }
 }
 
 // 0x573DD0 - ModuleRegistry::mUnloadCb: снести объект, порождённый CreateVehicle. Классы 1..4 и 101 - удаление

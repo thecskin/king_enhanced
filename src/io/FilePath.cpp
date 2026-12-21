@@ -636,6 +636,17 @@ std::string ResolvePath(const char* path) {
     return Resolve(path).mPath;
 }
 
+std::string AbsolutePathUtf8(const char* path) {
+#ifdef _WIN32
+    const std::string utf8 = GameToUtf8(ResolvePath(path));
+#else
+    const std::string utf8 = ResolvePath(path);
+#endif
+    std::error_code ec;
+    const fs::path absolute = fs::absolute(ToFsPath(utf8), ec);
+    return ec ? utf8 : FsNameToUtf8(absolute);
+}
+
 std::string GameToUtf8(const std::string& text) {
     std::string out;
     out.reserve(text.size());

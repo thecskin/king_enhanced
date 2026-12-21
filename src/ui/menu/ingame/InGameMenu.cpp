@@ -24,6 +24,7 @@
 #include "graphics/Texture.h"
 #include "input/InputManager.h" // KeyEntry + gKeyEntries
 #include "input/InputPoll.h"    // ReleaseUnboundKeys
+#include "modding/NativePlugins.h"
 #include "net/NetSession.h"
 #include "ui/Locale.h"
 #include "ui/menu/MainMenu.h" // gMenuMain, RestoreGraphicsForMainMenu
@@ -134,6 +135,7 @@ void ResetPagerFlag() {
 
 // 0x511780 - teardown игры при выходе в главное меню.
 void ResetGameInterfacesAndVars() {
+    gNativePlugins.GameEnded();
     SetMasterVolumeScaled(0.0f);
     if (gMenuControls->GetEnableMusic()) {
         MidiPlayerDestroy();

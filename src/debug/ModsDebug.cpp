@@ -1,6 +1,7 @@
 #include "debug/DebugPanel.h"
 #include "io/FilePath.h"
 #include "modding/ModManager.h"
+#include "modding/NativePlugins.h"
 #include "third_party/imgui/imgui.h"
 
 #include <string>
@@ -59,6 +60,12 @@ void DrawModsSection() {
     if (!conflicts.empty() && ImGui::CollapsingHeader("Конфликты файлов")) {
         for (const ModManager::Conflict& conflict : conflicts) {
             ImGui::BulletText("%s: %s поверх %s", FilePath::GameToUtf8(conflict.mGamePath).c_str(), FilePath::GameToUtf8(conflict.mWinner).c_str(), ModManager::JoinIds(conflict.mHiddenMods).c_str());
+        }
+    }
+    const std::vector<NativePlugins::Plugin>& plugins = gNativePlugins.GetPlugins();
+    if (!plugins.empty() && ImGui::CollapsingHeader("Нативные плагины")) {
+        for (const NativePlugins::Plugin& plugin : plugins) {
+            ImGui::BulletText("%s: %s", FilePath::GameToUtf8(plugin.mFile).c_str(), plugin.mError.empty() ? "работает" : plugin.mError.c_str());
         }
     }
     const std::vector<std::string>& skipped = gModManager.GetSkippedFiles();

@@ -86,6 +86,10 @@ void* LoadDynamicLibrary(const char* name) {
     return SDL_LoadObject(name);
 }
 
+std::string LastLibraryError() {
+    return SDL_GetError();
+}
+
 void* FindLibrarySymbol(void* library, const char* name) {
     if (!library) {
         return nullptr;

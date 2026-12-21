@@ -8,6 +8,7 @@
 #include "graphics/frame/ReflectionUserSettings.h"
 #include "graphics/frame/ShadowUserSettings.h"
 #include "input/ControlsSettings.h"
+#include "modding/ModsSettings.h"
 #include "net/NetSettings.h"
 #include "ui/hud/HudSettings.h"
 
@@ -35,6 +36,7 @@ struct UserSettings : config::Section<UserSettings, config::Scope::User> {
     CONFIG_FIELD(HudSettings, hud, {}, {.label = "Интерфейс"})
     CONFIG_FIELD(ControlsSettings, controls, {}, {.label = "Управление"})
     CONFIG_FIELD(NetSettings, net, {}, {.label = "Сеть"})
+    CONFIG_FIELD(ModsSettings, mods, {}, {.label = "Моды"})
 
     // Умолчания, у SSR - по уровню отражений
     UserSettings MakeBaseline() const;

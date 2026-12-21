@@ -1,0 +1,30 @@
+# Плагины: перезапуск игры и выход из программы во время игры - меню паузы "Restart", затем
+# "Exit to system", "Don't save" (кадр 800x600). Журнал king_debug.log: начало игры, конец,
+# начало, конец, выход (make_test_mods.py check --plugin on --exit)
+20 key Escape
+40 key Escape
+60 key Escape
+80 key Escape
+100 key Escape
+120 key Escape
+140 key Escape
+160 key Escape
+200 key Return
+260 click 400 140
+g30 shot g030
+g60 key Escape
+g75 shot g075_pause
+g80 click 65 253
+g95 shot g095_restart
+g300 shot g300_after_restart
+g330 key Escape
+g345 shot g345_pause
+# После перезапуска курсор меню не следует за кликом без движения
+g350 move 90 478
+g360 click 90 478
+g375 shot g375_exit
+g380 move 75 323
+g390 click 75 323
+# Программа выходит сама; quit - на случай, если выход не сработал
+g700 quit
+20000 quit

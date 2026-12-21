@@ -28,6 +28,9 @@ std::string NormalizePath(const char* path);
 // мода. Ненайденный компонент и всё после него остаются как заданы - так собирается
 // путь для создаваемого файла.
 std::string ResolvePath(const char* path);
+// То же абсолютным путём (от текущего каталога - папки игры) в UTF-8: для библиотек,
+// которые принимают пути в UTF-8 на всех ОС (SDL), и для плагинов
+std::string AbsolutePathUtf8(const char* path);
 
 // CP1251 <-> UTF-8 для имён на POSIX; непредставимые в CP1251 символы -> '?'
 std::string GameToUtf8(const std::string& text);

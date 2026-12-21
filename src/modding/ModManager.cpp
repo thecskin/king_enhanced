@@ -103,7 +103,8 @@ void ModManager::Load() {
 // Папка мода: есть mod.json, data/ или список *.lst. Остальные папки в mods (например,
 // служебные папки архиваторов) модами не считаются
 static bool LooksLikeMod(const std::string& directory) {
-    if (FilePath::FileExists((directory + "\\" + kManifestName).c_str()) || FilePath::FileExists((directory + "\\" + kDataDirectory).c_str())) {
+    if (FilePath::FileExists((directory + "\\" + kManifestName).c_str()) || FilePath::FileExists((directory + "\\" + kDataDirectory).c_str()) ||
+        FilePath::FileExists((directory + "\\" + ModManager::kPluginsDirectory).c_str())) {
         return true;
     }
     std::vector<std::string> paths;
@@ -368,6 +369,14 @@ void ModManager::ReadLegacyLists() {
         }
     }
     SoundFile::ReserveSlots(static_cast<int32>(mLegacyLists.mSounds.size()));
+}
+
+std::vector<const ModManager::Mod*> ModManager::GetLoadedMods() const {
+    std::vector<const Mod*> mods;
+    for (int32 index : mLoadSequence) {
+        mods.push_back(&mMods[index]);
+    }
+    return mods;
 }
 
 std::string ModManager::JoinIds(const std::vector<std::string>& ids) {
