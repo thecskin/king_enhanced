@@ -53,6 +53,8 @@ private:
     static int32_t KE_CALL ApiTextWidth(KeDrawContext* context, const char* text);
     static void KE_CALL ApiFrameSize(KeDrawContext* context, int32_t* width, int32_t* height);
     static const char* KE_CALL ApiGameVersion();
+    static const void* KE_CALL ApiFind(const char* name);
+    static const void* KE_CALL ApiFindOriginal(uint32_t original);
 
     void LoadFile(const std::string& modId, const std::string& modDir, const std::string& file);
 

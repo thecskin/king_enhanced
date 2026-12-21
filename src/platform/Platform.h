@@ -21,6 +21,12 @@ void PrepareProcess();
 void EnterDataDirectory();
 // Полный путь исполняемого файла
 const char* ExecutablePath();
+// Адрес начала загруженного образа игры (исполняемого файла, на Android - библиотеки игры):
+// от него отсчитываются адреса файла .symbols
+const void* ExecutableImageBase();
+// Отметка сборки этого образа, которую не меняют подпись и strip: Mach-O - LC_UUID, ELF -
+// GNU build-id, PE - TimeDateStamp и SizeOfImage (hex); пусто - отметки нет
+std::string ExecutableImageId();
 uint32 ProcessId();
 // Код последней ошибки ОС (GetLastError / errno)
 uint32 LastSystemError();
