@@ -60,6 +60,10 @@ set(FT_DISABLE_BROTLI TRUE CACHE BOOL "" FORCE)
 set(SKIP_INSTALL_ALL TRUE CACHE BOOL "" FORCE)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/freetype EXCLUDE_FROM_ALL)
 
+# MinHook - перехват функций плагинами на Windows
+list(FILTER game_sources EXCLUDE REGEX "/src/third_party/minhook/")
+list(FILTER game_headers EXCLUDE REGEX "/src/third_party/minhook/")
+
 # Win32 и D3D11 есть только на Windows
 if (NOT WIN32)
     list(FILTER game_sources EXCLUDE REGEX "/src/platform/win32/")
