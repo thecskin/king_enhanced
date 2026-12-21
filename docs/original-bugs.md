@@ -95,16 +95,16 @@
 | `game/vehicle/tech/TechDataLoader.cpp` | IniReadIntArray | Пустое значение int-ключа не считается выключенным, в отличие от float-варианта | Пустой ключ даёт разбор пустой строки вместо дефолта |
 | `game/vehicle/tech/TechDataLoader.cpp` | LoadTchFileTechData | Запись в gTechDataAdd без проверки индекса | Недостижимо: сообщение о переполнении на 35-й записи фатально |
 | `game/vehicle/tech/TechDataLoader.cpp` | ReadTch | fclose зовётся и при отсутствии файла (с NULL) | Недостижимо, пока TechErrLog не возвращается |
-| `game/vehicle/tech/TechDataLoader.cpp` | ReadTch | mGearsCount обновляется только пока равен 1 | При всех 13 заданных передаточных число передач остаётся 1 |
-| `game/vehicle/tech/TechDataLoader.cpp` | ReadTch | mLoadedTopSpeedGear не инициализируется перед передачей как gearIo | Расход топлива зависит от остатка в записи от кэша |
-| `game/vehicle/tech/TechDataLoader.cpp` | ReadTch | Первое чтение "tank" и чтение "fuelTimeEndurance" перезаписываются ниже | Ключ fuelTimeEndurance из .tch не действует |
-| `game/vehicle/tech/TechDataLoader.cpp` | ReadTch | При отсутствии "prefix" TechErrLog зовётся безусловно, даже если "car_node" задан | Запись без "prefix" фатальна, запасной ключ car_node не работает |
+| `game/vehicle/tech/TechDataLoader.cpp` | ReadTchRecord | mGearsCount обновляется только пока равен 1 | При всех 13 заданных передаточных число передач остаётся 1 |
+| `game/vehicle/tech/TechDataLoader.cpp` | ReadTchRecord | mLoadedTopSpeedGear не инициализируется перед передачей как gearIo | Расход топлива зависит от остатка в записи от кэша |
+| `game/vehicle/tech/TechDataLoader.cpp` | ReadTchRecord | Первое чтение "tank" и чтение "fuelTimeEndurance" перезаписываются ниже | Ключ fuelTimeEndurance из .tch не действует |
+| `game/vehicle/tech/TechDataLoader.cpp` | ReadTchRecord | При отсутствии "prefix" TechErrLog зовётся безусловно, даже если "car_node" задан | Запись без "prefix" фатальна, запасной ключ car_node не работает |
 | `game/vehicle/tech/TechDataLoader.cpp` | ReadTch | Сообщение "is not the tech file" форматируется, но TechErrLog не вызывается | Проверка секции [WHAT] мертва, файл без неё принимается |
 | `game/vehicle/tech/TechDataLoader.cpp` | ReadTch | Условие цикла перечисления `<=` вместо `<` | При 80 записях лишняя 81-я проверка уходит в фатальный TechErrLog |
 | `game/vehicle/tech/TechDataLoader.cpp` | ReadTechAddCache | fread из файла кэша до проверки FILE* на null | При отсутствии кэша - падение; сейчас не срабатывает, вызыватель зовёт только после успешного ReadTechCache |
 | `game/vehicle/tech/TechDataLoader.cpp` | TechDataCopySectionNames | strcpy читает имя файла записи i + 1 | На последней итерации - чтение за концом заполненной части gTechData (при полной таблице - за границей массива); результат не используется |
 | `game/vehicle/tech/TechDataLoader.cpp` | чтение кэша vehicle.tech | Ранние выходы не закрывают файл кэша | Утечка дескриптора файла |
-| `game/vehicle/tech/TechDataLoader.h` | ReadTch (FuelConsumptionUnderLoad) | mLoadedTopSpeedGear не инициализируется перед вызовом | Расход топлива под нагрузкой зависит от прежнего содержимого записи |
+| `game/vehicle/tech/TechDataLoader.h` | ReadTchRecord (FuelConsumptionUnderLoad) | mLoadedTopSpeedGear не инициализируется перед вызовом | Расход топлива под нагрузкой зависит от прежнего содержимого записи |
 | `game/vehicle/wear/VehicleRepair.cpp` | Vehicle::RestoreAllWearBody | mCarData не проверяется на null перед RepairDecayRecord | Падение у машины без Car_V (полуприцеп-гость, вертолёт) |
 | `game/vehicle/wear/VehicleRepair.cpp` | Vehicle::RestoreAllWearBody | Цикл ремонта колёс до зон кузова ограничен `k < 2` | Колёса начиная с третьего чинятся только после записей 0, 3, 2 - бюджет может кончиться раньше |
 

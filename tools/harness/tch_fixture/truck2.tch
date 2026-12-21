@@ -1,0 +1,232 @@
+; Проверочный .tch: по записи на класс техники, у каждой - ключи с недефолтными значениями.
+; Пересборка кэша vehicle.tech из него до и после правки ReadTch должна давать тот же файл.
+[WHAT]
+what=not the tech
+
+[CARS]
+1veh=FxCar
+
+[LORRIES]
+1veh=FxLorry
+
+[TRACTORS]
+1veh=FxTractor
+
+[SEMI-TRAILERS]
+1veh=FxSemi
+
+[TRAILERS]
+1veh=FxTrailer
+
+[HELICOPTERS]
+1veh=FxHeli
+
+[FxCar]
+prefix=FxCar
+CenterMassInB3D=0 0.50 0.1
+mass=2000
+maxrotmomentum=650
+breakpower=7000
+rwheel=0.36
+rwheel1=0.4
+tach_with_max_power=1900
+rear_axle_coeff=4.5
+gear_trans_coeff0=-6
+gear_trans_coeff1=7.5
+gear_trans_coeff2=4.1
+gear_trans_coeff3=2.6
+gear_trans_coeff4=1.6
+gear_trans_coeff5=1
+tank=320
+kilometrage=60
+fuelConsumption=35
+suspension=0.3 0.3 0.3 0.3 0.35 0.35 0.35 0.35
+ks=12000 12000 12000 12000 14000 14000 14000 14000
+TachScale=60 250
+SpeedScale=120 250
+FuelScale=1 80
+CabRWindow=1.7 2.1 4.8
+CabFrontWindow=1.3 1.1 1.8 -0.6
+Drivers_neck_Angles=60 25 10 0 -10 -25 -60
+Fara_Dir=5 -3
+Fara_Width=0.35 0.25 0.2
+Corner_Mark_1=1 2 0.5
+AddColPnts0=0.5 1 0.2
+CollisionPlane0=0 0 1 -0.5
+tvCameraPosition1=0 -3 2
+; без trailer_type
+
+[FxLorry]
+prefix=FxLorry
+CenterMassInB3D=0 0.60 0.1
+mass=2500
+maxrotmomentum=700
+breakpower=7000
+rwheel=0.37
+rwheel1=0.4
+tach_with_max_power=2000
+rear_axle_coeff=4.5
+gear_trans_coeff0=-6
+gear_trans_coeff1=7.5
+gear_trans_coeff2=4.1
+gear_trans_coeff3=2.6
+gear_trans_coeff4=1.6
+gear_trans_coeff5=1
+tank=320
+kilometrage=60
+fuelConsumption=35
+suspension=0.3 0.3 0.3 0.3 0.35 0.35 0.35 0.35
+ks=12000 12000 12000 12000 14000 14000 14000 14000
+TachScale=60 250
+SpeedScale=120 250
+FuelScale=1 80
+CabRWindow=1.7 2.1 4.8
+CabFrontWindow=1.3 1.1 1.8 -0.6
+Drivers_neck_Angles=60 25 10 0 -10 -25 -60
+Fara_Dir=5 -3
+Fara_Width=0.35 0.25 0.2
+Corner_Mark_1=1 2 0.5
+AddColPnts0=0.5 1 0.2
+CollisionPlane0=0 0 1 -0.5
+tvCameraPosition1=0 -3 2
+; без trailer_type
+
+[FxTractor]
+prefix=FxTractor
+CenterMassInB3D=0 0.70 0.1
+mass=3000
+maxrotmomentum=750
+breakpower=7000
+rwheel=0.38
+rwheel1=0.4
+tach_with_max_power=2100
+rear_axle_coeff=4.5
+gear_trans_coeff0=-6
+gear_trans_coeff1=7.5
+gear_trans_coeff2=4.1
+gear_trans_coeff3=2.6
+gear_trans_coeff4=1.6
+gear_trans_coeff5=1
+tank=320
+kilometrage=60
+fuelConsumption=35
+suspension=0.3 0.3 0.3 0.3 0.35 0.35 0.35 0.35
+ks=12000 12000 12000 12000 14000 14000 14000 14000
+TachScale=60 250
+SpeedScale=120 250
+FuelScale=1 80
+CabRWindow=1.7 2.1 4.8
+CabFrontWindow=1.3 1.1 1.8 -0.6
+Drivers_neck_Angles=60 25 10 0 -10 -25 -60
+Fara_Dir=5 -3
+Fara_Width=0.35 0.25 0.2
+Corner_Mark_1=1 2 0.5
+AddColPnts0=0.5 1 0.2
+CollisionPlane0=0 0 1 -0.5
+tvCameraPosition1=0 -3 2
+; без trailer_type
+
+[FxSemi]
+prefix=FxSemi
+CenterMassInB3D=0 0.80 0.1
+mass=3500
+maxrotmomentum=800
+breakpower=7000
+rwheel=0.39
+rwheel1=0.4
+tach_with_max_power=2200
+rear_axle_coeff=4.5
+gear_trans_coeff0=-6
+gear_trans_coeff1=7.5
+gear_trans_coeff2=4.1
+gear_trans_coeff3=2.6
+gear_trans_coeff4=1.6
+gear_trans_coeff5=1
+tank=320
+kilometrage=60
+fuelConsumption=35
+suspension=0.3 0.3 0.3 0.3 0.35 0.35 0.35 0.35
+ks=12000 12000 12000 12000 14000 14000 14000 14000
+TachScale=60 250
+SpeedScale=120 250
+FuelScale=1 80
+CabRWindow=1.7 2.1 4.8
+CabFrontWindow=1.3 1.1 1.8 -0.6
+Drivers_neck_Angles=60 25 10 0 -10 -25 -60
+Fara_Dir=5 -3
+Fara_Width=0.35 0.25 0.2
+Corner_Mark_1=1 2 0.5
+AddColPnts0=0.5 1 0.2
+CollisionPlane0=0 0 1 -0.5
+tvCameraPosition1=0 -3 2
+trailer_type=tank
+
+[FxTrailer]
+prefix=FxTrailer
+CenterMassInB3D=0 0.90 0.1
+mass=4000
+maxrotmomentum=850
+breakpower=7000
+rwheel=0.40
+rwheel1=0.4
+tach_with_max_power=2300
+rear_axle_coeff=4.5
+gear_trans_coeff0=-6
+gear_trans_coeff1=7.5
+gear_trans_coeff2=4.1
+gear_trans_coeff3=2.6
+gear_trans_coeff4=1.6
+gear_trans_coeff5=1
+tank=320
+kilometrage=60
+fuelConsumption=35
+suspension=0.3 0.3 0.3 0.3 0.35 0.35 0.35 0.35
+ks=12000 12000 12000 12000 14000 14000 14000 14000
+TachScale=60 250
+SpeedScale=120 250
+FuelScale=1 80
+CabRWindow=1.7 2.1 4.8
+CabFrontWindow=1.3 1.1 1.8 -0.6
+Drivers_neck_Angles=60 25 10 0 -10 -25 -60
+Fara_Dir=5 -3
+Fara_Width=0.35 0.25 0.2
+Corner_Mark_1=1 2 0.5
+AddColPnts0=0.5 1 0.2
+CollisionPlane0=0 0 1 -0.5
+tvCameraPosition1=0 -3 2
+trailer_type=platform
+
+[FxHeli]
+prefix=FxHeli
+CenterMassInB3D=0 1.00 0.1
+mass=4500
+maxrotmomentum=900
+breakpower=7000
+rwheel=0.41
+rwheel1=0.4
+tach_with_max_power=2400
+rear_axle_coeff=4.5
+gear_trans_coeff0=-6
+gear_trans_coeff1=7.5
+gear_trans_coeff2=4.1
+gear_trans_coeff3=2.6
+gear_trans_coeff4=1.6
+gear_trans_coeff5=1
+tank=320
+kilometrage=60
+fuelConsumption=35
+suspension=0.3 0.3 0.3 0.3 0.35 0.35 0.35 0.35
+ks=12000 12000 12000 12000 14000 14000 14000 14000
+TachScale=60 250
+SpeedScale=120 250
+FuelScale=1 80
+CabRWindow=1.7 2.1 4.8
+CabFrontWindow=1.3 1.1 1.8 -0.6
+Drivers_neck_Angles=60 25 10 0 -10 -25 -60
+Fara_Dir=5 -3
+Fara_Width=0.35 0.25 0.2
+Corner_Mark_1=1 2 0.5
+AddColPnts0=0.5 1 0.2
+CollisionPlane0=0 0 1 -0.5
+tvCameraPosition1=0 -3 2
+; без trailer_type

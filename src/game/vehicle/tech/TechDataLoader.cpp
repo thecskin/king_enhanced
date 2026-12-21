@@ -619,18 +619,530 @@ Vector3 TransformPointWide(const Matrix& m, const Vector3& v) {
 
 } // namespace
 
+// Часть ReadTch: разбор одной записи техники из её секции .tch и всё, что из значений
+// считается. На входе у td заполнены перечислением mSectionTech, mTechFile и mTechClass;
+// mLoadedTopSpeedGear читается без начального значения, из прежнего содержимого записи.
+// index - номер td в gTechData: расчёты скорости и расхода берут запись по номеру
+static void ReadTchRecord(int32 index, TechData& td) {
+    char section[32];  // копия mSectionTech
+    char fileName[32]; // копия mTechFile
+    char buffer[200];  // универсальный буфер значений и сообщений
+    float defaults[7]; // буфер дефолтов приборки/окон/углов
+
+    strcpy(section, td.mSectionTech);
+    strcpy(fileName, td.mTechFile);
+
+    // двигатель, КПП, топливо
+    IniGetFloat(section, "mass", 1000.0, &td.mMass, fileName);
+    IniGetFloat(section, "maxrotmomentum", 500.0, &td.mMaxRotMomentum, fileName);
+    IniGetFloat(section, "breakpower", 6000.0, &td.mBrakePower, fileName);
+    IniGetFloat(section, "rwheel", 0.3, &td.mWheelRadius, fileName);
+    IniGetFloat(section, "rwheel1", 0.3, &td.mWheelRadius1, fileName);
+    IniGetFloat(section, "front_wheel_thickness", 0.2, &td.mFrontWheelThickness, fileName);
+    IniGetFloat(section, "rear_wheel_thickness", 0.4, &td.mRearWheelThickness, fileName);
+    IniGetFloat(section, "air_press_coeff", 0.3, &td.mAirPressCoeff, fileName);
+    IniGetFloat(section, "air_resist_coeff", 0.3, &td.mAirResistCoeff, fileName);
+    IniGetFloat(section, "air_side_resist_coeff", 0.8, &td.mAirSideResistCoeff, fileName);
+    IniGetFloat(section, "tach_with_max_power", 1200.0, &td.mTachWithMaxPower, fileName);
+    // Обороты хранятся в об/с (1/60).
+    td.mTachWithMaxPower =
+        static_cast<float>(static_cast<double>(td.mTachWithMaxPower) * 0.016666668f);
+    IniGetFloat(section, "rear_axle_coeff", 5.0, &td.mRearAxleCoeff, fileName);
+    IniGetFloat(section, "reverse_trans_coeff", -4.0, &td.mReverseTransCoeff, fileName);
+
+    // Передаточные - непрерывный массив 15 float: [0] - реверс,
+    // [1] - нейтраль, [2..14] - ключи gear_trans_coeff1..13.
+    float* const gearTrans = &td.mReverseTransCoeff;
+    td.mGearTransCoeff[0]  = 0.0f;
+    td.mGearsCount         = 1;
+    for (int32 gear = 2; gear < 15; ++gear) {
+        sprintf(buffer, "gear_trans_coeff%d", gear - 1);
+        IniGetFloat(section, buffer, -100.0, &gearTrans[gear], fileName);
+        // NaN тоже считается "ключа нет".
+        if (!(gearTrans[gear] >= -99.0f)) {
+            // 5/7 - продолжение прогрессии от предыдущей.
+            gearTrans[gear] =
+                static_cast<float>(static_cast<double>(gearTrans[gear - 1]) * 0.7142857142857143);
+            // Счётчик пишется только пока он равен 1: при всех 13
+            // заданных ключах он так единицей и остаётся.
+            if (td.mGearsCount == 1) {
+                td.mGearsCount = (gear <= 11) ? gear : 11;
+            }
+        }
+    }
+
+    // Первое чтение "tank" мёртвое - ниже его перезаписывает второе,
+    // с вычисленным дефолтом.
+    IniGetFloat(section, "tank", static_cast<double>(td.mMaxRotMomentum) * 0.33333334f, &td.mFuelTank, fileName);
+    // "fuelTimeEndurance" тоже мёртвое - его перезаписывает формула.
+    IniGetFloat(section, "fuelTimeEndurance", gTechFuelEnduranceDefault, &td.mFuelTimeEndurance, fileName);
+
+    // Знаменатель - удвоенные обороты макс. мощности.
+    td.mEngineDragCoeff = static_cast<float>(
+        static_cast<double>(td.mMaxRotMomentum) * 0.2 / (static_cast<double>(td.mTachWithMaxPower) + td.mTachWithMaxPower));
+
+    td.mLoadedTopSpeed = static_cast<float>(TopSpeedUnderLoad(
+        index, td.mMass, &td.mGearsCount, &td.mLoadedTopSpeedRpm, &td.mLoadedTopSpeedThrottle));
+
+    td.mKilometrage = 50.0f; // ставится до чтения, дефолт читалки тот же
+    IniGetFloat(section, "kilometrage", 50.0, &td.mKilometrage, fileName);
+
+    // 0.001f - именно float. В приёмник уходит округлённое значение, а
+    // цепочка продолжается неокруглённой.
+    const double massScaled = static_cast<double>(td.mMass) * 0.001f;
+    td.mFuelConsumption     = static_cast<float>(massScaled);
+    IniGetFloat(section, "fuelConsumption", static_cast<double>(gTechFuelConsumptionScale) * massScaled, &td.mFuelConsumption, fileName);
+
+    const double consumption =
+        static_cast<double>(td.mFuelConsumption) / gTechFuelConsumptionScale;
+    td.mFuelConsumption        = static_cast<float>(consumption);
+    const double tankFromRange = consumption * td.mKilometrage;
+    td.mFuelTank               = static_cast<float>(tankFromRange);
+    // Второе чтение "tank" - единственный выживший файловый параметр
+    // топливного блока.
+    IniGetFloat(section, "tank", tankFromRange, &td.mFuelTank, fileName);
+
+    td.mFuelTimeEndurance = static_cast<float>(
+        static_cast<double>(td.mLoadedTopSpeedThrottle) * td.mFuelTank / (static_cast<double>(td.mFuelConsumption) * td.mLoadedTopSpeed * 0.001f / (static_cast<double>(td.mLoadedTopSpeedRpm) / td.mTachWithMaxPower)));
+
+    td.mTopSpeedFuelConsumption = static_cast<float>(FuelConsumptionAtTopSpeed(
+        index, td.mMass, &td.mTopSpeedGear, &td.mTopSpeedRpm, &td.mTopSpeed, &td.mTopSpeedRange));
+    // mLoadedTopSpeedGear здесь не инициализирован и уходит как gearIo:
+    // результат зависит от того, что осталось в записи от кэша.
+    td.mFuelConsumption = static_cast<float>(FuelConsumptionUnderLoad(
+        index, td.mMass, &td.mLoadedTopSpeedGear, &td.mLoadedTopSpeedRpm, &td.mLoadedTopSpeed, &td.mKilometrage, &td.mLoadedTopSpeedThrottle));
+
+    td.mTopSpeedTankTime = static_cast<float>(
+        static_cast<double>(td.mTopSpeedRange) * 1000.0f / td.mTopSpeed);
+    td.mLoadedTankTime = static_cast<float>(
+        static_cast<double>(td.mKilometrage) * 1000.0f / td.mLoadedTopSpeed);
+
+    // камера наблюдателя, тензор, подвеска, ЦМ
+    Vector3 vec;
+    vec.x = static_cast<float>(static_cast<double>(gWorldUp.x) * 0.5f);
+    vec.y = static_cast<float>(static_cast<double>(gWorldUp.y) * 0.5f);
+    vec.z = static_cast<float>(static_cast<double>(gWorldUp.z) * 0.5f);
+    IniGetVector(section, "OV", &vec, &td.mObserverOffset, fileName);
+
+    IniGetFloat(section, "tangViewer", -0.125, &td.mViewerTangent, fileName);
+    td.mViewerTangent = static_cast<float>(
+        static_cast<double>(td.mViewerTangent) * 0.017453292222222222);
+
+    vec.x = 500.0f;
+    vec.y = 200.0f;
+    vec.z = 500.0f;
+    IniGetVector(section, "I", &vec, &td.mInertia, fileName);
+
+    td.mRsAllSet  = 1;
+    vec.x         = -0.6f;
+    vec.y         = 1.0f;
+    vec.z         = -0.2f;
+    int32 rsCount = IniGetVector(section, "rs0", &vec, &td.mRs[0], fileName);
+    td.mRsAllSet  = (td.mRsAllSet && rsCount) ? 1 : 0;
+
+    vec.x       = 0.6f;
+    vec.y       = 1.0f;
+    vec.z       = -0.2f;
+    int32 rsSet = IniGetVector(section, "rs1", &vec, &td.mRs[1], fileName);
+    rsCount += rsSet;
+    td.mRsAllSet = (td.mRsAllSet && rsSet) ? 1 : 0;
+
+    vec.x = -0.6f;
+    vec.y = -1.0f;
+    vec.z = -0.2f;
+    rsSet = IniGetVector(section, "rs2", &vec, &td.mRs[2], fileName);
+    rsCount += rsSet;
+    td.mRsAllSet = (td.mRsAllSet && rsSet) ? 1 : 0;
+
+    vec.x = 0.6f;
+    vec.y = -1.0f;
+    vec.z = -0.2f;
+    rsSet = IniGetVector(section, "rs3", &vec, &td.mRs[3], fileName);
+    rsCount += rsSet;
+    td.mRsAllSet = (td.mRsAllSet && rsSet) ? 1 : 0;
+
+    if (rsCount != 0 && !td.mRsAllSet) {
+        sprintf(buffer, "%s-[%s]:\n Number of rs is less than 4.(%d)", fileName, section, rsCount);
+        TechErrLog(buffer);
+    }
+
+    IniGetFloatArray(section, "suspension", 0x3E99999Au, td.mSuspension, fileName, 8);
+    memset(td.mSuspensionOffset, 0, 0x20u);
+    IniGetFloatArray(section, "ks", 0x46435000u, td.mKs, fileName, 8);
+    IniGetFloatArray(section, "cs", 0x3F800000u, td.mCs, fileName, 8);
+
+    IniGetFloat(section, "rubber_collision_coeff", 0.5, &td.mRubberCollisionCoeff, fileName);
+    // NaN уходит в первую ветку, то есть заменяется дефолтом.
+    if (!(td.mRubberCollisionCoeff >= 0.0f) || td.mRubberCollisionCoeff > 1.0f) {
+        td.mRubberCollisionCoeff = 0.2f;
+    }
+    IniGetFloat(section, "slide_collision_coeff", 0.5, &td.mSlideCollisionCoeff, fileName);
+    if (!(td.mSlideCollisionCoeff >= 0.0f) || td.mSlideCollisionCoeff > 1.0f) {
+        td.mSlideCollisionCoeff = 0.5f;
+    }
+
+    IniGetIntArray(section, "driving_wheels", 1, td.mDrivingWheels, fileName, 8);
+    IniGetIntArray(section, "touching_road_wheels", 1, td.mTouchingRoadWheels, fileName, 8);
+
+    // Дефолт "steering_wheels" собирается вручную (1 1 0 0 0 0 0 0) и
+    // уходит в IniReadIntArray напрямую, минуя обёртку.
+    int steeringDefaults[8];
+    steeringDefaults[0] = 1;
+    steeringDefaults[1] = 1;
+    memset(&steeringDefaults[2], 0, 0x18u);
+    IniReadIntArray(section, "steering_wheels", steeringDefaults, td.mSteeringWheels, fileName, 8);
+
+    td.mMatrix = gIdentityMatrix;
+    td.mCenterMassSet =
+        IniGetVector(section, "CenterMassInB3D", &gZeroVector, &td.mMatrix.pos, fileName);
+    td.mMatrixInv = td.mMatrix.GetInverse();
+    if (!td.mCenterMassSet) {
+        sprintf(buffer, "%s-[%s]:\n CenterMassInB3D must be defined.", fileName, section);
+        TechErrLog(buffer);
+    }
+
+    IniGetVector(section, "CollisionCenter", &gZeroVector, &td.mCollisionCenter, fileName);
+    IniGetFloat(section, "CollisionRadius", 1.0, &td.mCollisionRadius, fileName);
+    IniGetInt(section, "horse_power", 150, &td.mHorsePower, fileName);
+    IniGetInt(section, "price", 10000, &td.mPrice, fileName);
+    // Читалка пишет только слово - соседний gap7CE остаётся таким,
+    // каким его оставил кэш.
+    IniGetInt16(section, "glowwing", 1, &td.mGlowwing, fileName);
+
+    // сёдла, фаркоп, сцепка, габаритные точки
+    vec.x = 0.0f;
+    vec.y = -2.0f;
+    vec.z = 0.0f;
+    IniGetVector(section, "lowSaddle", &vec, &td.mLowSaddle, fileName);
+    // Сёдла опускаются на 0.3 вдоль мировой вертикали. x вычитает
+    // неокруглённое произведение, y и z - уже округлённые во float.
+    {
+        const float shiftY = static_cast<float>(static_cast<double>(gWorldUp.y) * 0.3f);
+        const float shiftZ = static_cast<float>(static_cast<double>(gWorldUp.z) * 0.3f);
+        const float nx     = static_cast<float>(static_cast<double>(td.mLowSaddle.x) - static_cast<double>(gWorldUp.x) * 0.3f);
+        const float ny     = static_cast<float>(static_cast<double>(td.mLowSaddle.y) - shiftY);
+        const float nz     = static_cast<float>(static_cast<double>(td.mLowSaddle.z) - shiftZ);
+        td.mLowSaddle.x    = nx;
+        td.mLowSaddle.y    = ny;
+        td.mLowSaddle.z    = nz;
+    }
+
+    vec.x = 0.0f;
+    vec.y = 2.0f;
+    vec.z = -1.0f;
+    IniGetVector(section, "topSaddle", &vec, &td.mTopSaddle, fileName);
+    {
+        const float shiftY = static_cast<float>(static_cast<double>(gWorldUp.y) * 0.3f);
+        const float shiftZ = static_cast<float>(static_cast<double>(gWorldUp.z) * 0.3f);
+        const float nx     = static_cast<float>(static_cast<double>(td.mTopSaddle.x) - static_cast<double>(gWorldUp.x) * 0.3f);
+        const float ny     = static_cast<float>(static_cast<double>(td.mTopSaddle.y) - shiftY);
+        const float nz     = static_cast<float>(static_cast<double>(td.mTopSaddle.z) - shiftZ);
+        td.mTopSaddle.x    = nx;
+        td.mTopSaddle.y    = ny;
+        td.mTopSaddle.z    = nz;
+    }
+
+    IniGetFloat(section, "shiftSaddle", 0.0, &td.mShiftSaddle, fileName);
+
+    vec.x = 0.0f;
+    vec.y = -3.0f;
+    vec.z = 0.0f;
+    IniGetVector(section, "TowHook", &vec, &td.mTowHook, fileName);
+
+    vec.x = 0.0f;
+    vec.y = 2.0f;
+    vec.z = 0.0f;
+    IniGetVector(section, "Coupler", &vec, &td.mCoupler, fileName);
+
+    IniGetFloat(section, "CouplerLength", 2.0, &td.mCouplerLength, fileName);
+
+    // Три перечисления подряд; каждое обрывается на первом отсутствующем
+    // ключе, а слот [count] при этом уже затёрт дефолтом (нулём).
+    td.mCornerMarkWCount = 0;
+    for (int32 i = 0; i < 4; ++i) {
+        sprintf(buffer, "Corner_Mark_W%d", i + 1);
+        if (!IniGetVector(section, buffer, &gZeroVector, &td.mCornerMarkW[i], fileName)) {
+            break;
+        }
+        ++td.mCornerMarkWCount;
+    }
+    td.mCornerMarkCount = 0;
+    for (int32 i = 0; i < 20; ++i) {
+        sprintf(buffer, "Corner_Mark_%d", i + 1);
+        if (!IniGetVector(section, buffer, &gZeroVector, &td.mCornerMark[i], fileName)) {
+            break;
+        }
+        ++td.mCornerMarkCount;
+    }
+    td.mAddColPntsCount = 0;
+    for (int32 i = 0; i < 20; ++i) {
+        sprintf(buffer, "AddColPnts%d", i); // здесь нумерация с нуля
+        if (!IniGetVector(section, buffer, &gZeroVector, &td.mAddColPnts[i], fileName)) {
+            break;
+        }
+        ++td.mAddColPntsCount;
+    }
+
+    // AABB по габаритным точкам и коллизия
+    float minX        = 10000.0f;
+    float maxX        = -10000.0f;
+    float minY        = 10000.0f;
+    float maxY        = -10000.0f;
+    float minZ        = 10000.0f;
+    float maxZ        = -10000.0f;
+    td.mMaxCornerDist = 0.0f;
+    if (td.mCornerMarkCount > 0) {
+        int32 i = 0;
+        do {
+            const Vector3& corner = td.mCornerMark[i];
+            // Нижние границы - NaN обновляет, верхние - NaN не обновляет.
+            if (!(corner.x >= minX)) {
+                minX = corner.x;
+            }
+            if (corner.x > maxX) {
+                maxX = corner.x;
+            }
+            if (!(corner.y >= minY)) {
+                minY = corner.y;
+            }
+            if (corner.y > maxY) {
+                maxY = corner.y;
+            }
+            if (!(corner.z >= minZ)) {
+                minZ = corner.z;
+            }
+            if (corner.z > maxZ) {
+                maxZ = corner.z;
+            }
+
+            Vector3 delta;
+            delta.x           = static_cast<float>(static_cast<double>(corner.x) - td.mCollisionCenter.x);
+            delta.y           = static_cast<float>(static_cast<double>(corner.y) - td.mCollisionCenter.y);
+            delta.z           = static_cast<float>(static_cast<double>(corner.z) - td.mCollisionCenter.z);
+            const double dist = delta.Length();
+            if (dist > static_cast<double>(td.mMaxCornerDist)) {
+                td.mMaxCornerDist = static_cast<float>(dist);
+            }
+            ++i;
+        } while (i < td.mCornerMarkCount);
+    }
+
+    // Полный размер AABB (max - min), не полуразмер.
+    td.mBodyHalfWidth  = static_cast<float>(static_cast<double>(maxX) - minX);
+    td.mBodyHalfLength = static_cast<float>(static_cast<double>(maxY) - minY);
+    td.mBodyExtentZ    = static_cast<float>(static_cast<double>(maxZ) - minZ);
+    td.mBoundMax.x     = maxX;
+    td.mBoundMax.y     = maxY;
+    td.mBoundMax.z     = maxZ;
+    td.mBoundMin.x     = minX;
+    td.mBoundMin.y     = minY;
+    td.mBoundMin.z     = minZ;
+
+    // Кузов/груз: у легковых (полуинтервал [CARS, LORRIES)) параметры
+    // выводятся из геометрии, у остальных читаются из файла.
+    if (index >= gTechClassFirst[0] && index < gTechClassFirst[1]) {
+        IniGetFloat(section, "cargo_and_body_pick_load", 400.0, &td.mCargoPickLoad, fileName);
+        td.mCargoBottomCenter = td.mMatrix.pos;
+        td.mBodyMass          = static_cast<float>(static_cast<double>(td.mMass) * 0.001f);
+        IniGetFloat(section, "body_height", static_cast<double>(td.mBodyExtentZ) * 0.33333334f, &td.mBodyHeight, fileName);
+        IniGetFloat(section, "body_square", static_cast<double>(td.mBodyHalfLength) * td.mBodyHalfWidth * 0.33333334f, &td.mBodySquare, fileName);
+    } else {
+        IniGetFloat(section, "cargo_and_body_pick_load", 6000.0, &td.mCargoPickLoad, fileName);
+        IniGetVector(section, "center_of_cargo_bottom", &gZeroVector, &td.mCargoBottomCenter, fileName);
+        IniGetFloat(section, "body_mass", 1000.0, &td.mBodyMass, fileName);
+        IniGetFloat(section, "body_height", 2.0, &td.mBodyHeight, fileName);
+        IniGetFloat(section, "body_square", 10.0, &td.mBodySquare, fileName);
+    }
+
+    td.mCollisionPlaneCount = 0;
+    td.mMinPlaneDist        = td.mMaxCornerDist;
+    for (int32 i = 0; i < 20; ++i) {
+        sprintf(buffer, "CollisionPlane%d", i);
+        if (!IniGetFloatArray(section, buffer, 0x3F800000u, td.mCollisionPlane[i], fileName, 4)) {
+            break;
+        }
+        // Опорная точка плоскости = -d * n; x и y округляются во float,
+        // z остаётся в double до вычитания центра.
+        const double negD = -static_cast<double>(td.mCollisionPlane[i][3]);
+        const float px    = static_cast<float>(negD * td.mCollisionPlane[i][0]);
+        const float py    = static_cast<float>(negD * td.mCollisionPlane[i][1]);
+        const double pz   = negD * td.mCollisionPlane[i][2];
+        Vector3 delta;
+        delta.x           = static_cast<float>(static_cast<double>(px) - td.mCollisionCenter.x);
+        delta.y           = static_cast<float>(static_cast<double>(py) - td.mCollisionCenter.y);
+        delta.z           = static_cast<float>(pz - td.mCollisionCenter.z);
+        const double dist = delta.Length();
+        // Минимум обновляет и NaN.
+        if (!(dist >= static_cast<double>(td.mMinPlaneDist))) {
+            td.mMinPlaneDist = static_cast<float>(dist);
+        }
+        ++td.mCollisionPlaneCount;
+    }
+
+    // --- R5: TV-камера, дымы, огонь, фары -----------------------------
+    td.mTvCameraPosCount = 0;
+    for (int32 i = 0; i < 5; ++i) {
+        sprintf(buffer, "tvCameraPosition%d", i + 1);
+        if (!IniGetVector(section, buffer, &gZeroVector, &td.mTvCameraPos[i], fileName)) {
+            break;
+        }
+        ++td.mTvCameraPosCount;
+    }
+    IniGetVector(section, "tvCameraRightConer", &gZeroVector, &td.mTvCameraRightCorner, fileName);
+
+    vec.x = static_cast<float>(static_cast<double>(gWorldUp.x) * 20.0f);
+    vec.y = static_cast<float>(static_cast<double>(gWorldUp.y) * 20.0f);
+    vec.z = static_cast<float>(static_cast<double>(gWorldUp.z) * 20.0f);
+    IniGetVector(section, "SmokePosition", &vec, &td.mSmokePos, fileName);
+
+    vec.x = -gWorldRight.x;
+    vec.y = -gWorldRight.y;
+    vec.z = -gWorldRight.z;
+    IniGetVector(section, "SmokeDirection", &vec, &td.mSmokeDir, fileName);
+
+    vec.x = static_cast<float>(static_cast<double>(gWorldUp.x) * 20.0f);
+    vec.y = static_cast<float>(static_cast<double>(gWorldUp.y) * 20.0f);
+    vec.z = static_cast<float>(static_cast<double>(gWorldUp.z) * 20.0f);
+    IniGetVector(section, "SmokePosition2", &vec, &td.mSmokePos2, fileName);
+    // Дефолт второго направления - первое, ещё не нормированное.
+    IniGetVector(section, "SmokeDirection2", &td.mSmokeDir, &td.mSmokeDir2, fileName);
+    td.mSmokeDir.Normalize();
+    td.mSmokeDir2.Normalize();
+
+    IniGetVector(section, "flame_place", &gZeroVector, &td.mFlamePlace, fileName);
+
+    // Порядок чтения фар не совпадает с порядком полей: BL пишется в
+    // слот 4, BRs - в слот 3, хотя читаются BLs, BL, BRs, BR.
+    IniGetVector(section, "Fara_FL", &gZeroVector, &td.mHeadlight[0], fileName);
+    IniGetVector(section, "Fara_FR", &gZeroVector, &td.mHeadlight[1], fileName);
+    IniGetVector(section, "Fara_BLs", &gZeroVector, &td.mHeadlight[2], fileName);
+    IniGetVector(section, "Fara_BL", &gZeroVector, &td.mHeadlight[4], fileName);
+    IniGetVector(section, "Fara_BRs", &gZeroVector, &td.mHeadlight[3], fileName);
+    IniGetVector(section, "Fara_BR", &gZeroVector, &td.mHeadlight[5], fileName);
+
+    // имена узлов
+    // Маркер отсутствия ключа длиннее поля префикса - чтение идёт через буфер
+    char prefix[0x1D];
+    IniReadString(section, "prefix", "ThereIsNoMoreAnything", prefix, sizeof(prefix), fileName);
+    if (strcmp(prefix, "ThereIsNoMoreAnything") == 0) {
+        // car_node читается, но TechErrLog зовётся безусловно и не
+        // возвращается: отсутствие ключа "prefix" фатально даже при
+        // заданном "car_node", вопреки тексту сообщения.
+        IniReadString(section, "car_node", "ThereIsNoMoreAnything", prefix, sizeof(prefix), fileName);
+        sprintf(buffer, "There is no neither car_node nor prefix \"%s\" in  \"%s\"", section, fileName);
+        TechErrLog(buffer);
+    }
+    CopyString(td.mResourcePrefix, prefix);
+    strcpy(td.mCarNode, td.mResourcePrefix);
+    IniReadString(section, "prefixCab", td.mResourcePrefix, td.mResourcePrefixCab, sizeof(td.mResourcePrefixCab), fileName);
+    td.mNumWheelSlots = 0;
+    td.mNumWheels     = 0;
+    IniReadString(section, "cockpit_space", "ThereIsNoMoreAnything", td.mCockpitSpace, sizeof(td.mCockpitSpace), fileName);
+
+    // приборка, окна кабины, фары, тип прицепа. Все вызовы ниже отдают
+    // один и тот же буфер и как дефолты, и как приёмник - ради этого
+    // IniGetFloatArrayWithDefaults копирует дефолты к себе.
+    defaults[0] = 50.0f;
+    defaults[1] = 240.0f;
+    IniGetFloatArrayWithDefaults(section, "TachScale", defaults, defaults, fileName, 2);
+    td.mTachScaleX = static_cast<float>(static_cast<double>(defaults[0]) * 1.6666666f);
+    td.mTachScaleY =
+        static_cast<float>(static_cast<double>(defaults[1]) * 0.017453292222222222);
+
+    defaults[0] = 100.0f;
+    defaults[1] = 240.0f;
+    IniGetFloatArrayWithDefaults(section, "SpeedScale", defaults, defaults, fileName, 2);
+    // 1/3.6: предел спидометра хранится в м/с.
+    td.mSpeedScaleX =
+        static_cast<float>(static_cast<double>(defaults[0]) * 0.2777777777777778);
+    td.mSpeedScaleY =
+        static_cast<float>(static_cast<double>(defaults[1]) * 0.017453292222222222);
+
+    defaults[0] = 1.0f;
+    defaults[1] = 90.0f;
+    IniGetFloatArrayWithDefaults(section, "FuelScale", defaults, defaults, fileName, 2);
+    // Обратное деление 1.0 / x.
+    td.mFuelScale = static_cast<float>(1.0 / static_cast<double>(defaults[0]) * defaults[1] * 0.017453292222222222);
+
+    defaults[0] = 1.75f;
+    defaults[1] = 2.0f;
+    defaults[2] = 5.0f;
+    IniGetFloatArrayWithDefaults(section, "CabRWindow", defaults, &td.mCabRWindow.x, fileName, 3);
+    defaults[0] = 1.75f;
+    defaults[1] = 0.5f;
+    defaults[2] = 5.0f;
+    IniGetFloatArrayWithDefaults(section, "CabLWindow", defaults, &td.mCabLWindow.x, fileName, 3);
+
+    defaults[0] = 1.34f;
+    defaults[1] = 1.11f;
+    defaults[2] = 1.9f;
+    defaults[3] = -0.61f;
+    IniGetFloatArrayWithDefaults(section, "CabFrontWindow", defaults, defaults, fileName, 4);
+    td.mCabFrontWindow[0] = defaults[0];
+    td.mCabFrontWindow[1] = defaults[1];
+    td.mCabFrontWindow[2] = defaults[2];
+    td.mCabFrontWindow[3] = defaults[3];
+
+    defaults[0] = 70.0f;
+    defaults[1] = 20.0f;
+    defaults[2] = 10.0f;
+    defaults[3] = 0.0f;
+    defaults[4] = -10.0f;
+    defaults[5] = -20.0f;
+    defaults[6] = -70.0f;
+    // Углы шеи хранятся в градусах - deg2rad к ним не применяется.
+    IniGetFloatArrayWithDefaults(section, "Drivers_neck_Angles", defaults, td.mDriversNeckAngles, fileName, 7);
+
+    defaults[0] = 0.0f;
+    defaults[1] = 0.0f;
+    IniGetFloatArrayWithDefaults(section, "Fara_Dir", defaults, defaults, fileName, 2);
+    {
+        const float angle0 = static_cast<float>(static_cast<double>(defaults[0]) * 0.017453292222222222);
+        const Matrix rot0  = Matrix::RotationZ(angle0);
+        const Vector3 dir0 = TransformPointWide(rot0, gWorldFront);
+
+        Vector3 backFront;
+        backFront.x = -gWorldFront.x;
+        backFront.y = -gWorldFront.y;
+        backFront.z = -gWorldFront.z;
+
+        const float angle1 = static_cast<float>(static_cast<double>(defaults[1]) * 0.017453292222222222);
+        td.mFaraDir0       = dir0;
+        const Matrix rot1  = Matrix::RotationZ(angle1);
+        td.mFaraDir1       = TransformPointWide(rot1, backFront);
+    }
+
+    defaults[0] = 0.3f;
+    defaults[1] = 0.2f;
+    defaults[2] = 0.2f;
+    IniGetFloatArrayWithDefaults(section, "Fara_Width", defaults, defaults, fileName, 3);
+    td.mFaraWidth.x = defaults[0];
+    td.mFaraWidth.y = defaults[1];
+    td.mFaraWidth.z = defaults[2];
+
+    if (td.mTechClass == kTechClassSemiTrailers || td.mTechClass == kTechClassTrailers) {
+        IniReadString(section, "trailer_type", "off", buffer, 0x1Eu, fileName);
+        if (CompareNoCase(buffer, "platform") == 0) {
+            td.mTrailerType = kTrailerTypePlatform;
+        } else if (CompareNoCase(buffer, "tank") == 0) {
+            td.mTrailerType = kTrailerTypeTank;
+        } else {
+            td.mTrailerType = kTrailerTypeDefault;
+        }
+    } else {
+        td.mTrailerType = kTrailerTypeNone;
+    }
+}
+
 int ReadTch(char* tchFile, int flag) {
     // Второй аргумент телом не читается.
     (void)flag;
 
-    char section[32];    // копия mSectionTech разбираемой записи
-    char fileName[32];   // копия mTechFile разбираемой записи
     char appName[20];    // имя секции класса ("CARS", "LORRIES", ...)
     char buffer[200];    // универсальный буфер значений и сообщений
     char message[200];   // буфер фатальных сообщений
     char keyName[32];    // "%dveh"
     char tchKeyName[32]; // "%dtch"
-    float defaults[7];   // буфер дефолтов приборки/окон/углов
     int32 statMtime = 0;
 
     // открытие файла
@@ -718,510 +1230,7 @@ int ReadTch(char* tchFile, int flag) {
         int32 index = 0;
         do {
             TechData& td = gTechData[index];
-
-            strcpy(section, td.mSectionTech);
-            strcpy(fileName, td.mTechFile);
-
-            // двигатель, КПП, топливо
-            IniGetFloat(section, "mass", 1000.0, &td.mMass, fileName);
-            IniGetFloat(section, "maxrotmomentum", 500.0, &td.mMaxRotMomentum, fileName);
-            IniGetFloat(section, "breakpower", 6000.0, &td.mBrakePower, fileName);
-            IniGetFloat(section, "rwheel", 0.3, &td.mWheelRadius, fileName);
-            IniGetFloat(section, "rwheel1", 0.3, &td.mWheelRadius1, fileName);
-            IniGetFloat(section, "front_wheel_thickness", 0.2, &td.mFrontWheelThickness, fileName);
-            IniGetFloat(section, "rear_wheel_thickness", 0.4, &td.mRearWheelThickness, fileName);
-            IniGetFloat(section, "air_press_coeff", 0.3, &td.mAirPressCoeff, fileName);
-            IniGetFloat(section, "air_resist_coeff", 0.3, &td.mAirResistCoeff, fileName);
-            IniGetFloat(section, "air_side_resist_coeff", 0.8, &td.mAirSideResistCoeff, fileName);
-            IniGetFloat(section, "tach_with_max_power", 1200.0, &td.mTachWithMaxPower, fileName);
-            // Обороты хранятся в об/с (1/60).
-            td.mTachWithMaxPower =
-                static_cast<float>(static_cast<double>(td.mTachWithMaxPower) * 0.016666668f);
-            IniGetFloat(section, "rear_axle_coeff", 5.0, &td.mRearAxleCoeff, fileName);
-            IniGetFloat(section, "reverse_trans_coeff", -4.0, &td.mReverseTransCoeff, fileName);
-
-            // Передаточные - непрерывный массив 15 float: [0] - реверс,
-            // [1] - нейтраль, [2..14] - ключи gear_trans_coeff1..13.
-            float* const gearTrans = &td.mReverseTransCoeff;
-            td.mGearTransCoeff[0]  = 0.0f;
-            td.mGearsCount         = 1;
-            for (int32 gear = 2; gear < 15; ++gear) {
-                sprintf(buffer, "gear_trans_coeff%d", gear - 1);
-                IniGetFloat(section, buffer, -100.0, &gearTrans[gear], fileName);
-                // NaN тоже считается "ключа нет".
-                if (!(gearTrans[gear] >= -99.0f)) {
-                    // 5/7 - продолжение прогрессии от предыдущей.
-                    gearTrans[gear] =
-                        static_cast<float>(static_cast<double>(gearTrans[gear - 1]) * 0.7142857142857143);
-                    // Счётчик пишется только пока он равен 1: при всех 13
-                    // заданных ключах он так единицей и остаётся.
-                    if (td.mGearsCount == 1) {
-                        td.mGearsCount = (gear <= 11) ? gear : 11;
-                    }
-                }
-            }
-
-            // Первое чтение "tank" мёртвое - ниже его перезаписывает второе,
-            // с вычисленным дефолтом.
-            IniGetFloat(section, "tank", static_cast<double>(td.mMaxRotMomentum) * 0.33333334f, &td.mFuelTank, fileName);
-            // "fuelTimeEndurance" тоже мёртвое - его перезаписывает формула.
-            IniGetFloat(section, "fuelTimeEndurance", gTechFuelEnduranceDefault, &td.mFuelTimeEndurance, fileName);
-
-            // Знаменатель - удвоенные обороты макс. мощности.
-            td.mEngineDragCoeff = static_cast<float>(
-                static_cast<double>(td.mMaxRotMomentum) * 0.2 / (static_cast<double>(td.mTachWithMaxPower) + td.mTachWithMaxPower));
-
-            td.mLoadedTopSpeed = static_cast<float>(TopSpeedUnderLoad(
-                index, td.mMass, &td.mGearsCount, &td.mLoadedTopSpeedRpm, &td.mLoadedTopSpeedThrottle));
-
-            td.mKilometrage = 50.0f; // ставится до чтения, дефолт читалки тот же
-            IniGetFloat(section, "kilometrage", 50.0, &td.mKilometrage, fileName);
-
-            // 0.001f - именно float. В приёмник уходит округлённое значение, а
-            // цепочка продолжается неокруглённой.
-            const double massScaled = static_cast<double>(td.mMass) * 0.001f;
-            td.mFuelConsumption     = static_cast<float>(massScaled);
-            IniGetFloat(section, "fuelConsumption", static_cast<double>(gTechFuelConsumptionScale) * massScaled, &td.mFuelConsumption, fileName);
-
-            const double consumption =
-                static_cast<double>(td.mFuelConsumption) / gTechFuelConsumptionScale;
-            td.mFuelConsumption        = static_cast<float>(consumption);
-            const double tankFromRange = consumption * td.mKilometrage;
-            td.mFuelTank               = static_cast<float>(tankFromRange);
-            // Второе чтение "tank" - единственный выживший файловый параметр
-            // топливного блока.
-            IniGetFloat(section, "tank", tankFromRange, &td.mFuelTank, fileName);
-
-            td.mFuelTimeEndurance = static_cast<float>(
-                static_cast<double>(td.mLoadedTopSpeedThrottle) * td.mFuelTank / (static_cast<double>(td.mFuelConsumption) * td.mLoadedTopSpeed * 0.001f / (static_cast<double>(td.mLoadedTopSpeedRpm) / td.mTachWithMaxPower)));
-
-            td.mTopSpeedFuelConsumption = static_cast<float>(FuelConsumptionAtTopSpeed(
-                index, td.mMass, &td.mTopSpeedGear, &td.mTopSpeedRpm, &td.mTopSpeed, &td.mTopSpeedRange));
-            // mLoadedTopSpeedGear здесь не инициализирован и уходит как gearIo:
-            // результат зависит от того, что осталось в записи от кэша.
-            td.mFuelConsumption = static_cast<float>(FuelConsumptionUnderLoad(
-                index, td.mMass, &td.mLoadedTopSpeedGear, &td.mLoadedTopSpeedRpm, &td.mLoadedTopSpeed, &td.mKilometrage, &td.mLoadedTopSpeedThrottle));
-
-            td.mTopSpeedTankTime = static_cast<float>(
-                static_cast<double>(td.mTopSpeedRange) * 1000.0f / td.mTopSpeed);
-            td.mLoadedTankTime = static_cast<float>(
-                static_cast<double>(td.mKilometrage) * 1000.0f / td.mLoadedTopSpeed);
-
-            // камера наблюдателя, тензор, подвеска, ЦМ
-            Vector3 vec;
-            vec.x = static_cast<float>(static_cast<double>(gWorldUp.x) * 0.5f);
-            vec.y = static_cast<float>(static_cast<double>(gWorldUp.y) * 0.5f);
-            vec.z = static_cast<float>(static_cast<double>(gWorldUp.z) * 0.5f);
-            IniGetVector(section, "OV", &vec, &td.mObserverOffset, fileName);
-
-            IniGetFloat(section, "tangViewer", -0.125, &td.mViewerTangent, fileName);
-            td.mViewerTangent = static_cast<float>(
-                static_cast<double>(td.mViewerTangent) * 0.017453292222222222);
-
-            vec.x = 500.0f;
-            vec.y = 200.0f;
-            vec.z = 500.0f;
-            IniGetVector(section, "I", &vec, &td.mInertia, fileName);
-
-            td.mRsAllSet  = 1;
-            vec.x         = -0.6f;
-            vec.y         = 1.0f;
-            vec.z         = -0.2f;
-            int32 rsCount = IniGetVector(section, "rs0", &vec, &td.mRs[0], fileName);
-            td.mRsAllSet  = (td.mRsAllSet && rsCount) ? 1 : 0;
-
-            vec.x       = 0.6f;
-            vec.y       = 1.0f;
-            vec.z       = -0.2f;
-            int32 rsSet = IniGetVector(section, "rs1", &vec, &td.mRs[1], fileName);
-            rsCount += rsSet;
-            td.mRsAllSet = (td.mRsAllSet && rsSet) ? 1 : 0;
-
-            vec.x = -0.6f;
-            vec.y = -1.0f;
-            vec.z = -0.2f;
-            rsSet = IniGetVector(section, "rs2", &vec, &td.mRs[2], fileName);
-            rsCount += rsSet;
-            td.mRsAllSet = (td.mRsAllSet && rsSet) ? 1 : 0;
-
-            vec.x = 0.6f;
-            vec.y = -1.0f;
-            vec.z = -0.2f;
-            rsSet = IniGetVector(section, "rs3", &vec, &td.mRs[3], fileName);
-            rsCount += rsSet;
-            td.mRsAllSet = (td.mRsAllSet && rsSet) ? 1 : 0;
-
-            if (rsCount != 0 && !td.mRsAllSet) {
-                sprintf(buffer, "%s-[%s]:\n Number of rs is less than 4.(%d)", fileName, section, rsCount);
-                TechErrLog(buffer);
-            }
-
-            IniGetFloatArray(section, "suspension", 0x3E99999Au, td.mSuspension, fileName, 8);
-            memset(td.mSuspensionOffset, 0, 0x20u);
-            IniGetFloatArray(section, "ks", 0x46435000u, td.mKs, fileName, 8);
-            IniGetFloatArray(section, "cs", 0x3F800000u, td.mCs, fileName, 8);
-
-            IniGetFloat(section, "rubber_collision_coeff", 0.5, &td.mRubberCollisionCoeff, fileName);
-            // NaN уходит в первую ветку, то есть заменяется дефолтом.
-            if (!(td.mRubberCollisionCoeff >= 0.0f) || td.mRubberCollisionCoeff > 1.0f) {
-                td.mRubberCollisionCoeff = 0.2f;
-            }
-            IniGetFloat(section, "slide_collision_coeff", 0.5, &td.mSlideCollisionCoeff, fileName);
-            if (!(td.mSlideCollisionCoeff >= 0.0f) || td.mSlideCollisionCoeff > 1.0f) {
-                td.mSlideCollisionCoeff = 0.5f;
-            }
-
-            IniGetIntArray(section, "driving_wheels", 1, td.mDrivingWheels, fileName, 8);
-            IniGetIntArray(section, "touching_road_wheels", 1, td.mTouchingRoadWheels, fileName, 8);
-
-            // Дефолт "steering_wheels" собирается вручную (1 1 0 0 0 0 0 0) и
-            // уходит в IniReadIntArray напрямую, минуя обёртку.
-            int steeringDefaults[8];
-            steeringDefaults[0] = 1;
-            steeringDefaults[1] = 1;
-            memset(&steeringDefaults[2], 0, 0x18u);
-            IniReadIntArray(section, "steering_wheels", steeringDefaults, td.mSteeringWheels, fileName, 8);
-
-            td.mMatrix = gIdentityMatrix;
-            td.mCenterMassSet =
-                IniGetVector(section, "CenterMassInB3D", &gZeroVector, &td.mMatrix.pos, fileName);
-            td.mMatrixInv = td.mMatrix.GetInverse();
-            if (!td.mCenterMassSet) {
-                sprintf(buffer, "%s-[%s]:\n CenterMassInB3D must be defined.", fileName, section);
-                TechErrLog(buffer);
-            }
-
-            IniGetVector(section, "CollisionCenter", &gZeroVector, &td.mCollisionCenter, fileName);
-            IniGetFloat(section, "CollisionRadius", 1.0, &td.mCollisionRadius, fileName);
-            IniGetInt(section, "horse_power", 150, &td.mHorsePower, fileName);
-            IniGetInt(section, "price", 10000, &td.mPrice, fileName);
-            // Читалка пишет только слово - соседний gap7CE остаётся таким,
-            // каким его оставил кэш.
-            IniGetInt16(section, "glowwing", 1, &td.mGlowwing, fileName);
-
-            // сёдла, фаркоп, сцепка, габаритные точки
-            vec.x = 0.0f;
-            vec.y = -2.0f;
-            vec.z = 0.0f;
-            IniGetVector(section, "lowSaddle", &vec, &td.mLowSaddle, fileName);
-            // Сёдла опускаются на 0.3 вдоль мировой вертикали. x вычитает
-            // неокруглённое произведение, y и z - уже округлённые во float.
-            {
-                const float shiftY = static_cast<float>(static_cast<double>(gWorldUp.y) * 0.3f);
-                const float shiftZ = static_cast<float>(static_cast<double>(gWorldUp.z) * 0.3f);
-                const float nx     = static_cast<float>(static_cast<double>(td.mLowSaddle.x) - static_cast<double>(gWorldUp.x) * 0.3f);
-                const float ny     = static_cast<float>(static_cast<double>(td.mLowSaddle.y) - shiftY);
-                const float nz     = static_cast<float>(static_cast<double>(td.mLowSaddle.z) - shiftZ);
-                td.mLowSaddle.x    = nx;
-                td.mLowSaddle.y    = ny;
-                td.mLowSaddle.z    = nz;
-            }
-
-            vec.x = 0.0f;
-            vec.y = 2.0f;
-            vec.z = -1.0f;
-            IniGetVector(section, "topSaddle", &vec, &td.mTopSaddle, fileName);
-            {
-                const float shiftY = static_cast<float>(static_cast<double>(gWorldUp.y) * 0.3f);
-                const float shiftZ = static_cast<float>(static_cast<double>(gWorldUp.z) * 0.3f);
-                const float nx     = static_cast<float>(static_cast<double>(td.mTopSaddle.x) - static_cast<double>(gWorldUp.x) * 0.3f);
-                const float ny     = static_cast<float>(static_cast<double>(td.mTopSaddle.y) - shiftY);
-                const float nz     = static_cast<float>(static_cast<double>(td.mTopSaddle.z) - shiftZ);
-                td.mTopSaddle.x    = nx;
-                td.mTopSaddle.y    = ny;
-                td.mTopSaddle.z    = nz;
-            }
-
-            IniGetFloat(section, "shiftSaddle", 0.0, &td.mShiftSaddle, fileName);
-
-            vec.x = 0.0f;
-            vec.y = -3.0f;
-            vec.z = 0.0f;
-            IniGetVector(section, "TowHook", &vec, &td.mTowHook, fileName);
-
-            vec.x = 0.0f;
-            vec.y = 2.0f;
-            vec.z = 0.0f;
-            IniGetVector(section, "Coupler", &vec, &td.mCoupler, fileName);
-
-            IniGetFloat(section, "CouplerLength", 2.0, &td.mCouplerLength, fileName);
-
-            // Три перечисления подряд; каждое обрывается на первом отсутствующем
-            // ключе, а слот [count] при этом уже затёрт дефолтом (нулём).
-            td.mCornerMarkWCount = 0;
-            for (int32 i = 0; i < 4; ++i) {
-                sprintf(buffer, "Corner_Mark_W%d", i + 1);
-                if (!IniGetVector(section, buffer, &gZeroVector, &td.mCornerMarkW[i], fileName)) {
-                    break;
-                }
-                ++td.mCornerMarkWCount;
-            }
-            td.mCornerMarkCount = 0;
-            for (int32 i = 0; i < 20; ++i) {
-                sprintf(buffer, "Corner_Mark_%d", i + 1);
-                if (!IniGetVector(section, buffer, &gZeroVector, &td.mCornerMark[i], fileName)) {
-                    break;
-                }
-                ++td.mCornerMarkCount;
-            }
-            td.mAddColPntsCount = 0;
-            for (int32 i = 0; i < 20; ++i) {
-                sprintf(buffer, "AddColPnts%d", i); // здесь нумерация с нуля
-                if (!IniGetVector(section, buffer, &gZeroVector, &td.mAddColPnts[i], fileName)) {
-                    break;
-                }
-                ++td.mAddColPntsCount;
-            }
-
-            // AABB по габаритным точкам и коллизия
-            float minX        = 10000.0f;
-            float maxX        = -10000.0f;
-            float minY        = 10000.0f;
-            float maxY        = -10000.0f;
-            float minZ        = 10000.0f;
-            float maxZ        = -10000.0f;
-            td.mMaxCornerDist = 0.0f;
-            if (td.mCornerMarkCount > 0) {
-                int32 i = 0;
-                do {
-                    const Vector3& corner = td.mCornerMark[i];
-                    // Нижние границы - NaN обновляет, верхние - NaN не обновляет.
-                    if (!(corner.x >= minX)) {
-                        minX = corner.x;
-                    }
-                    if (corner.x > maxX) {
-                        maxX = corner.x;
-                    }
-                    if (!(corner.y >= minY)) {
-                        minY = corner.y;
-                    }
-                    if (corner.y > maxY) {
-                        maxY = corner.y;
-                    }
-                    if (!(corner.z >= minZ)) {
-                        minZ = corner.z;
-                    }
-                    if (corner.z > maxZ) {
-                        maxZ = corner.z;
-                    }
-
-                    Vector3 delta;
-                    delta.x           = static_cast<float>(static_cast<double>(corner.x) - td.mCollisionCenter.x);
-                    delta.y           = static_cast<float>(static_cast<double>(corner.y) - td.mCollisionCenter.y);
-                    delta.z           = static_cast<float>(static_cast<double>(corner.z) - td.mCollisionCenter.z);
-                    const double dist = delta.Length();
-                    if (dist > static_cast<double>(td.mMaxCornerDist)) {
-                        td.mMaxCornerDist = static_cast<float>(dist);
-                    }
-                    ++i;
-                } while (i < td.mCornerMarkCount);
-            }
-
-            // Полный размер AABB (max - min), не полуразмер.
-            td.mBodyHalfWidth  = static_cast<float>(static_cast<double>(maxX) - minX);
-            td.mBodyHalfLength = static_cast<float>(static_cast<double>(maxY) - minY);
-            td.mBodyExtentZ    = static_cast<float>(static_cast<double>(maxZ) - minZ);
-            td.mBoundMax.x     = maxX;
-            td.mBoundMax.y     = maxY;
-            td.mBoundMax.z     = maxZ;
-            td.mBoundMin.x     = minX;
-            td.mBoundMin.y     = minY;
-            td.mBoundMin.z     = minZ;
-
-            // Кузов/груз: у легковых (полуинтервал [CARS, LORRIES)) параметры
-            // выводятся из геометрии, у остальных читаются из файла.
-            if (index >= gTechClassFirst[0] && index < gTechClassFirst[1]) {
-                IniGetFloat(section, "cargo_and_body_pick_load", 400.0, &td.mCargoPickLoad, fileName);
-                td.mCargoBottomCenter = td.mMatrix.pos;
-                td.mBodyMass          = static_cast<float>(static_cast<double>(td.mMass) * 0.001f);
-                IniGetFloat(section, "body_height", static_cast<double>(td.mBodyExtentZ) * 0.33333334f, &td.mBodyHeight, fileName);
-                IniGetFloat(section, "body_square", static_cast<double>(td.mBodyHalfLength) * td.mBodyHalfWidth * 0.33333334f, &td.mBodySquare, fileName);
-            } else {
-                IniGetFloat(section, "cargo_and_body_pick_load", 6000.0, &td.mCargoPickLoad, fileName);
-                IniGetVector(section, "center_of_cargo_bottom", &gZeroVector, &td.mCargoBottomCenter, fileName);
-                IniGetFloat(section, "body_mass", 1000.0, &td.mBodyMass, fileName);
-                IniGetFloat(section, "body_height", 2.0, &td.mBodyHeight, fileName);
-                IniGetFloat(section, "body_square", 10.0, &td.mBodySquare, fileName);
-            }
-
-            td.mCollisionPlaneCount = 0;
-            td.mMinPlaneDist        = td.mMaxCornerDist;
-            for (int32 i = 0; i < 20; ++i) {
-                sprintf(buffer, "CollisionPlane%d", i);
-                if (!IniGetFloatArray(section, buffer, 0x3F800000u, td.mCollisionPlane[i], fileName, 4)) {
-                    break;
-                }
-                // Опорная точка плоскости = -d * n; x и y округляются во float,
-                // z остаётся в double до вычитания центра.
-                const double negD = -static_cast<double>(td.mCollisionPlane[i][3]);
-                const float px    = static_cast<float>(negD * td.mCollisionPlane[i][0]);
-                const float py    = static_cast<float>(negD * td.mCollisionPlane[i][1]);
-                const double pz   = negD * td.mCollisionPlane[i][2];
-                Vector3 delta;
-                delta.x           = static_cast<float>(static_cast<double>(px) - td.mCollisionCenter.x);
-                delta.y           = static_cast<float>(static_cast<double>(py) - td.mCollisionCenter.y);
-                delta.z           = static_cast<float>(pz - td.mCollisionCenter.z);
-                const double dist = delta.Length();
-                // Минимум обновляет и NaN.
-                if (!(dist >= static_cast<double>(td.mMinPlaneDist))) {
-                    td.mMinPlaneDist = static_cast<float>(dist);
-                }
-                ++td.mCollisionPlaneCount;
-            }
-
-            // --- R5: TV-камера, дымы, огонь, фары -----------------------------
-            td.mTvCameraPosCount = 0;
-            for (int32 i = 0; i < 5; ++i) {
-                sprintf(buffer, "tvCameraPosition%d", i + 1);
-                if (!IniGetVector(section, buffer, &gZeroVector, &td.mTvCameraPos[i], fileName)) {
-                    break;
-                }
-                ++td.mTvCameraPosCount;
-            }
-            IniGetVector(section, "tvCameraRightConer", &gZeroVector, &td.mTvCameraRightCorner, fileName);
-
-            vec.x = static_cast<float>(static_cast<double>(gWorldUp.x) * 20.0f);
-            vec.y = static_cast<float>(static_cast<double>(gWorldUp.y) * 20.0f);
-            vec.z = static_cast<float>(static_cast<double>(gWorldUp.z) * 20.0f);
-            IniGetVector(section, "SmokePosition", &vec, &td.mSmokePos, fileName);
-
-            vec.x = -gWorldRight.x;
-            vec.y = -gWorldRight.y;
-            vec.z = -gWorldRight.z;
-            IniGetVector(section, "SmokeDirection", &vec, &td.mSmokeDir, fileName);
-
-            vec.x = static_cast<float>(static_cast<double>(gWorldUp.x) * 20.0f);
-            vec.y = static_cast<float>(static_cast<double>(gWorldUp.y) * 20.0f);
-            vec.z = static_cast<float>(static_cast<double>(gWorldUp.z) * 20.0f);
-            IniGetVector(section, "SmokePosition2", &vec, &td.mSmokePos2, fileName);
-            // Дефолт второго направления - первое, ещё не нормированное.
-            IniGetVector(section, "SmokeDirection2", &td.mSmokeDir, &td.mSmokeDir2, fileName);
-            td.mSmokeDir.Normalize();
-            td.mSmokeDir2.Normalize();
-
-            IniGetVector(section, "flame_place", &gZeroVector, &td.mFlamePlace, fileName);
-
-            // Порядок чтения фар не совпадает с порядком полей: BL пишется в
-            // слот 4, BRs - в слот 3, хотя читаются BLs, BL, BRs, BR.
-            IniGetVector(section, "Fara_FL", &gZeroVector, &td.mHeadlight[0], fileName);
-            IniGetVector(section, "Fara_FR", &gZeroVector, &td.mHeadlight[1], fileName);
-            IniGetVector(section, "Fara_BLs", &gZeroVector, &td.mHeadlight[2], fileName);
-            IniGetVector(section, "Fara_BL", &gZeroVector, &td.mHeadlight[4], fileName);
-            IniGetVector(section, "Fara_BRs", &gZeroVector, &td.mHeadlight[3], fileName);
-            IniGetVector(section, "Fara_BR", &gZeroVector, &td.mHeadlight[5], fileName);
-
-            // имена узлов
-            // Маркер отсутствия ключа длиннее поля префикса - чтение идёт через буфер
-            char prefix[0x1D];
-            IniReadString(section, "prefix", "ThereIsNoMoreAnything", prefix, sizeof(prefix), fileName);
-            if (strcmp(prefix, "ThereIsNoMoreAnything") == 0) {
-                // car_node читается, но TechErrLog зовётся безусловно и не
-                // возвращается: отсутствие ключа "prefix" фатально даже при
-                // заданном "car_node", вопреки тексту сообщения.
-                IniReadString(section, "car_node", "ThereIsNoMoreAnything", prefix, sizeof(prefix), fileName);
-                sprintf(buffer, "There is no neither car_node nor prefix \"%s\" in  \"%s\"", section, fileName);
-                TechErrLog(buffer);
-            }
-            CopyString(td.mResourcePrefix, prefix);
-            strcpy(td.mCarNode, td.mResourcePrefix);
-            IniReadString(section, "prefixCab", td.mResourcePrefix, td.mResourcePrefixCab, sizeof(td.mResourcePrefixCab), fileName);
-            td.mNumWheelSlots = 0;
-            td.mNumWheels     = 0;
-            IniReadString(section, "cockpit_space", "ThereIsNoMoreAnything", td.mCockpitSpace, sizeof(td.mCockpitSpace), fileName);
-
-            // приборка, окна кабины, фары, тип прицепа. Все вызовы ниже отдают
-            // один и тот же буфер и как дефолты, и как приёмник - ради этого
-            // IniGetFloatArrayWithDefaults копирует дефолты к себе.
-            defaults[0] = 50.0f;
-            defaults[1] = 240.0f;
-            IniGetFloatArrayWithDefaults(section, "TachScale", defaults, defaults, fileName, 2);
-            td.mTachScaleX = static_cast<float>(static_cast<double>(defaults[0]) * 1.6666666f);
-            td.mTachScaleY =
-                static_cast<float>(static_cast<double>(defaults[1]) * 0.017453292222222222);
-
-            defaults[0] = 100.0f;
-            defaults[1] = 240.0f;
-            IniGetFloatArrayWithDefaults(section, "SpeedScale", defaults, defaults, fileName, 2);
-            // 1/3.6: предел спидометра хранится в м/с.
-            td.mSpeedScaleX =
-                static_cast<float>(static_cast<double>(defaults[0]) * 0.2777777777777778);
-            td.mSpeedScaleY =
-                static_cast<float>(static_cast<double>(defaults[1]) * 0.017453292222222222);
-
-            defaults[0] = 1.0f;
-            defaults[1] = 90.0f;
-            IniGetFloatArrayWithDefaults(section, "FuelScale", defaults, defaults, fileName, 2);
-            // Обратное деление 1.0 / x.
-            td.mFuelScale = static_cast<float>(1.0 / static_cast<double>(defaults[0]) * defaults[1] * 0.017453292222222222);
-
-            defaults[0] = 1.75f;
-            defaults[1] = 2.0f;
-            defaults[2] = 5.0f;
-            IniGetFloatArrayWithDefaults(section, "CabRWindow", defaults, &td.mCabRWindow.x, fileName, 3);
-            defaults[0] = 1.75f;
-            defaults[1] = 0.5f;
-            defaults[2] = 5.0f;
-            IniGetFloatArrayWithDefaults(section, "CabLWindow", defaults, &td.mCabLWindow.x, fileName, 3);
-
-            defaults[0] = 1.34f;
-            defaults[1] = 1.11f;
-            defaults[2] = 1.9f;
-            defaults[3] = -0.61f;
-            IniGetFloatArrayWithDefaults(section, "CabFrontWindow", defaults, defaults, fileName, 4);
-            td.mCabFrontWindow[0] = defaults[0];
-            td.mCabFrontWindow[1] = defaults[1];
-            td.mCabFrontWindow[2] = defaults[2];
-            td.mCabFrontWindow[3] = defaults[3];
-
-            defaults[0] = 70.0f;
-            defaults[1] = 20.0f;
-            defaults[2] = 10.0f;
-            defaults[3] = 0.0f;
-            defaults[4] = -10.0f;
-            defaults[5] = -20.0f;
-            defaults[6] = -70.0f;
-            // Углы шеи хранятся в градусах - deg2rad к ним не применяется.
-            IniGetFloatArrayWithDefaults(section, "Drivers_neck_Angles", defaults, td.mDriversNeckAngles, fileName, 7);
-
-            defaults[0] = 0.0f;
-            defaults[1] = 0.0f;
-            IniGetFloatArrayWithDefaults(section, "Fara_Dir", defaults, defaults, fileName, 2);
-            {
-                const float angle0 = static_cast<float>(static_cast<double>(defaults[0]) * 0.017453292222222222);
-                const Matrix rot0  = Matrix::RotationZ(angle0);
-                const Vector3 dir0 = TransformPointWide(rot0, gWorldFront);
-
-                Vector3 backFront;
-                backFront.x = -gWorldFront.x;
-                backFront.y = -gWorldFront.y;
-                backFront.z = -gWorldFront.z;
-
-                const float angle1 = static_cast<float>(static_cast<double>(defaults[1]) * 0.017453292222222222);
-                td.mFaraDir0       = dir0;
-                const Matrix rot1  = Matrix::RotationZ(angle1);
-                td.mFaraDir1       = TransformPointWide(rot1, backFront);
-            }
-
-            defaults[0] = 0.3f;
-            defaults[1] = 0.2f;
-            defaults[2] = 0.2f;
-            IniGetFloatArrayWithDefaults(section, "Fara_Width", defaults, defaults, fileName, 3);
-            td.mFaraWidth.x = defaults[0];
-            td.mFaraWidth.y = defaults[1];
-            td.mFaraWidth.z = defaults[2];
-
-            if (td.mTechClass == kTechClassSemiTrailers || td.mTechClass == kTechClassTrailers) {
-                IniReadString(section, "trailer_type", "off", buffer, 0x1Eu, fileName);
-                if (CompareNoCase(buffer, "platform") == 0) {
-                    td.mTrailerType = kTrailerTypePlatform;
-                } else if (CompareNoCase(buffer, "tank") == 0) {
-                    td.mTrailerType = kTrailerTypeTank;
-                } else {
-                    td.mTrailerType = kTrailerTypeDefault;
-                }
-            } else {
-                td.mTrailerType = kTrailerTypeNone;
-            }
+            ReadTchRecord(index, td);
 
             ++index;
         } while (index < gTechDataCount);
