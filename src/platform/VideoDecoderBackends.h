@@ -8,7 +8,7 @@ namespace platform {
 std::unique_ptr<VideoDecoder> OpenSystemVideoDecoder(const VideoStreamFormat& format, VideoDecoder::OpenResult* result);
 
 #ifdef KING_HAVE_LIBAVCODEC
-// Распаковщик на libavcodec (Indeo 5, Cinepak), библиотека грузится при первом вызове
+// Распаковщик на libavcodec (Indeo 5, Cinepak, MPEG-4 Part 2), библиотека грузится при первом вызове
 std::unique_ptr<VideoDecoder> OpenLibavcodecVideoDecoder(const VideoStreamFormat& format, VideoDecoder::OpenResult* result);
 #endif
 

@@ -31,9 +31,6 @@ namespace {
 const uint32 kBitmapHeaderSize = 40;
 const uint32 kBitCountOffset   = 14;
 
-// FOURCC роликов: Indeo 5 и Cinepak
-const uint32 kFourccIv50    = 0x30355649; // "IV50"
-const uint32 kFourccCvid    = 0x64697663; // "cvid"
 const uint32 kLowerCaseBits = 0x20202020;
 
 // Доли для линейной интерполяции цветности: 8 бит после запятой
@@ -203,14 +200,28 @@ const Libavcodec* GetLibavcodec() {
     return result == LoadResult::kLoaded ? &lib : nullptr;
 }
 
+// FOURCC роликов: Indeo 5 и Cinepak - ролики игры; MPEG-4 Part 2 - ролики модов, у каждого кодировщика
+// своя метка (Xvid, DivX 4 и новее, FFmpeg)
+struct CodecTag {
+    uint32 mFourcc;
+    AVCodecID mCodec;
+};
+const CodecTag kCodecTags[] = {
+    {0x30355649, AV_CODEC_ID_INDEO5},  // "IV50"
+    {0x64697663, AV_CODEC_ID_CINEPAK}, // "cvid"
+    {0x44495658, AV_CODEC_ID_MPEG4},   // "XVID"
+    {0x58564944, AV_CODEC_ID_MPEG4},   // "DIVX"
+    {0x30355844, AV_CODEC_ID_MPEG4},   // "DX50"
+    {0x34504D46, AV_CODEC_ID_MPEG4},   // "FMP4"
+};
+
 AVCodecID CodecIdFor(uint32 fourcc) {
     // Регистр букв FOURCC в роликах разный ("cvid", "CVID")
     const uint32 lower = fourcc | kLowerCaseBits;
-    if (lower == (kFourccIv50 | kLowerCaseBits)) {
-        return AV_CODEC_ID_INDEO5;
-    }
-    if (lower == (kFourccCvid | kLowerCaseBits)) {
-        return AV_CODEC_ID_CINEPAK;
+    for (const CodecTag& tag : kCodecTags) {
+        if (lower == (tag.mFourcc | kLowerCaseBits)) {
+            return tag.mCodec;
+        }
     }
     return AV_CODEC_ID_NONE;
 }
@@ -275,7 +286,7 @@ public:
         mContext->height                = mHeight;
         mContext->codec_tag             = format.mCodec;
         mContext->bits_per_coded_sample = ReadU16(format.mFormat + kBitCountOffset);
-        mContext->thread_count          = 1; // кадр нужен сразу, без задержки на потоки
+        mContext->thread_count          = 1; // без задержки на потоки: кадр - сразу после пакета
         if (lib->openCodec(mContext, codec, nullptr) < 0) {
             return OpenResult::kFailed;
         }
@@ -298,7 +309,9 @@ public:
         }
         const int got = mLib->receiveFrame(mContext, mFrame);
         if (got == AVERROR(EAGAIN)) {
-            // Кадр без картинки (пропущенный): на экране остаётся предыдущий
+            // Кадр без картинки (пропущенный) или, у MPEG-4 с B-кадрами, задержка распаковщика на
+            // один кадр: на экране остаётся предыдущий. Картинка такого ролика идёт на кадр позже
+            // звука, последний кадр не показывается
             return true;
         }
         if (got < 0) {
@@ -337,7 +350,7 @@ private:
                 ConvertGray(frame, dst);
                 return true;
             default:
-                // Форматы роликов игры (Indeo 5, Cinepak 24 бита) перечислены выше; палитровый Cinepak в роликах не встречается
+                // Форматы роликов (Indeo 5, Cinepak 24 бита, MPEG-4 4:2:0) перечислены выше; палитровый Cinepak в роликах не встречается
                 return false;
         }
     }

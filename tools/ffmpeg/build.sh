@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Минимальная сборка FFmpeg для роликов: libavcodec с двумя распаковщиками (Indeo 5 и Cinepak) и libavutil,
+# Минимальная сборка FFmpeg для роликов: libavcodec с распаковщиками Indeo 5, Cinepak и MPEG-4 Part 2 и libavutil,
 # динамические библиотеки под LGPL. Игра берёт из неё заголовки при сборке и грузит библиотеку при первом ролике.
 #
 #   tools/ffmpeg/build.sh <префикс> [x86|x64]
@@ -42,7 +42,7 @@ cd ffmpeg-$FFMPEG_VERSION
 args=(
     --prefix="$prefix"
     --disable-everything
-    --enable-decoder=indeo5,cinepak
+    --enable-decoder=indeo5,cinepak,mpeg4
     --disable-programs --disable-doc --disable-debug
     --disable-avformat --disable-avfilter --disable-avdevice --disable-swscale --disable-swresample
     --disable-network --disable-autodetect --disable-x86asm

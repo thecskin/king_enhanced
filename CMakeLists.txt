@@ -68,7 +68,7 @@ if (NOT WIN32)
     list(FILTER game_sources EXCLUDE REGEX "/imgui_impl_dx11\\.cpp$")
 endif()
 
-# Ролики (Indeo 5 и Cinepak) распаковывает libavcodec (LGPL), отдельной динамической библиотекой.
+# Ролики (Indeo 5, Cinepak, у модов - MPEG-4 Part 2) распаковывает libavcodec (LGPL), отдельной динамической библиотекой.
 # Игра берёт из неё только заголовки при сборке и загружает библиотеку при первом ролике; нет заголовков -
 # ролики идут через системный распаковщик (Video for Windows) или пропускаются.
 # Windows: заголовки FFmpeg 7.1.1 лежат в src/third_party/ffmpeg, чужие не ищутся. KING_FFMPEG_ROOT (сборка
