@@ -1,5 +1,6 @@
 #pragma once
 #include "core/common.h"
+#include "modding/FunctionHooks.h"
 #include "modding/include/ke_mod.h"
 
 #include <memory>
@@ -55,12 +56,15 @@ private:
     static const char* KE_CALL ApiGameVersion();
     static const void* KE_CALL ApiFind(const char* name);
     static const void* KE_CALL ApiFindOriginal(uint32_t original);
+    static int32_t KE_CALL ApiHook(KeMod* mod, const void* target, const void* detour, const void** original);
 
     void LoadFile(const std::string& modId, const std::string& modDir, const std::string& file);
 
     std::vector<Plugin> mPlugins;
     std::vector<std::unique_ptr<KeMod>> mMods;
     std::vector<Subscriber> mSubscribers[KE_EVENT_COUNT];
+    FunctionHooks mHooks;
+    KeMod* mStartingMod {}; // плагин, чей KE_ModMain сейчас идёт: перехваты - только в нём
     bool mInGame {};
     bool mShutDown {};
 };
