@@ -1,0 +1,19 @@
+# Плагины: перехват TaskPager::Draw примером плагина (Windows) - F11 прячет HUD и показывает
+# снова (make_test_mods.py make --plugin; снимки g030 и g090 с HUD, g060 без него)
+20 key Escape
+40 key Escape
+60 key Escape
+80 key Escape
+100 key Escape
+120 key Escape
+140 key Escape
+160 key Escape
+200 key Return
+260 click 400 140
+g30 shot g030_pager
+g40 key F11
+g60 shot g060_hidden
+g70 key F11
+g90 shot g090_pager
+g100 quit
+20000 quit

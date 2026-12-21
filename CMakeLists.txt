@@ -60,9 +60,14 @@ set(FT_DISABLE_BROTLI TRUE CACHE BOOL "" FORCE)
 set(SKIP_INSTALL_ALL TRUE CACHE BOOL "" FORCE)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/freetype EXCLUDE_FROM_ALL)
 
-# MinHook - перехват функций плагинами на Windows
+# MinHook - перехват функций нативными плагинами на Windows: отдельная цель, сторонний код без предупреждений
 list(FILTER game_sources EXCLUDE REGEX "/src/third_party/minhook/")
 list(FILTER game_headers EXCLUDE REGEX "/src/third_party/minhook/")
+if (WIN32)
+    file(GLOB king_minhook_sources ${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/minhook/src/*.c ${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/minhook/src/hde/*.c)
+    add_library(minhook STATIC ${king_minhook_sources})
+    target_compile_options(minhook PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
+endif()
 
 # Win32 и D3D11 есть только на Windows
 if (NOT WIN32)
@@ -226,6 +231,9 @@ if (IOS)
 endif()
 
 target_link_libraries(king PRIVATE SDL3::SDL3-static freetype)
+if (WIN32)
+    target_link_libraries(king PRIVATE minhook)
+endif()
 # dladdr - начало образа игры для адресов king.symbols
 target_link_libraries(king PRIVATE ${CMAKE_DL_LIBS})
 if (king_have_libavcodec)

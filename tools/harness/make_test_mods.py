@@ -24,7 +24,9 @@ make кладёт моды в <папка mods>, check проверяет стр
   native-example - с --plugin: собранный пример плагина (tools/modding/example_plugin) в
                    plugins/<платформа>/ и рядом not-a-library - файл с тем же расширением,
                    который не библиотека: первый загружается, второй нет
-  native-bare    - с --plugin: тот же пример, у мода только папка plugins (без mod.json)
+  native-bare    - с --plugin: тот же пример, у мода только папка plugins (без mod.json);
+                   в порядке загрузки после native-example, его перехват TaskPager::Draw на
+                   Windows получает отказ
 и mods/loadorder.json: original-menu, затем invert-menu (побеждает последний - фон
 инвертирован). Файлы игры не меняются.
 """
@@ -155,7 +157,16 @@ PLUGIN_EXPECTED = [
     (("Mods: плагин ", "not-a-library", "не работает: библиотека не загрузилась"), True),
     # Мод из одной папки plugins, без mod.json
     (("Mods: native-bare/example_plugin", "example plugin loaded"), True),
-]
+] + ([
+    # Перехват одной функции двумя плагинами: первым в порядке загрузки грузится native-example
+    (("Mods: native-example/example_plugin", "hook TaskPager::Draw: ok"), True),
+    (("Mods: native-bare/example_plugin", "функцию уже перехватил native-example/example_plugin"), True),
+    (("Mods: native-bare/example_plugin", "hook TaskPager::Draw: taken"), True),
+] if sys.platform == "win32" else [
+    # Перехват есть только в сборках Windows
+    (("Mods: native-example/example_plugin", "перехвата нет на этой платформе"), True),
+    (("Mods: native-example/example_plugin", "hook TaskPager::Draw: unsupported"), True),
+])
 # Те же моды с настройками по умолчанию: плагины видны, но не загружены
 PLUGIN_OFF_EXPECTED = [
     ("Mods: нативные плагины выключены в настройках - не загружено: 3", True),
@@ -215,6 +226,11 @@ def make_plugin_mod(mods_dir, library, platform_dir):
         shutil.rmtree(bare)
     (bare / "plugins" / platform_dir).mkdir(parents=True)
     shutil.copyfile(library, bare / "plugins" / platform_dir / library.name)
+    # Порядок задан явно: оба плагина перехватывают одну функцию, перехват достаётся первому
+    order_file = mods_dir / "loadorder.json"
+    order = json.loads(order_file.read_text(encoding="utf-8"))
+    order["mods"] += [{"id": "native-example", "enabled": True}, {"id": "native-bare", "enabled": True}]
+    order_file.write_text(json.dumps(order, indent=4) + "\n", encoding="utf-8")
 
 
 def make(game_dir, mods_dir):

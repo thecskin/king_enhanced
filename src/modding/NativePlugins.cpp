@@ -29,7 +29,7 @@ struct KeDrawContext {
 
 // Таблица - формат для плагинов: поля только добавляются в конец
 static_assert(offsetof(KeApi, version) == 0 && offsetof(KeApi, size) == 4, "заголовок KeApi");
-static_assert(offsetof(KeApi, log) == 8 && offsetof(KeApi, game_version) == 8 + 6 * sizeof(void*) && offsetof(KeApi, find_original) == 8 + 8 * sizeof(void*), "порядок функций KeApi");
+static_assert(offsetof(KeApi, log) == 8 && offsetof(KeApi, game_version) == 8 + 6 * sizeof(void*) && offsetof(KeApi, hook) == 8 + 9 * sizeof(void*), "порядок функций KeApi");
 static_assert(sizeof(KeKeyEvent) == 8, "KeKeyEvent");
 
 NativePlugins gNativePlugins;
@@ -117,6 +117,23 @@ const void* KE_CALL NativePlugins::ApiFindOriginal(uint32_t original) {
     return gSymbols.FindOriginal(original);
 }
 
+int32_t KE_CALL NativePlugins::ApiHook(KeMod* mod, const void* target, const void* detour, const void** original) {
+    // Вне KE_ModMain mStartingMod пуст: пустой mod с ним не совпадает
+    if (!mod || mod != gNativePlugins.mStartingMod) {
+        DebugLog("Mods: %s: перехват %p отклонён: только внутри KE_ModMain", mod ? mod->mName.c_str() : "?", target);
+        return KE_HOOK_REFUSED;
+    }
+    const FunctionHooks::Result result = gNativePlugins.mHooks.Install(mod, target, detour, original);
+    if (result.mCode == KE_HOOK_OK) {
+        DebugLog("Mods: %s: перехват %p", mod->mName.c_str(), target);
+    } else if (result.mCode == KE_HOOK_TAKEN) {
+        DebugLog("Mods: %s: перехват %p отклонён: функцию уже перехватил %s", mod->mName.c_str(), target, gNativePlugins.mHooks.FindOwner(target)->mName.c_str());
+    } else {
+        DebugLog("Mods: %s: перехват %p отклонён: %s", mod->mName.c_str(), target, result.mReason);
+    }
+    return result.mCode;
+}
+
 void NativePlugins::Load() {
     if (!kPlatformDirectory) {
         return;
@@ -157,12 +174,16 @@ void NativePlugins::LoadFile(const std::string& modId, const std::string& modDir
     } else if (!main) {
         plugin.mError = "нет функции " KE_MOD_MAIN_NAME;
     } else {
-        static const KeApi kApi    = {KE_MOD_API_VERSION, sizeof(KeApi), &ApiLog, &ApiModPath, &ApiOn, &ApiDrawText, &ApiTextWidth, &ApiFrameSize, &ApiGameVersion, &ApiFind, &ApiFindOriginal};
+        static const KeApi kApi    = {KE_MOD_API_VERSION, sizeof(KeApi), &ApiLog, &ApiModPath, &ApiOn, &ApiDrawText, &ApiTextWidth, &ApiFrameSize, &ApiGameVersion, &ApiFind, &ApiFindOriginal, &ApiHook};
         const std::string fileName = fileUtf8.substr(fileUtf8.find_last_of("\\/") + 1);
         KeMod* const mod           = mMods.emplace_back(std::make_unique<KeMod>(KeMod {modId, FilePath::GameToUtf8(modId) + "/" + fileName, FilePath::AbsolutePathUtf8(modDir.c_str())})).get();
-        if (const int32_t result = main(&kApi, mod); result != 0) {
+        mStartingMod               = mod;
+        const int32_t result       = main(&kApi, mod);
+        mStartingMod               = nullptr;
+        if (result != 0) {
             plugin.mError = "KE_ModMain вернула " + std::to_string(result);
             mod->mFailed  = true;
+            mHooks.RemoveOwner(mod);
             for (std::vector<Subscriber>& list : mSubscribers) {
                 std::erase_if(list, [&](const Subscriber& subscriber) { return subscriber.mMod == mod; });
             }
@@ -199,6 +220,7 @@ void NativePlugins::Shutdown() {
     mShutDown = true;
     GameEnded();
     Emit(KE_EVENT_SHUTDOWN, nullptr);
+    mHooks.RemoveAll();
 }
 
 bool NativePlugins::Emit(int32 event, void* data) {
