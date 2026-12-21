@@ -2,6 +2,7 @@
 
 #include "core/IntTypes.h"
 
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -97,5 +98,7 @@ bool EncodePngBgrx(const void* pixels, uint32 width, uint32 height, uint32 pitch
 void* LoadDynamicLibrary(const char* name);
 void* FindLibrarySymbol(void* library, const char* name);
 void FreeDynamicLibrary(void* library);
+// Причина последнего отказа LoadDynamicLibrary, UTF-8
+std::string LastLibraryError();
 
 } // namespace platform

@@ -121,6 +121,20 @@ python tools/harness/run.py --name mods_tour --script tools/harness/scenarios/to
 python tools/harness/make_test_mods.py check build-harness/runs/mods_tour --in-game
 ```
 
+`make --plugin <библиотека>` добавляет мод с собранным примером нативного плагина
+(`tools/modding/example_plugin`) и файлом-не-библиотекой рядом и мод из одной папки `plugins`
+с тем же примером. Папка платформы - по системе, где запущен скрипт (`--plugin-platform`, если
+игра собрана под другую). Плагины по умолчанию выключены: для `check --plugin on` в файле
+`--settings` прогона нужен `"mods": {"nativePlugins": true}`, `check --plugin off` - прогон с
+настройками по умолчанию. Сценарий `plugin_exit.txt` перезапускает игру и выходит из программы
+во время игры через меню паузы (сама игра, а не `quit` харнесса, который выходит без завершения
+игры: в `harness.log` строка `exit`); `check --plugin on --exit` сверяет порядок событий плагина.
+
+```bash
+cmake -S tools/modding/example_plugin -B build-plugin && cmake --build build-plugin
+python tools/harness/make_test_mods.py make "$KING_GAME_DIR" /path/to/game-copy/mods --plugin build-plugin/example_plugin.dylib
+```
+
 ## Сценарий
 
 Строка: `[g]<кадр> <команда> [аргумент]`, `#` - комментарий. Кадр без `g` считается от
