@@ -2,6 +2,7 @@
 #include "game/blocks/model/ModelElement.h"
 #include "game/core/Filter.h"
 #include "game/core/SceneElement.h"
+#include "game/vehicle/tech/TechData.h"
 #include "graphics/scene3d/StaticMeshArena.h"
 #include "math/Matrix.h"
 
@@ -27,11 +28,11 @@ private:
     BlockAnmObj* callCabNode {};
     BlockSpace* CabSpace {};
     BlockSpace* RuleSpace {};
-    // Пер-tech кэш матрицы RuleSpace кабины (80 - по числу типов техники в gVehicleNodes), до первой съёмки
-    // identity. Пишет InitCabSpaces, читает UpdateCabView
-    Matrix mRuleSpaceMatrix[80];
+    // Пер-tech кэш матрицы RuleSpace кабины (по записи на каждую запись gTechData), до первой
+    // съёмки identity. Пишет InitCabSpaces, читает UpdateCabView
+    Matrix mRuleSpaceMatrix[kTechDataCapacity];
     // Флаги "матрица RuleSpace этого tech-а уже снята"; индекс - m_dwTechId
-    int32 mRuleSpaceMatrixValid[80] {};
+    int32 mRuleSpaceMatrixValid[kTechDataCapacity] {};
     int m_dwTechId {};
     Filter mTiltFilter;
     Filter mSeatVertFilter;

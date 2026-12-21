@@ -36,8 +36,9 @@ static const float gTechFuelConsumptionScale = 10.0f; // 0x674AE8
 
 static const int kTechClassCount = 7;
 
-// Ёмкость таблицы: цикл чтения кэша останавливается по ней, а не по счётчику.
-static const int kTechDataCapacity = 80;
+// Записей в файле кэша vehicle.tech: пишутся и читаются всегда все (формат оригинала), и
+// больше из .tch не набирается
+static const int kTechCacheRecords = 80;
 
 // Ёмкость таблицы trash-box (в кэше пишутся/читаются все 35 записей разом).
 static const int kTechDataAddCapacity = 0x23;
@@ -439,7 +440,7 @@ int ReadTechCache() {
     }
 
     // Число записей из чужого или битого кэша не должно выводить обход за таблицу: такой кэш не годен
-    if (fread(&gTechDataCount, 4, 1, file) != 1 || gTechDataCount < 0 || gTechDataCount > kTechDataCapacity) {
+    if (fread(&gTechDataCount, 4, 1, file) != 1 || gTechDataCount < 0 || gTechDataCount > kTechCacheRecords) {
         gTechDataCount = 0;
         fclose(file);
         return gTechCacheValid;
@@ -448,13 +449,13 @@ int ReadTechCache() {
         fread(&gTechClassFirst[i], 4, 1, file);
     }
 
-    // Читается вся таблица (80 записей), а не techDataCount.
+    // Читаются все kTechCacheRecords записей, а не techDataCount.
     uint32 read = stride;
     int index   = 0;
     while (read == sizeof(TechData)) {
         read = static_cast<uint32>(fread(&gTechData[index], 1, sizeof(TechData), file));
         ++index;
-        if (index >= kTechDataCapacity) {
+        if (index >= kTechCacheRecords) {
             if (read == sizeof(TechData)) {
                 gTechCacheValid = 1;
             }
@@ -518,7 +519,7 @@ int ReadTechAddCache() {
         }
         // Хвост лежит за головой: 4 (длина) + pathLen + 4 (mtime) + 4 (страйд) +
         // 4 (счётчик) + 7*4 (границы) + 80*0x970 + 4*techDataCount.
-        const int32 tailOffset = pathLen + 4 * gTechDataCount + 4 + 4 + 4 + 4 + 4 * kTechClassCount + kTechDataCapacity * static_cast<int32>(sizeof(TechData));
+        const int32 tailOffset = pathLen + 4 * gTechDataCount + 4 + 4 + 4 + 4 + 4 * kTechClassCount + kTechCacheRecords * static_cast<int32>(sizeof(TechData));
         if (fseek(file, tailOffset, SEEK_SET) == 0) {
             int32 stride = 0;
             fread(&stride, 4, 1, file);
@@ -687,8 +688,8 @@ int ReadTch(char* tchFile, int flag) {
             }
             // gTechClassFirst[0] (CARS) не пишется никогда - остаётся нулём.
         } else {
-            if (record >= gTechData + kTechDataCapacity) {
-                sprintf(message, "%s\nMaximum is %d but the fact is %d", "There was exceded the total number of vehicles in the tch-files", 80, recordCount + 1);
+            if (record >= gTechData + kTechCacheRecords) {
+                sprintf(message, "%s\nMaximum is %d but the fact is %d", "There was exceded the total number of vehicles in the tch-files", kTechCacheRecords, recordCount + 1);
                 TechErrLog(message);
             }
             // Сравнение беззнаковое: класс вне 0..5 не пишется (в этой ветке он
@@ -708,7 +709,7 @@ int ReadTch(char* tchFile, int flag) {
         ++vehIndex;
         // Условие `<=`: при потолке 80 делается лишняя 81-я проверка, которая
         // уходит в фатальный TechErrLog выше.
-    } while (record <= gTechData + kTechDataCapacity);
+    } while (record <= gTechData + kTechCacheRecords);
 
     gTechDataCount     = recordCount;
     gTechClassFirst[6] = recordCount; // копия счётчика, седьмой элемент таблицы
@@ -1252,8 +1253,8 @@ int ReadTch(char* tchFile, int flag) {
         fwrite(&gTechClassFirst[i], 4, 1, cache);
     }
 
-    // Пишется вся таблица (80 записей), а не gTechDataCount.
-    for (int i = 0; i < kTechDataCapacity; ++i) {
+    // Пишутся все kTechCacheRecords записей, а не gTechDataCount.
+    for (int i = 0; i < kTechCacheRecords; ++i) {
         fwrite(&gTechData[i], 1, sizeof(TechData), cache);
     }
 
