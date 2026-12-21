@@ -16,6 +16,7 @@
 #include "game/vehicle/VehicleList.h"
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/carv/Car_V.h"
+#include "game/vehicle/tech/TechDataLoader.h"
 #include "game/vehicle/tech/VehX.h"
 #include "game/vehicle/wear/VehicleStateRecord.h"
 #include "game/vrstate/ModuleRegistry.h"
@@ -60,18 +61,42 @@ static BlockRoom* ResolveRoomByDriverRoad(VehicleStateRecord* desc) {
 
 // Класс записи 100 - тягач или грузовик.
 
+// Номер записи техники и окраска из записи реестра
+static int32 RecordTechId(const VehicleStateRecord* desc) {
+    return desc->mTechAndClass % VrStateObj::kIdClassStride;
+}
+
+static int32 RecordColorSlot(const VehicleStateRecord* desc) {
+    return desc->mTechAndClass / VrStateObj::kIdClassStride;
+}
+
+// Номер техники в записи - остаток от деления на kIdClassStride
+static_assert(kTechDataCapacity < VrStateObj::kIdClassStride, "techId не помещается в запись");
+
+// Запись сохранения ссылается на технику, которой в таблице нет (машина мода, который
+// теперь выключен, или испорченный файл): такую машину не строить. Запись остаётся
+// загруженной без машины (mSpawned пуст) - так же, как запись без бита "строить"
+static bool HasKnownTech(const VehicleStateRecord* desc) {
+    const int32 techId = RecordTechId(desc);
+    if (techId >= 0 && techId < gTechDataCount) {
+        return true;
+    }
+    DebugLog("Vehicle: в записи техника %d, а в таблице %d записей - машина не создана", techId, gTechDataCount);
+    return false;
+}
+
 // Машина без физики (VehX). Vehicle::SetState не зовётся: без Car_V он
 // выходит с кодом 0x0E.
 static int SpawnVehicleWithoutPhysics(VrStateObj* obj, VehicleStateRecord* desc) {
     BlockBase* const room = BlockContainer::FindBlockByName(nullptr, desc->mRoomName);
 
-    const int32 techId = desc->mTechAndClass % 1000;
+    const int32 techId = RecordTechId(desc);
     Matrix massPose    = gVehicleNodes[techId].mCenterMassMatrix * desc->mPose;
     Matrix rawPose     = desc->mPose;
     VehX* const veh    = new VehX(gTheGame, techId, room, &rawPose, &massPose, desc->mNetId, 0, nullptr);
     veh->mVrIndex      = obj->mId;
     veh->SetVrSlot(obj->mId % 1000);
-    veh->SetCarClassSlot(desc->mTechAndClass / 1000);
+    veh->SetCarClassSlot(RecordColorSlot(desc));
     veh->GetTask()->Activate(1);
 
     // Машина игрока запоминается только в режиме проигрывания реплея.
@@ -107,7 +132,7 @@ static int SpawnVehicleWithPhysics(VrStateObj* obj, VehicleStateRecord* desc) {
         LogError("Create Vehicle ", message);
     }
 
-    Car_V* const cv = new Car_V(desc->mTechAndClass % 1000, room, desc->mPose);
+    Car_V* const cv = new Car_V(RecordTechId(desc), room, desc->mPose);
     cv->mAiState    = Car_V::kAiStateDrive;
 
     gCreatingVehicleVrId = obj->mId;
@@ -117,7 +142,7 @@ static int SpawnVehicleWithPhysics(VrStateObj* obj, VehicleStateRecord* desc) {
         LogError("vrId!=o->num");
     }
 
-    veh->SetCarClassSlot(desc->mTechAndClass / 1000);
+    veh->SetCarClassSlot(RecordColorSlot(desc));
     veh->SetState(&desc->mWear);
     veh->SetVrSlot(obj->mId % 1000);
 
@@ -137,6 +162,9 @@ static int SpawnVehicleRecord(VrStateObj* obj, int flags) {
         }
         return 1;
     }
+    if (!HasKnownTech(desc)) {
+        return 0;
+    }
 
     // mSpawnKind == 2 - основной путь обычной игры: addanmobj кладёт двойку при
     // RecordPlayState <= 1. Полную машину получают только записи, снятые
@@ -154,13 +182,13 @@ static int SpawnVehicleRecord(VrStateObj* obj, int flags) {
 static void SpawnSemiTrailerWithoutPhysics(VrStateObj* obj, VehicleStateRecord* desc) {
     BlockBase* const room = BlockContainer::FindBlockByName(nullptr, desc->mRoomName);
 
-    const int32 techId = desc->mTechAndClass % 1000;
+    const int32 techId = RecordTechId(desc);
     Matrix massPose    = gVehicleNodes[techId].mCenterMassMatrix * desc->mPose;
     Matrix rawPose     = desc->mPose;
     VehX* const veh    = new VehX(gTheGame, techId, room, &rawPose, &massPose, desc->mNetId, 0, nullptr);
     veh->mVrIndex      = obj->mId;
     veh->SetVrSlot(obj->mId % 1000);
-    veh->SetCarClassSlot(desc->mTechAndClass / 1000);
+    veh->SetCarClassSlot(RecordColorSlot(desc));
     veh->GetTask()->Activate(1);
 
     obj->mSpawned = veh;
@@ -168,14 +196,14 @@ static void SpawnSemiTrailerWithoutPhysics(VrStateObj* obj, VehicleStateRecord* 
 
 // Обычная игра: урезанный Car_V (только база) и Trailer.
 static void SpawnSemiTrailerWithPhysics(VrStateObj* obj, VehicleStateRecord* desc) {
-    const int32 techId    = desc->mTechAndClass % 1000;
+    const int32 techId    = RecordTechId(desc);
     BlockBase* const room = BlockContainer::FindBlockByName(nullptr, desc->mRoomName);
     CarVBase* const cv    = new CarVBase(room, desc->mPose, techId);
 
     gCreatingVehicleVrId = obj->mId;
 
     Vehicle* const veh = new Trailer(gTheGame, cv, gPlayersPool.end());
-    veh->SetCarClassSlot(desc->mTechAndClass / 1000);
+    veh->SetCarClassSlot(RecordColorSlot(desc));
     veh->SetState(&desc->mWear);
     veh->SetVrSlot(obj->mId % 1000);
 
@@ -185,7 +213,7 @@ static void SpawnSemiTrailerWithPhysics(VrStateObj* obj, VehicleStateRecord* des
 static int SpawnSemiTrailerRecord(VrStateObj* obj, int flags) {
     VehicleStateRecord* const desc = static_cast<VehicleStateRecord*>(obj->mPayload);
 
-    if (!(flags & 1)) {
+    if (!(flags & 1) || !HasKnownTech(desc)) {
         return 0;
     }
     if (gMenuControls->GetRecordPlayState() > kRecordOn) {

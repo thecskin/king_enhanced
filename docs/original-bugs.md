@@ -361,7 +361,6 @@
 | `game/core/TheGame.cpp` | ProcessReplayGameMessage | для бита "сгорела" номер колонки вычисляется как p + 1 | в реплее помечается не та колонка |
 | `game/core/TheGame.cpp` | ResetDrawStats | сброс 12 dword накрывает только что перенесённый double "прошлого кадра" | читатель dbl_6F65E0 всегда видит 0 |
 | `game/core/TheGame.cpp` | SpawnWorldObjectByIdClass | результат GetById не проверяется | разыменование нуля при отсутствующей записи |
-| `game/core/TheGame.cpp` | SpawnWorldObjectByName | при ненайденном узле индекс = gTechDataCount, чтение gVehicleNodes за концом таблицы | мусорный кластер машины для неизвестного имени узла |
 | `game/core/TheGame.cpp` | TheGame::EndLevel | gCabChan->EndLevel() без проверки на null | падение, если кабина не создана |
 | `game/core/TheGame.cpp` | TheGame::PreLoadGame | ini-настройки wstart и timetemp читаются и сразу затираются | ключи EFFECTS/wstart и timetemp в truck.ini не действуют |
 | `game/core/TheGame.cpp` | TheGame::PreLoadGame | путь к terrainN.raw передаётся в LogError первым аргументом, то есть как форматная строка | format-string: '%' в пути портит сообщение или чтение стека |
