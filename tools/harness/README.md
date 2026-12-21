@@ -113,12 +113,18 @@ python tools/harness/run.py --name ui_menus --script tools/harness/scenarios/men
 `make_test_mods.py make` собирает из файлов игры тестовые моды (перечень - в начале
 скрипта): замену фона главного меню и конфликт по ней, пропускаемые файлы, порядок и
 зависимости, список KoTR_ResourceLoader. `make_test_mods.py check` сверяет строки `Mods:`
-журнала прогона с ожидаемыми; `--in-game` - для прогона, дошедшего до игры.
+журнала прогона с ожидаемыми; `--in-game` - для прогона, дошедшего до игры. С `--vehicle`
+добавляются машина мода (копия Kenworth, `tools/modding/clone_truck.py`) и `GAME.CNF`,
+по которому игра начинается на ней; её проверяет сценарий `tour_truck.txt` - тур в режиме
+грузовика.
 
 ```bash
 python tools/harness/make_test_mods.py make "$KING_GAME_DIR" /path/to/game-copy/mods
 python tools/harness/run.py --name mods_tour --script tools/harness/scenarios/tour.txt --game-dir /path/to/game-copy
 python tools/harness/make_test_mods.py check build-harness/runs/mods_tour --in-game
+python tools/harness/make_test_mods.py make "$KING_GAME_DIR" /path/to/game-copy/mods --vehicle
+python tools/harness/run.py --name mods_truck --script tools/harness/scenarios/tour_truck.txt --game-dir /path/to/game-copy
+python tools/harness/make_test_mods.py check build-harness/runs/mods_truck --in-game --vehicle
 ```
 
 ## Сценарий
