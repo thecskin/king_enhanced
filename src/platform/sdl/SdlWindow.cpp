@@ -798,14 +798,19 @@ bool WarpMouse(int32 x, int32 y) {
     if (!sWindow) {
         return false;
     }
-    const float density = PixelDensity();
+    const float windowX = PixelToWindowUnits(x);
+    const float windowY = PixelToWindowUnits(y);
 #ifdef KING_TEST_HARNESS
-    if (harness::OnWarpMouse(static_cast<float>(x) / density, static_cast<float>(y) / density)) {
+    if (harness::OnWarpMouse(windowX, windowY)) {
         return true;
     }
 #endif
-    SDL_WarpMouseInWindow(sWindow, static_cast<float>(x) / density, static_cast<float>(y) / density);
+    SDL_WarpMouseInWindow(sWindow, windowX, windowY);
     return true;
+}
+
+float PixelToWindowUnits(int32 pixel) {
+    return (static_cast<float>(pixel) + 0.5f) / PixelDensity();
 }
 
 } // namespace platform

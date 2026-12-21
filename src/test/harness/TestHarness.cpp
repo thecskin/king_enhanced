@@ -75,6 +75,15 @@ void PushMouse(Uint32 type, float x, float y) {
     SDL_PushEvent(&event);
 }
 
+// Сценарий задаёт мышь в пикселях кадра
+float ScenarioX(const ScenarioStep& step) {
+    return platform::PixelToWindowUnits(static_cast<int32>(step.mX));
+}
+
+float ScenarioY(const ScenarioStep& step) {
+    return platform::PixelToWindowUnits(static_cast<int32>(step.mY));
+}
+
 // Мышь и клавиатура - только из сценария: настоящий курсор и случайные нажатия
 // в окне прогона меняли бы кадры
 bool SDLCALL DropRealInput(void*, SDL_Event* event) {
@@ -379,11 +388,13 @@ void TestHarness::RunStep(const ScenarioStep& step) {
     } else if (command == "keyup") {
         PushKey(arg, false);
     } else if (command == "move") {
-        PushMouse(SDL_EVENT_MOUSE_MOTION, step.mX, step.mY);
+        PushMouse(SDL_EVENT_MOUSE_MOTION, ScenarioX(step), ScenarioY(step));
     } else if (command == "click") {
-        PushMouse(SDL_EVENT_MOUSE_MOTION, step.mX, step.mY);
-        PushMouse(SDL_EVENT_MOUSE_BUTTON_DOWN, step.mX, step.mY);
-        PushMouse(SDL_EVENT_MOUSE_BUTTON_UP, step.mX, step.mY);
+        const float x = ScenarioX(step);
+        const float y = ScenarioY(step);
+        PushMouse(SDL_EVENT_MOUSE_MOTION, x, y);
+        PushMouse(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y);
+        PushMouse(SDL_EVENT_MOUSE_BUTTON_UP, x, y);
     } else if (command == "tod") {
         if (gWeatherTask) {
             gWeatherTask->mDayTime = atof(arg);
