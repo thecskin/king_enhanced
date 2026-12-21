@@ -68,7 +68,12 @@ int BlockAnmObj::Render(int renderFlags, Renderer* renderer) {
 
     // Ссылка на модель без пары в ресурсах остаётся пустой; обход комнат без порталов доходит и до таких блоков
     if (mModel && renderer->IsPointVisible(&mPos)) {
-        if (mModel->mModule != mModule) {
+        // Индексы материалов модели - номера в списке её модуля, поэтому модель рисуется с
+        // ним. Сравнивается с модулем рендерера: блок в рантайме (машина) берёт модуль у
+        // своей модели, и по модулю блока не видно, чей список материалов сейчас у рендерера
+        GameModule* const previousModule = renderer->mCurrentGameModule;
+        const bool switched              = mModel->mModule && mModel->mModule != previousModule;
+        if (switched) {
             renderer->SetupFromGameModule(mModel->mModule);
         }
 
@@ -84,8 +89,12 @@ int BlockAnmObj::Render(int renderFlags, Renderer* renderer) {
         mModel->Render(renderFlags, renderer);
         renderer->mMaterialPassSkip = savedPassSkip;
 
+        // Модель чужого модуля оставляет рендерер на модуле блока - на этом состоянии стоят
+        // следующие блоки; модель модуля блока, рисованная не с ним, возвращает прежний
         if (mModel->mModule != mModule) {
             renderer->SetupFromGameModule(mModule);
+        } else if (switched && previousModule) {
+            renderer->SetupFromGameModule(previousModule);
         }
     }
 
