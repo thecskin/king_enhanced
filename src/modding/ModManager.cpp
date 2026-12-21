@@ -17,6 +17,8 @@ const char* const kModsDirectory = "mods";
 const char* const kLoadOrderFile = "mods\\loadorder.json";
 const char* const kManifestName  = "mod.json";
 const char* const kDataDirectory = "data";
+// Список загрузчика KoTR_ModuleLoader в папке игры
+const char* const kModuleLoaderList = "ModuleLoader.ini";
 
 // Глубже - скорее всего ссылка папки на саму себя
 const int32 kMaxTreeDepth = 16;
@@ -340,12 +342,30 @@ void ModManager::BuildOverlay() {
 
 // Загрузчик искал *.lst во всём дереве mods; здесь - в папках включённых модов, по
 // порядку загрузки. Список прямо в mods ни к какому моду не относится и не читается
+void ModManager::ReadLegacyList(const std::string& listPath, const std::string& label, bool moduleLoader) {
+    const size_t modules   = mLegacyLists.mModules.size();
+    const size_t resources = mLegacyLists.mResources.size();
+    const size_t sounds    = mLegacyLists.mSounds.size();
+    std::vector<std::string> listProblems;
+    if (moduleLoader) {
+        mLegacyLists.ReadModuleLoader(listPath, listProblems);
+    } else {
+        mLegacyLists.Read(listPath, listProblems);
+    }
+    for (const std::string& problem : listProblems) {
+        DebugLog("Mods: пропущена запись %s", problem.c_str());
+        mSkippedFiles.push_back(problem);
+    }
+    DebugLog("Mods: %s - модулей %d, ресурсов %d, звуков %d", FilePath::GameToUtf8(label).c_str(), static_cast<int32>(mLegacyLists.mModules.size() - modules), static_cast<int32>(mLegacyLists.mResources.size() - resources), static_cast<int32>(mLegacyLists.mSounds.size() - sounds));
+}
+
 void ModManager::ReadLegacyLists() {
     for (const FileEntry& entry : FilePath::ListFiles(kModsDirectory, "*.lst")) {
         if (!entry.mIsDirectory) {
             DebugLog("Mods: %s\\%s не читается - список должен лежать в папке мода", kModsDirectory, FilePath::GameToUtf8(entry.mName).c_str());
         }
     }
+    const std::u16string dataKey = FilePath::PathKey(kDataDirectory);
     for (int32 index : mLoadSequence) {
         const Mod& mod = mMods[index];
         std::vector<std::string> paths;
@@ -355,17 +375,20 @@ void ModManager::ReadLegacyLists() {
             if (!EndsWith(FilePath::PathKey(path), u".LST")) {
                 continue;
             }
-            const size_t modules   = mLegacyLists.mModules.size();
-            const size_t resources = mLegacyLists.mResources.size();
-            const size_t sounds    = mLegacyLists.mSounds.size();
-            std::vector<std::string> listProblems;
-            mLegacyLists.Read(mod.mDirectory + "\\" + path, listProblems);
-            for (const std::string& problem : listProblems) {
-                DebugLog("Mods: пропущена запись %s", problem.c_str());
-                mSkippedFiles.push_back(problem);
+            // data/ - файлы поверх папки игры, а не устройство мода: списки там (у ModuleLoader
+            // это подключаемые списки с путями от папки игры) читаются только через ModuleLoader.ini
+            const std::string first = path.substr(0, path.find_first_of("\\/"));
+            if (first != path && FilePath::PathKey(first) == dataKey) {
+                DebugLog("Mods: %s\\%s - список в data/ не читается как список KoTR_ResourceLoader", FilePath::GameToUtf8(mod.mId).c_str(), FilePath::GameToUtf8(path).c_str());
+                continue;
             }
-            DebugLog("Mods: %s\\%s - модулей %d, ресурсов %d, звуков %d", FilePath::GameToUtf8(mod.mId).c_str(), FilePath::GameToUtf8(path).c_str(), static_cast<int32>(mLegacyLists.mModules.size() - modules), static_cast<int32>(mLegacyLists.mResources.size() - resources), static_cast<int32>(mLegacyLists.mSounds.size() - sounds));
+            ReadLegacyList(mod.mDirectory + "\\" + path, mod.mId + "\\" + path, false);
         }
+    }
+    // ModuleLoader.ini - в папке игры или в data/ мода (через наложение файлов; при нескольких
+    // модах - победитель наложения): пути его записей - от папки игры
+    if (FilePath::FileExists(kModuleLoaderList)) {
+        ReadLegacyList(kModuleLoaderList, kModuleLoaderList, true);
     }
     SoundFile::ReserveSlots(static_cast<int32>(mLegacyLists.mSounds.size()));
 }

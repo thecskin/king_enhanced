@@ -1,7 +1,7 @@
 """Тестовые моды для проверки каталога mods: собираются из файлов игры игрока.
 
-  make_test_mods.py make <папка игры> <папка mods>
-  make_test_mods.py check <папка прогона> [--in-game]
+  make_test_mods.py make <папка игры> <папка mods> [--moduleloader]
+  make_test_mods.py check <папка прогона> [--in-game] [--moduleloader]
 
 make кладёт моды в <папка mods>, check проверяет строки "Mods:" в king_debug.log прогона
 с этими модами (--in-game - прогон дошёл до игры, списки *.lst загружены).
@@ -21,6 +21,10 @@ make кладёт моды в <папка mods>, check проверяет стр
   bad-name       - data/Café.txt: имени нет в CP1251, файл пропускается
   __MACOSX       - служебная папка архиватора (файл "._x"): не мод
   legacy-list    - ещё broken.lst с записью на несуществующий модуль: запись пропускается
+  module-loader  - с --moduleloader: data/ModuleLoader.ini (список KoTR_ModuleLoader, пути от
+                   папки игры): ресурс - копия COMMON\\esc16.RES как mlesc16.res, [INCLUDE] -
+                   список со звуком mlTestSound и ссылкой обратно на ModuleLoader.ini (круг);
+                   datapack/extra.lst - список ResourceLoader в папке с именем на "data"
 и mods/loadorder.json: original-menu, затем invert-menu (побеждает последний - фон
 инвертирован). Файлы игры не меняются.
 """
@@ -138,11 +142,39 @@ EXPECTED = [
     ("__MACOSX", False),
 ]
 IN_GAME_EXPECTED = "Mods: из списков *.lst - модулей 1, ресурсов 1, звуков 1"
+MODULE_LOADER_IN_GAME = "Mods: из списков *.lst - модулей 1, ресурсов 2, звуков 3"
+MODULE_LOADER_LINES = [
+    ("Mods: ModuleLoader.ini - модулей 0, ресурсов 1, звуков 1", True),
+    # Список в data/ - не список ResourceLoader; datapack/ - обычная папка, её список читается
+    ("data\\mlmod\\sounds.lst - список в data/ не читается как список KoTR_ResourceLoader", True),
+    ("Mods: module-loader\\datapack\\extra.lst - модулей 0, ресурсов 0, звуков 1", True),
+]
 
 
-def check(run_dir, in_game):
+def write_module_loader_mod(mods, game_dir):
+    """Файлы мода - в data/: пути ModuleLoader считаются от папки игры"""
+    root = mods / "module-loader"
+    if root.exists():
+        shutil.rmtree(root)
+    data = root / "data" / "mlmod"
+    data.mkdir(parents=True)
+    shutil.copyfile(find_file(find_file(game_dir, "COMMON"), "esc16.RES"), data / "mlesc16.res")
+    test_wav(data / "mltone.wav")
+    write_list(root / "data" / "ModuleLoader.ini",
+               "[COMMON]\nDisplayConsole = off\n\n[RESOURCE_1]\npath = mlmod\\\\\nname = mlesc\n\n"
+               "[INCLUDE]\nlist_1 = mlmod\\\\sounds.lst\n")
+    datapack = root / "datapack"
+    datapack.mkdir()
+    test_wav(datapack / "extra.wav")
+    write_list(datapack / "extra.lst", "[SOUND_1]\npath = extra.wav\nname = mlExtraSound\n")
+    write_list(data / "sounds.lst",
+               "[SOUND_1]\npath = mlmod\\\\mltone.wav\nname = mlTestSound\n\n[INCLUDE]\nlist_1 = ModuleLoader.ini\n")
+
+
+def check(run_dir, in_game, module_loader=False):
     log = (run_dir / "king_debug.log").read_text(encoding="utf-8", errors="replace")
-    expected = EXPECTED + ([(IN_GAME_EXPECTED, True)] if in_game else [])
+    in_game_line = MODULE_LOADER_IN_GAME if module_loader else IN_GAME_EXPECTED
+    expected = EXPECTED + ([(in_game_line, True)] if in_game else []) + (MODULE_LOADER_LINES if module_loader else [])
     failed = 0
     for text, present in expected:
         if (text in log) != present:
@@ -183,13 +215,17 @@ def main():
     make_parser = commands.add_parser("make")
     make_parser.add_argument("game_dir", type=pathlib.Path)
     make_parser.add_argument("mods_dir", type=pathlib.Path)
+    make_parser.add_argument("--moduleloader", action="store_true")
     check_parser = commands.add_parser("check")
     check_parser.add_argument("run_dir", type=pathlib.Path)
     check_parser.add_argument("--in-game", action="store_true")
+    check_parser.add_argument("--moduleloader", action="store_true")
     args = parser.parse_args()
     if args.command == "make":
         make(args.game_dir, args.mods_dir)
-    elif not check(args.run_dir, args.in_game):
+        if args.moduleloader:
+            write_module_loader_mod(args.mods_dir, args.game_dir)
+    elif not check(args.run_dir, args.in_game, args.moduleloader):
         raise SystemExit(1)
 
 

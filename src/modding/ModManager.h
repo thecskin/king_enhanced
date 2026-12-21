@@ -62,6 +62,8 @@ private:
     void ResolveOrder();
     void BuildOverlay();
     void ReadLegacyLists();
+    // Один список (ModuleLoader - с подключёнными) и строка журнала о нём; label - имя в журнале
+    void ReadLegacyList(const std::string& listPath, const std::string& label, bool moduleLoader);
     void SaveLoadOrder() const;
 
     std::vector<Mod> mMods;
