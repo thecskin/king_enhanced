@@ -8,6 +8,6 @@ class GfxSurface;
 // девятнадцать ламп "система установлена" по снимку GetVehicleSystemsState плюс хвост ламп
 // износа (двигатель / тормоза / колёса / КПП / руль / шасси / перёд).
 // Раскладок две, и они зеркальны: легковая (техкласс CARS - маски "*c" из mUpgradeMaskB, две
-// колёсные позиции) и грузовая (mUpgradeMaskA, три позиции). Ветку выбирает mTechId
-// прикреплённой машины по границам gTechClassFirst.
+// колёсные позиции) и грузовая (mUpgradeMaskA, три позиции). Ветку выбирает техкласс
+// прикреплённой машины.
 void DrawVehicleStatusHud(GfxSurface* surface, int x, int y, int serviceMode);

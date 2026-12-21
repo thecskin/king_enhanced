@@ -12,16 +12,17 @@
 #include "game/tasks/viewer/Viewer.h" // gViewerInstance->mAttachedVehicle
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleGlobals.h"
-#include "game/vehicle/carv/Car_V.h"          // CarVBase::mTechId
-#include "game/vehicle/tech/TechDataLoader.h" // gTechClassFirst
-#include "graphics/GfxSurface.h"              // DrawTexture2 / DrawMask2
-#include "math/EngineAxes.h"                  // gZeroVector
+#include "game/vehicle/VehicleList.h"
+#include "game/vehicle/carv/Car_V.h" // CarVBase::mTechId
+#include "game/vehicle/tech/TechDataLoader.h"
+#include "graphics/GfxSurface.h"     // DrawTexture2 / DrawMask2
+#include "math/EngineAxes.h"         // gZeroVector
 #include "math/Matrix.h"
-#include "ui/Font.h"                          // DrawMenuText / DrawMenuTextClipped
-#include "ui/Locale.h"                        // GetLocaleString
+#include "ui/Font.h"                 // DrawMenuText / DrawMenuTextClipped
+#include "ui/Locale.h"               // GetLocaleString
 #include "ui/hud/HudLayout.h"
-#include "ui/menu/MenuControls.h"             // gMenuControls
-#include "ui/menu/MenuHost.h"                 // gMenuHost
+#include "ui/menu/MenuControls.h"    // gMenuControls
+#include "ui/menu/MenuHost.h"        // gMenuHost
 #include "ui/menu/ingame/MenuInGameConnect.h"
 #include "ui/menu/ingame/MenuInGameGas.h"
 #include "ui/menu/ingame/MenuInGameService.h"
@@ -300,7 +301,7 @@ void TaskPager::UpdateInstruments(Vehicle* veh, int32 fps) {
     }
     // У легковушек (techId в диапазоне класса CARS) шкала рисуется двумя глифами, у остальных -
     // одним с префиксом "O" (буква).
-    if (veh->mCarData != nullptr && veh->mCarData->mTechId >= gTechClassFirst[0] && veh->mCarData->mTechId < gTechClassFirst[1]) {
+    if (veh->mCarData != nullptr && TechClassOfRecord(veh->mCarData->mTechId) == kTechClassCars) {
         sprintf(gHudView.mWearIcon, "%c%c", 0x5F, wearIcon + 0x50);
     } else {
         sprintf(gHudView.mWearIcon, "O%c", wearIcon + 0x50);

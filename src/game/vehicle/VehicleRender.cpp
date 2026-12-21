@@ -24,6 +24,7 @@
 #include "game/road/Road.h"
 #include "game/tasks/viewer/Viewer.h"
 #include "game/vehicle/VehicleGlobals.h"
+#include "game/vehicle/VehicleList.h"
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/carv/Car_V.h"
 #include "game/vehicle/copter/VehicleCopterData.h"
@@ -432,9 +433,9 @@ int Vehicle::Render(int renderFlags, Renderer* renderer) {
     }
 
     const int32 techId = mTechId;
-    if (techId >= gTechClassFirst[1] && techId < gTechClassFirst[2] && mPlayerId != gPlayersPool.end()) {
+    if (TechClassOfRecord(techId) == kTechClassLorries && mPlayerId != gPlayersPool.end()) {
         BlockRef::SetActiveList(nodes.mIconKey, GetPlayerCompanyLogoSlot(mPlayerId) + 1);
-    } else if (techId < gTechClassFirstSemiTrailers || techId >= gTechClassFirstTrailers || (mCarData != nullptr && mCarData->mCabState.mHitchMode != CarVCabState::kHitchSaddleWheel)) {
+    } else if (TechClassOfRecord(techId) != kTechClassSemiTrailers || (mCarData != nullptr && mCarData->mCabState.mHitchMode != CarVCabState::kHitchSaddleWheel)) {
         // У полуприцепа без Car_V иконка не сбрасывается.
         BlockRef::SetActiveList(nodes.mIconKey, 0);
     }
@@ -450,11 +451,11 @@ int Vehicle::Render(int renderFlags, Renderer* renderer) {
                 DrawProjectedMarker(full.TransformPoint(mCarData->mCurrentWheelWorldPos[i]), surf, 0, 4);
             }
         }
-        if (mTechId >= gTechClassFirst[2] && mTechId < gTechClassFirstSemiTrailers) {
+        if (TechClassOfRecord(mTechId) == kTechClassTractors) {
             const Vector3 saddle = task->mPosMatrixA.TransformPoint(task->mBodyMatrixInv.TransformPoint(gTechData[mTechId].mLowSaddle));
             DrawProjectedMarker(full.TransformPoint(saddle), surf, 5, 4);
         }
-        if (mTechId >= gTechClassFirstSemiTrailers && mTechId < gTechClassFirstTrailers) {
+        if (TechClassOfRecord(mTechId) == kTechClassSemiTrailers) {
             const Vector3 saddle = task->mPosMatrixA.TransformPoint(task->mBodyMatrixInv.TransformPoint(gTechData[mTechId].mTopSaddle));
             DrawProjectedMarker(full.TransformPoint(saddle), surf, 6, 7);
         }

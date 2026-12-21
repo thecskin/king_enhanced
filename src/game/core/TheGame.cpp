@@ -62,6 +62,7 @@
 #include "game/vehicle/TrafficSettings.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleGlobals.h"
+#include "game/vehicle/VehicleList.h"
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/VehicleSpawn.h"        // CreateVehicle - ModuleRegistry::mLoadCb
 #include "game/vehicle/carv/Car_V.h"
@@ -1101,8 +1102,8 @@ static int SpawnWorldObjectByIdClass(TheGame* game, char* moduleName, char* cont
 
     const int32 copterId = id % VrStateObj::kIdClassStride + VrStateObj::kClassCopter * VrStateObj::kIdClassStride;
     int32 techId         = 0;
-    if (gTechClassFirst[5] < gTechDataCount) {
-        techId = gTechClassFirst[5];
+    if (const int32 firstCopter = FirstTechOfClass(kTechClassHelicopters); firstCopter >= 0) {
+        techId = firstCopter;
     }
 
     CopterStateRecord rec {};

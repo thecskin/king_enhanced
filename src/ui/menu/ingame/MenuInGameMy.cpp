@@ -16,6 +16,7 @@
 #include "game/vehicle/VehicleGlobals.h"
 #include "game/vehicle/VehicleList.h" // VehicleEnterNearMode
 #include "game/vehicle/carv/Car_V.h"
+#include "game/vehicle/tech/TechData.h"
 #include "game/vehicle/wear/VehicleStateRecord.h"
 #include "game/vrstate/ModuleRegistry.h"
 #include "game/vrstate/VrStateMod.h"
@@ -272,7 +273,7 @@ int MenuInGameMy::RenderMenu(GfxSurface* data) {
     // chan доступна, только если ни своя машина, ни машина выбранного не тягач и ни
     // у одного из двоих нет флага 0x4000
     const auto isTractor = [](int32 techIndex) {
-        return techIndex >= gTechClassFirstTractors && techIndex < gTechClassFirstSemiTrailers;
+        return TechClassOfRecord(techIndex) == kTechClassTractors;
     };
     if (!isTractor(pd.mTractorTechIndex)) {
         if (selected == gPlayersPool.end()) {

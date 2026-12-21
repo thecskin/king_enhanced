@@ -8,6 +8,7 @@
 #include "game/tasks/TaskTvCamera.h"
 #include "game/tasks/viewer/Viewer.h"
 #include "game/vehicle/Vehicle.h"
+#include "game/vehicle/VehicleList.h"
 #include "game/vehicle/carv/Car_V.h"
 #include "game/vehicle/tech/TechDataLoader.h"
 #include "game/world/Room.h"
@@ -106,7 +107,7 @@ bool Mirrors::PrepareView(MirrorFrame* frame) {
         }
         Vehicle* const vehicle    = viewer->mAttachedVehicle;
         const CarVBase* const car = vehicle->mCarData;
-        if (car && car->mTechId >= gTechClassFirst[0] && car->mTechId < gTechClassFirst[1]) {
+        if (car && TechClassOfRecord(car->mTechId) == kTechClassCars) {
             isCar               = 1;
             const Vector3 left  = GetMirrorCameraPosForVehicle(vehicle, 0);
             const Vector3 right = GetMirrorCameraPosForVehicle(vehicle, 2);

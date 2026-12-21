@@ -78,7 +78,7 @@ int Vehicle::SetupMassData() {
 // 0x555FD0 - пересчёт загрузки кузова. Оба вызова квалифицированы: у тягача они должны
 // прийти в базовые тела, а не в его переопределения
 void Vehicle::UpdateCargoLoad(int32 mode) {
-    if (mTechId < gTechClassFirst[1] || mTechId >= gTechClassFirst[3]) {
+    if (const int32 techClass = TechClassOfRecord(mTechId); techClass != kTechClassLorries && techClass != kTechClassTractors) {
         return; // не грузовик
     }
     if (mode == 1) {
@@ -296,7 +296,7 @@ void Vehicle::makeVehI() {
 
     // Удвоение продольного полуразмера: короткий кузов, лёгкая машина или полуприцеп;
     // NaN тоже удваивает
-    if (!(y >= 3.0f) || !(task->mMass >= 2000.0f) || (mTechId >= gTechClassFirstSemiTrailers && mTechId < gTechClassFirstTrailers)) {
+    if (!(y >= 3.0f) || !(task->mMass >= 2000.0f) || TechClassOfRecord(mTechId) == kTechClassSemiTrailers) {
         y = y + y;
     }
 
@@ -543,7 +543,7 @@ void Vehicle::InitFromTechData() {
 
     // --- P14: карта колёс, точки подвески бокса, случайные фазы ---------------
     mDashRedlineRpm = gTechData[mTechId].mTachWithMaxPower;
-    if (mTechId >= gTechClassFirstSemiTrailers && mTechId < gTechClassFirstTrailers) {
+    if (TechClassOfRecord(mTechId) == kTechClassSemiTrailers) {
         mWheelIndexMap[0] = 2;
         mWheelIndexMap[1] = 2;
         mWheelIndexMap[2] = 0;

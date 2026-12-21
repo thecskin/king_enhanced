@@ -18,6 +18,7 @@
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleFrame.h"
 #include "game/vehicle/VehicleGlobals.h"
+#include "game/vehicle/VehicleList.h"
 #include "game/vehicle/VehicleNodes.h"
 #include "game/vehicle/VehicleRunTrace.h"
 #include "game/vehicle/carv/AbsSettings.h"
@@ -91,7 +92,7 @@ CarVBase::CarVBase(BlockBase* room, Matrix pose, int32 techId) {
     mWheelsCount = gTechData[mTechId].mNumWheels;
     // Полуприцепам добавляется колесо; варнинг срабатывает уже при 8 (валидном
     // максимуме для массивов [8]), а клампа нет: значение пишется как есть.
-    if (mTechId >= gTechClassFirstSemiTrailers && mTechId < gTechClassFirstTrailers) {
+    if (TechClassOfRecord(mTechId) == kTechClassSemiTrailers) {
         const int32 w = mWheelsCount + 1;
         mWheelsCount  = w;
         if (w >= 8) {
@@ -2293,7 +2294,7 @@ int CarVBase::ResolveWheelContacts(Matrix* pose) {
     uint8* b4    = mAirborneFlags;
     uint8* b8    = mAirborneFlags2;
     uint8 oddSideFlag;
-    if (mWheelsCount == 3 && mTechId >= gTechClassFirstSemiTrailers && mTechId < gTechClassFirstTrailers) {
+    if (mWheelsCount == 3 && TechClassOfRecord(mTechId) == kTechClassSemiTrailers) {
         b4[3]       = (flags[0] && flags[1]) ? 1 : 0;
         b4[1]       = (uint8)flags[2];
         b4[2]       = (flags[0] && flags[2]) ? 1 : 0;
