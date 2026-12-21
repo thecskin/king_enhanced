@@ -60,6 +60,11 @@ const char* SkipReason(const std::u16string& key) {
     if (key == u"VEHICLE.TECH" || EndsWith(key, u".TCH")) {
         return "данные машин из data/ не накладываются";
     }
+    // Код для king.exe оригинала (exe, библиотеки, ASI-плагины): Enhanced его не запускает.
+    // Такие файлы бывают у предметов Мастерской, рядом с данными
+    if (EndsWith(key, u".EXE") || EndsWith(key, u".DLL") || EndsWith(key, u".ASI")) {
+        return "код для king.exe оригинала не запускается";
+    }
     return nullptr;
 }
 
@@ -94,16 +99,27 @@ void ModManager::Load() {
     if (mMods.empty()) {
         return;
     }
-    ApplyLoadOrderFile();
+    InsertNewByPriority(ApplyLoadOrderFile());
+    // До ResolveOrder: выключенный правилом предмет не должен остаться в чьих-то requires
+    ApplyWorkshopRules();
     ResolveOrder();
     BuildOverlay();
     ReadLegacyLists();
 }
 
-// Папка мода: есть mod.json, data/ или список *.lst. Остальные папки в mods (например,
-// служебные папки архиваторов) модами не считаются
+static bool HasEntry(const std::string& directory, const char* name) {
+    return FilePath::FileExists((directory + "\\" + name).c_str());
+}
+
+// Предмет Мастерской: mod.cfg без mod.json и data/
+static bool IsWorkshopItem(const std::string& directory) {
+    return HasEntry(directory, WorkshopItem::kDescriptorName) && !HasEntry(directory, kManifestName) && !HasEntry(directory, kDataDirectory);
+}
+
+// Папка мода: есть mod.json, data/, mod.cfg предмета Мастерской или список *.lst. Остальные
+// папки в mods (например, служебные папки архиваторов) модами не считаются
 static bool LooksLikeMod(const std::string& directory) {
-    if (FilePath::FileExists((directory + "\\" + kManifestName).c_str()) || FilePath::FileExists((directory + "\\" + kDataDirectory).c_str())) {
+    if (HasEntry(directory, kManifestName) || HasEntry(directory, kDataDirectory) || HasEntry(directory, WorkshopItem::kDescriptorName)) {
         return true;
     }
     std::vector<std::string> paths;
@@ -121,16 +137,14 @@ void ModManager::Scan() {
         if (!LooksLikeMod(directory)) {
             continue;
         }
-        Mod mod;
-        mod.mId        = entry.mName;
-        mod.mDirectory = directory;
-        mod.mName      = FilePath::GameToUtf8(entry.mName);
+        Mod& mod = AddMod(entry.mName, directory);
         if (entry.mName.find('?') != std::string::npos) {
             mod.mError = "имя папки не записывается в кодировке игры (CP1251)";
+        } else if (IsWorkshopItem(directory)) {
+            ReadWorkshopItem(mod);
         } else {
             ReadManifest(mod);
         }
-        mMods.push_back(std::move(mod));
     }
 }
 
@@ -169,15 +183,40 @@ void ModManager::ReadManifest(Mod& mod) {
     }
 }
 
-// Порядок из файла, новые моды - в конце в порядке каталога
-void ModManager::ApplyLoadOrderFile() {
+ModManager::Mod& ModManager::AddMod(const std::string& id, const std::string& directory) {
+    Mod& mod       = mMods.emplace_back();
+    mod.mId        = id;
+    mod.mDirectory = directory;
+    mod.mDataRoot  = directory + "\\" + kDataDirectory;
+    mod.mName      = FilePath::GameToUtf8(id);
+    return mod;
+}
+
+// Предмет Мастерской: файлы игры лежат прямо в его папке, рядом с mod.cfg
+void ModManager::ReadWorkshopItem(Mod& mod) {
+    WorkshopItem& item = mod.mWorkshop.emplace();
+    mod.mDataRoot      = mod.mDirectory;
+    std::string text;
+    if (!FilePath::ReadAll((mod.mDirectory + "\\" + WorkshopItem::kDescriptorName).c_str(), text)) {
+        mod.mError = "mod.cfg не читается";
+        return;
+    }
+    item.Parse(text);
+    mod.mVersion = item.mVersion;
+    if (!item.mTitle.empty()) {
+        mod.mName = item.mTitle;
+    }
+}
+
+// Порядок из файла, новые моды - после них
+size_t ModManager::ApplyLoadOrderFile() {
     config::File file(kLoadOrderFile);
     if (!file.Load()) {
-        return;
+        return 0;
     }
     const config::Value* list = file.Root().Find("mods");
     if (!list || !list->IsArray()) {
-        return;
+        return 0;
     }
     std::vector<Mod> ordered;
     for (size_t i = 0; i < list->Size(); ++i) {
@@ -196,10 +235,27 @@ void ModManager::ApplyLoadOrderFile() {
         ordered.push_back(std::move(*it));
         mMods.erase(it);
     }
+    const size_t listed = ordered.size();
     for (Mod& rest : mMods) {
         ordered.push_back(std::move(rest));
     }
     mMods = std::move(ordered);
+    return listed;
+}
+
+// Новые моды (их нет в loadorder.json) встают по ~priority, как предметы накладывает
+// синхронизатор Steam: от большего к меньшему, файл предмета с меньшим приоритетом
+// побеждает. Новый мод встаёт перед первым предметом с меньшим приоритетом, иначе в конец;
+// у модов без mod.cfg приоритет 0, равные - в порядке каталога
+void ModManager::InsertNewByPriority(size_t listed) {
+    const auto priority = [](const Mod& mod) { return mod.mWorkshop ? mod.mWorkshop->mPriority : 0; };
+    std::vector<Mod> added(std::make_move_iterator(mMods.begin() + static_cast<std::ptrdiff_t>(listed)), std::make_move_iterator(mMods.end()));
+    mMods.resize(listed);
+    std::stable_sort(added.begin(), added.end(), [&](const Mod& a, const Mod& b) { return priority(a) > priority(b); });
+    for (Mod& mod : added) {
+        const auto lowerItem = std::find_if(mMods.begin(), mMods.end(), [&](const Mod& other) { return other.mWorkshop && priority(other) < priority(mod); });
+        mMods.insert(lowerItem, std::move(mod));
+    }
 }
 
 // Включённые моды без ошибок, у которых есть все requires; затем устойчивая
@@ -279,6 +335,34 @@ void ModManager::ResolveOrder() {
     }
 }
 
+// ~exclusive и ~conflicts предметов Мастерской в порядке игрока (между собой предметы и в
+// порядке загрузки идут так же: requires и loadAfter у них нет), как у синхронизатора Steam:
+// после исключительного предмета другие предметы не включаются, предмет, конфликтующий с
+// любым предметом раньше него, не включается. Правила действуют только между предметами:
+// синхронизатор знает только их, остальные моды расставляет игрок
+void ModManager::ApplyWorkshopRules() {
+    const auto lists = [](const Mod& mod, const Mod& other) {
+        const std::vector<std::string>& ids = mod.mWorkshop->mConflicts;
+        return std::any_of(ids.begin(), ids.end(), [&](const std::string& id) { return FilePath::PathKey(id) == FilePath::PathKey(other.mId); });
+    };
+    const Mod* exclusive = nullptr;
+    std::vector<const Mod*> earlier;
+    for (Mod& mod : mMods) {
+        if (!mod.mWorkshop || !mod.mEnabled || !mod.mError.empty()) {
+            continue;
+        }
+        const auto conflict = std::find_if(earlier.begin(), earlier.end(), [&](const Mod* other) { return lists(mod, *other) || lists(*other, mod); });
+        if (exclusive) {
+            mod.mError = "грузится после " + FilePath::GameToUtf8(exclusive->mId) + " с ~exclusive";
+        } else if (conflict != earlier.end()) {
+            mod.mError = "конфликтует с " + FilePath::GameToUtf8((*conflict)->mId) + " (~conflicts)";
+        } else if (mod.mWorkshop->mExclusive) {
+            exclusive = &mod;
+        }
+        earlier.push_back(&mod);
+    }
+}
+
 void ModManager::BuildOverlay() {
     struct Entry {
         std::string mGamePath;
@@ -288,18 +372,23 @@ void ModManager::BuildOverlay() {
     };
     std::map<std::u16string, Entry> files;
     for (int32 index : mLoadSequence) {
-        Mod& mod                  = mMods[index];
-        const std::string dataDir = mod.mDirectory + "\\" + kDataDirectory;
+        Mod& mod = mMods[index];
+        // Путь файла в отчёте - от папки mods
+        const std::string shownRoot = mod.mWorkshop ? mod.mId + "\\" : mod.mId + "\\" + kDataDirectory + "\\";
         std::vector<std::string> paths;
         std::vector<std::string> problems;
-        ListTree(dataDir, "", 0, paths, problems);
+        ListTree(mod.mDataRoot, "", 0, paths, problems);
         for (const std::string& problem : problems) {
-            mSkippedFiles.push_back(FilePath::GameToUtf8(mod.mId + "\\data\\") + problem);
+            mSkippedFiles.push_back(FilePath::GameToUtf8(shownRoot) + problem);
         }
         for (const std::string& path : paths) {
             const std::u16string key = FilePath::PathKey(path);
+            // Описание предмета Мастерской и его картинка - не файлы игры
+            if (mod.mWorkshop && (key == FilePath::PathKey(WorkshopItem::kDescriptorName) || key == FilePath::PathKey(mod.mWorkshop->mPreviewImage))) {
+                continue;
+            }
             if (const char* reason = SkipReason(key)) {
-                mSkippedFiles.push_back(FilePath::GameToUtf8(mod.mId + "\\data\\" + path) + ": " + reason);
+                mSkippedFiles.push_back(FilePath::GameToUtf8(shownRoot + path) + ": " + reason);
                 continue;
             }
             Entry& entry = files[key];
@@ -307,7 +396,7 @@ void ModManager::BuildOverlay() {
                 entry.mHidden.push_back(entry.mWinner);
             }
             entry.mGamePath = path;
-            entry.mSource   = dataDir + "\\" + path;
+            entry.mSource   = mod.mDataRoot + "\\" + path;
             entry.mWinner   = mod.mId;
             ++mod.mDataFiles;
         }

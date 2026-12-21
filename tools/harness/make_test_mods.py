@@ -21,6 +21,12 @@ make кладёт моды в <папка mods>, check проверяет стр
   bad-name       - data/Café.txt: имени нет в CP1251, файл пропускается
   __MACOSX       - служебная папка архиватора (файл "._x"): не мод
   legacy-list    - ещё broken.lst с записью на несуществующий модуль: запись пропускается
+  9000000001..7  - предметы Мастерской Steam (файлы прямо в папке, mod.cfg): 1 (~priority 5)
+                   записан в loadorder.json, новый 6 (10) встаёт перед ним, новый 2 (-1) - после
+                   и перекрывает WSTEST.TXT; ASI-плагин 6 не накладывается; 3 конфликтует с 1
+                   (~conflicts), 5 грузится после исключительного 4 (~exclusive), у 7 mod.cfg не
+                   читается - все три не включаются
+  needs-item     - requires предмета 3: не включается
 и mods/loadorder.json: original-menu, затем invert-menu (побеждает последний - фон
 инвертирован). Файлы игры не меняются.
 """
@@ -32,6 +38,7 @@ import importlib.util
 import json
 import pathlib
 import shutil
+import sys
 import wave
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -120,6 +127,23 @@ def write_mod(mods, mod_id, name, files, **manifest_keys):
     (root / "mod.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=4) + "\n", encoding="utf-8")
 
 
+def write_workshop_item(mods, item_id, files, priority, exclusive=False, conflicts=()):
+    """Предмет Мастерской Steam как его кладёт steamcmd: файлы игры прямо в папке, mod.cfg, картинка, .workshop_id"""
+    root = mods / item_id
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    for relative, content in files.items():
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        (root / relative).write_bytes(content)
+    (root / "preview.png").write_bytes(b"not a game file")
+    (root / ".workshop_id").write_text(item_id, encoding="utf-8")
+    cfg = [f"# harness {item_id}", f"setf ~title Мастерская {item_id}", "setf ~description {", "строка", "}",
+           "setf ~version 1.0", f"setf ~priority {priority}", f"setf ~exclusive {1 if exclusive else 0}",
+           "setf ~conflicts {" + " ".join(conflicts) + "}"]
+    (root / "mod.cfg").write_text("\n".join(cfg) + "\n", encoding="utf-8")
+
+
 # Строки журнала, которые даёт прогон с этими модами: (подстрока, нужна ли она)
 EXPECTED = [
     ("Mods: LOAD.RES - из invert-menu, перекрывает original-menu", True),
@@ -136,7 +160,16 @@ EXPECTED = [
     ("broken.lst: нет файла mods", True),
     ("nosuchmodule.b3d", True),
     ("__MACOSX", False),
-]
+    # Предметы Мастерской: новые моды встают по ~priority, меньший грузится позже и побеждает
+    # 1 уже в loadorder.json, новый 6 (приоритет 10) встаёт перед ним, новый 2 (-1) - после
+    ("Mods: WSTEST.TXT - из 9000000002, перекрывает 9000000006, 9000000001", True),
+    ("Mods: 9000000002 1.0 - файлов в data: 1", True),
+    ("Mods: пропущен 9000000006\\plugins\\x.asi: код для king.exe оригинала не запускается", True),
+    # Выключенный правилом предмет выключает и мод, которому он нужен
+    ("Mods: needs-item не включён: нет включённого мода 9000000003", True),
+    ("Mods: 9000000003 не включён: конфликтует с 9000000001 (~conflicts)", True),
+    ("Mods: 9000000005 не включён: грузится после 9000000004 с ~exclusive", True),
+] + ([("Mods: 9000000007 не включён: mod.cfg не читается", True)] if sys.platform != "win32" else [])
 IN_GAME_EXPECTED = "Mods: из списков *.lst - модулей 1, ресурсов 1, звуков 1"
 
 
@@ -169,11 +202,21 @@ def make(game_dir, mods_dir):
     write_mod(mods_dir, "after-b", "Круг loadAfter B", {}, loadAfter=["after-a"])
     write_mod(mods_dir, "future-api", "Мод для новой игры", {}, api=99)
     write_mod(mods_dir, "bad-name", "Имя вне CP1251", {"Café.txt": b"x"})
+    write_workshop_item(mods_dir, "9000000001", {"WSTEST.TXT": b"high"}, 5)
+    write_workshop_item(mods_dir, "9000000002", {"WSTEST.TXT": b"low"}, -1)
+    write_workshop_item(mods_dir, "9000000003", {"WSCONFLICT.TXT": b"x"}, 3, conflicts=("9000000001",))
+    write_workshop_item(mods_dir, "9000000004", {"WSEXCL.TXT": b"x"}, -100, exclusive=True)
+    write_workshop_item(mods_dir, "9000000005", {"WSAFTER.TXT": b"x"}, -200)
+    write_workshop_item(mods_dir, "9000000006", {"WSTEST.TXT": b"top", "plugins/x.asi": b"MZ"}, 10)
+    write_workshop_item(mods_dir, "9000000007", {}, 0)
+    # Без права на чтение; на Windows chmod чтение не запрещает - там строки проверки нет
+    (mods_dir / "9000000007" / "mod.cfg").chmod(0)
+    write_mod(mods_dir, "needs-item", "Нужен предмет 3", {}, requires=["9000000003"])
     junk = mods_dir / "__MACOSX"
     junk.mkdir(exist_ok=True)
     (junk / "._x").write_bytes(b"x")
     order = {"mods": [{"id": "original-menu", "enabled": True}, {"id": "invert-menu", "enabled": True}, {"id": "player-state", "enabled": True},
-                      {"id": "legacy-list", "enabled": True}]}
+                      {"id": "legacy-list", "enabled": True}, {"id": "9000000001", "enabled": True}]}
     (mods_dir / "loadorder.json").write_text(json.dumps(order, indent=4) + "\n", encoding="utf-8")
 
 

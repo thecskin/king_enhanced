@@ -1,7 +1,9 @@
 #pragma once
 #include "core/common.h"
 #include "modding/LegacyLists.h"
+#include "modding/WorkshopItem.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,7 +19,10 @@ public:
     struct Mod {
         std::string mId;        // имя папки в mods, кодировка игры
         std::string mDirectory; // "mods\<id>", кодировка игры
-        std::string mName;      // из mod.json, UTF-8; без mod.json - mId
+        // Корень файлов поверх игры: "<mDirectory>\data" или, у предмета Мастерской, сама папка
+        std::string mDataRoot;
+        std::optional<WorkshopItem> mWorkshop; // папка - предмет Мастерской Steam (mod.cfg)
+        std::string mName;                     // из mod.json, UTF-8; без mod.json - mId
         std::string mVersion;
         std::string mAuthor;
         std::vector<std::string> mRequires;  // id модов, без которых этот не включается
@@ -26,7 +31,7 @@ public:
         bool mEnabled {true};                // выбор игрока
         bool mActive {};                     // включён и прошёл проверки
         std::string mError;                  // почему не включился, UTF-8
-        int32 mDataFiles {};                 // файлов в data/
+        int32 mDataFiles {};                 // файлов поверх игры
     };
 
     // Файл игры, который заменили два мода или больше: побеждает последний по порядку
@@ -57,8 +62,13 @@ public:
 
 private:
     void Scan();
+    Mod& AddMod(const std::string& id, const std::string& directory);
     void ReadManifest(Mod& mod);
-    void ApplyLoadOrderFile();
+    void ReadWorkshopItem(Mod& mod);
+    // Число модов из файла: они встают первыми в его порядке
+    size_t ApplyLoadOrderFile();
+    void InsertNewByPriority(size_t listed);
+    void ApplyWorkshopRules();
     void ResolveOrder();
     void BuildOverlay();
     void ReadLegacyLists();
