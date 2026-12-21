@@ -5,6 +5,7 @@
 #include "game/economy/VehicleOrders.h"
 #include "game/tasks/viewer/Viewer.h"
 #include "game/vehicle/Vehicle.h"
+#include "game/vehicle/VehicleList.h"
 #include "game/vehicle/carv/Car_V.h"
 #include "game/vehicle/tech/TechDataLoader.h"
 #include "graphics/GfxSurface.h"
@@ -148,10 +149,9 @@ void DrawVehicleStatusHud(GfxSurface* surface, int x, int y, int serviceMode) {
 
     CarVBase* const car = gViewerInstance->mAttachedVehicle->mCarData;
 
-    // Техкласс [gTechClassFirst[0], gTechClassFirst[1]) = CARS -> легковая
-    // раскладка; всё остальное (в т.ч. techId < CARS) - грузовая.
+    // Техкласс CARS - легковая раскладка, всё остальное - грузовая
     const int techId           = car->mTechId;
-    const bool isCar           = techId >= gTechClassFirst[0] && techId < gTechClassFirst[1];
+    const bool isCar           = TechClassOfRecord(techId) == kTechClassCars;
     const StatusLayout& layout = isCar ? kCarLayout : kTruckLayout;
 
     MenuInGameMy* const my = gMenuInGameMy;

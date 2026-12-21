@@ -159,24 +159,23 @@ int VehicleEnterNearMode(Vehicle* veh, PlayerId playerId, uint32* flags, int upd
     return (int)task->SetBoxMode(MovingBox::kBoxDetailBox);
 }
 
-// 0x5426F0 - класс техники по индексу записи: (id >= count) ? 0 : 5.
+// 0x5426F0 - класс техники записи (секция класса в .tch); индекс вне таблицы - CARS.
+// Класс берётся из записи, а не из её места в таблице: запись, добавленная после всех
+// классов, остаётся своего класса
 int32 TechClassOfRecord(int32 techId) {
-    if (techId < gTechClassFirst[kTechClassLorries]) {
+    if (techId < 0 || techId >= gTechDataCount) {
         return kTechClassCars;
     }
-    if (techId < gTechClassFirst[kTechClassTractors]) {
-        return kTechClassLorries;
+    return gTechData[techId].mTechClass;
+}
+
+int32 FirstTechOfClass(int32 techClass) {
+    for (int32 techId = 0; techId < gTechDataCount; ++techId) {
+        if (gTechData[techId].mTechClass == techClass) {
+            return techId;
+        }
     }
-    if (techId < gTechClassFirst[kTechClassSemiTrailers]) {
-        return kTechClassTractors;
-    }
-    if (techId < gTechClassFirst[kTechClassTrailers]) {
-        return kTechClassSemiTrailers;
-    }
-    if (techId < gTechClassFirst[kTechClassHelicopters]) {
-        return kTechClassTrailers;
-    }
-    return (techId >= gTechClassFirst[6]) ? kTechClassCars : kTechClassHelicopters;
+    return -1;
 }
 
 // 0x6962EC - id игрока, чью машину подсистема считает "своей": при совпадении
@@ -303,9 +302,9 @@ Vehicle* CreateVehicleByTechClass(TheGame* game, Car_V* cv, PlayerId playerId) {
     // если бы дошли до фабрики).
     Vehicle* veh;
     const int32 techId = cv->mTechId;
-    if (techId >= gTechClassFirst[2] && techId < gTechClassFirst[3]) {
+    if (TechClassOfRecord(techId) == kTechClassTractors) {
         veh = new Tractor(game, cv, playerId);
-    } else if (techId >= gTechClassFirst[0] && techId < gTechClassFirst[1]) {
+    } else if (TechClassOfRecord(techId) == kTechClassCars) {
         veh = new PassCar(game, cv, playerId);
     } else {
         veh = new Truck(game, cv, playerId);

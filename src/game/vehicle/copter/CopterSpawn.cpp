@@ -14,6 +14,7 @@
 #include "game/tasks/Task.h"
 #include "game/vehicle/Vehicle.h"
 #include "game/vehicle/VehicleGlobals.h"
+#include "game/vehicle/VehicleList.h"
 #include "game/vehicle/copter/VehicleCopterData.h"
 #include "game/vehicle/tech/TechDataLoader.h"
 #include "game/vrstate/ModuleRegistry.h"
@@ -53,8 +54,8 @@ void AddHelicopter(TheGame* game, const char* roomName, const char* moduleName, 
     // Класс HELICOPTERS берётся, только если он непуст; в поставке он пуст, и
     // запись заводится с techId 0.
     int32 techId = 0;
-    if (gTechClassFirst[5] < gTechDataCount) {
-        techId = gTechClassFirst[5];
+    if (const int32 firstCopter = FirstTechOfClass(kTechClassHelicopters); firstCopter >= 0) {
+        techId = firstCopter;
     }
 
     CopterStateRecord rec;

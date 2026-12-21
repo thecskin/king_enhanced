@@ -19,9 +19,11 @@ Vehicle* FindVehicleByTask(MovingBox* task);
 // иначе nullptr; без проверки по списку машин
 Vehicle* VehicleFromContactItem(MovingItem* item);
 
-// 0x5426F0 - класс техники по индексу записи: 0 CARS, 1 LORRIES, 2 TRACTORS,
-// 3 SEMI-TRAILERS, 4 TRAILERS, 5 HELICOPTERS (индекс за пределами gTechDataCountCopy -> 0)
+// 0x5426F0 - класс техники записи: 0 CARS, 1 LORRIES, 2 TRACTORS, 3 SEMI-TRAILERS,
+// 4 TRAILERS, 5 HELICOPTERS (индекс вне таблицы -> 0)
 int32 TechClassOfRecord(int32 techId);
+// Первая запись класса, -1 - записей этого класса нет
+int32 FirstTechOfClass(int32 techClass);
 
 // 0x4CF3A0 - пост-регистрация машины: зовут все конечные ctor подтипов сразу за записью
 // своих vptr. 0x4CF540 - зеркальная дерегистрация в dtor Truck/PassCar/Tractor

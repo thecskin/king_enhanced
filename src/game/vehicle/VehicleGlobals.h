@@ -168,13 +168,9 @@ inline Vector3 gDefaultGravity = {0.0f, 0.0f, -9.80000019f};
 inline Vector3 gUnitVector = {1.0f, 1.0f, 1.0f};
 
 // Границы классов техники в gTechData (индекс первой записи класса).
-// Полуприцепы - полуинтервал [gTechClassFirstSemiTrailers, gTechClassFirstTrailers).
-inline int& gTechClassFirstSemiTrailers = gTechClassFirst[3]; // 0x6CE35C
 
 // 0x6CE358 - тягачи: [gTechClassFirstTractors, gTechClassFirstSemiTrailers)
 inline int& gTechClassFirstTractors = gTechClassFirst[2];
-
-inline int& gTechClassFirstTrailers = gTechClassFirst[4]; // 0x6CE360
 
 // Нормировки скорости демпфера подвески: v/gSuspDampVelRef - аргумент веток
 // сжатия, v/gSuspReboundVelRef*mSuspDampC - сила ветки отбоя.

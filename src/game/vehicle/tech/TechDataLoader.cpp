@@ -1028,9 +1028,9 @@ int ReadTch(char* tchFile, int flag) {
             td.mBoundMin.y     = minY;
             td.mBoundMin.z     = minZ;
 
-            // Кузов/груз: у легковых (полуинтервал [CARS, LORRIES)) параметры
-            // выводятся из геометрии, у остальных читаются из файла.
-            if (index >= gTechClassFirst[0] && index < gTechClassFirst[1]) {
+            // Кузов/груз: у легковых параметры выводятся из геометрии, у остальных
+            // читаются из файла.
+            if (td.mTechClass == kTechClassCars) {
                 IniGetFloat(section, "cargo_and_body_pick_load", 400.0, &td.mCargoPickLoad, fileName);
                 td.mCargoBottomCenter = td.mMatrix.pos;
                 td.mBodyMass          = static_cast<float>(static_cast<double>(td.mMass) * 0.001f);
