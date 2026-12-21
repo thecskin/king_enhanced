@@ -14,7 +14,7 @@ King of the Road: Enhanced - обновлённая King of the Road (Дальн
 | `src/game` | игра: ядро и задачи, мир, машины и физика, AI, экономика, эффекты |
 | `src/ui` | меню, приборы, спрайты, шрифты |
 | `src/net` | сетевая игра на ENet |
-| `src/modding` | моды: папка mods, порядок загрузки, наложение файлов |
+| `src/modding` | моды: папка mods, порядок загрузки, наложение файлов, нативные плагины |
 | `src/debug` | debug UI на Dear ImGui |
 | `src/test/harness` | test harness (только в сборке с `KING_TEST_HARNESS`) |
 | `src/third_party` | сторонние библиотеки, не править |

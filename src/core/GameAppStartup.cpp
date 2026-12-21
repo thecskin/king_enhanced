@@ -23,6 +23,7 @@
 #include "io/GameFile.h"
 #include "io/Ini.h"
 #include "modding/ModManager.h"
+#include "modding/NativePlugins.h"
 #include "platform/Platform.h"
 #include "platform/Window.h"
 #include "platform/steam/Steam.h"
@@ -517,6 +518,7 @@ int GameMain(const char* commandLine) {
 
     int32 exitCode = -1;
     if (app->Init()) {
+        gNativePlugins.Load();
         // Пока очередь событий пуста, гонятся кадры
         int32 idleCount = 0;
         for (;;) {
@@ -532,6 +534,7 @@ int GameMain(const char* commandLine) {
         }
     }
 
+    gNativePlugins.Shutdown();
     app->DestroyGameLevel();
     steam::Shutdown();
     return exitCode;

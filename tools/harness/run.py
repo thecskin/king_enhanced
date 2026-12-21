@@ -168,8 +168,9 @@ def run(args):
     lines = open(log, encoding='utf-8', errors='replace').read().splitlines() if os.path.exists(log) else []
     if failure is None and code != 0:
         failure = 'exit code %s' % code
-    if failure is None and not any(line.endswith(' quit') for line in lines):
-        failure = 'no quit in harness.log'
+    # quit - команда сценария, exit - игра вышла сама (кнопкой "Выход")
+    if failure is None and not any(line.endswith((' quit', ' exit')) for line in lines):
+        failure = 'no quit or exit in harness.log'
     if failure:
         with open(os.path.join(out, 'FAILED'), 'w') as f:
             f.write(failure + '\n')

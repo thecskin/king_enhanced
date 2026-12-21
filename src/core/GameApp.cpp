@@ -45,6 +45,7 @@
 #include "io/FilePath.h"
 #include "io/GameFile.h"
 #include "io/Joystick.h"
+#include "modding/NativePlugins.h"
 #include "net/NetSession.h"
 #include "platform/Events.h"
 #include "platform/Platform.h"
@@ -245,6 +246,8 @@ int GameApp::OnIdle(int32 /*idleCount*/) {
     ApplyGraphicsSettingsChanges();
     ProcessFrame();
     if (mExitRequested != 0) {
+        // Плагины узнают о выходе, пока игра и окно ещё живы
+        gNativePlugins.Shutdown();
         DestroyScreenElements();
         platform::DestroyMainWindow();
         return 1;
@@ -433,6 +436,9 @@ void GameApp::Draw2D() {
 void GameApp::DrawFrameOverlays() {
     DrawDebugInfo(this);
     DrawFpsCounter(this);
+    if (mRootScreen) {
+        gNativePlugins.EmitHud(mRootScreen->pGraphicsData, mMenuFont);
+    }
     DrawPauseOverlay();
 
     // Первые два тика сессии экран заливается индексом палитры 0: мир ещё не построен
@@ -859,6 +865,7 @@ static void CheckCheatCodeChar(char key) {
 // новый файл реплея, в сетевой игре слот 35
 void GameApp::ProcessFrame() {
     DrawFrame();
+    gNativePlugins.Emit(KE_EVENT_FRAME, nullptr);
     DebugUiRunRequests();
     if (gPendingMovieRequest) {
         PlayMovie("\\trirr.bne", MoviePlayer::kModeGameOver);
@@ -934,6 +941,12 @@ void GameApp::WriteRequestedPhoto() {
 // 0x5E1F60 - вне паузы отдать событие экрану mInputScreen: клавиатурное при protectinput -
 // слотом 14, остальное - слотом 13
 void GameApp::DispatchKeyEvent(ControllerData* event) {
+    if (event->id == platform::kEvKeyDown || event->id == platform::kEvKeyUp) {
+        KeKeyEvent key {event->id == platform::kEvKeyDown, event->keyPressed};
+        if (gNativePlugins.Emit(KE_EVENT_KEY, &key)) {
+            return;
+        }
+    }
     if (mProtectInput && event->id == platform::kEvKeyDown) {
         if (!mGamePause) {
             mInputScreen->Draw(event);

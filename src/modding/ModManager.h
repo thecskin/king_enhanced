@@ -13,6 +13,8 @@ class ModManager {
 public:
     // Версия описания мода (ключ "api" в mod.json): мод с большей версией не включается
     static constexpr int32 kApiVersion = 1;
+    // Папка нативных плагинов в папке мода
+    static constexpr const char* kPluginsDirectory = "plugins";
 
     struct Mod {
         std::string mId;        // имя папки в mods, кодировка игры
@@ -43,6 +45,9 @@ public:
     const std::vector<Conflict>& GetConflicts() const { return mConflicts; }
     // Файлы data/, которые не накладываются, с причиной (UTF-8)
     const std::vector<std::string>& GetSkippedFiles() const { return mSkippedFiles; }
+
+    // Включённые моды в порядке загрузки
+    std::vector<const Mod*> GetLoadedMods() const;
 
     // Списки *.lst включённых модов (формат KoTR_ResourceLoader), в порядке загрузки
     const LegacyLists& GetLegacyLists() const { return mLegacyLists; }

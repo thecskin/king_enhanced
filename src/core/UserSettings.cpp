@@ -12,6 +12,7 @@ EffectsUserSettings& gEffectsUserSettings       = gUserSettings.effects;
 HudSettings& gHudSettings                       = gUserSettings.hud;
 ControlsSettings& gControlsSettings             = gUserSettings.controls;
 NetSettings& gNetSettings                       = gUserSettings.net;
+ModsSettings& gModsSettings                     = gUserSettings.mods;
 
 UserSettings UserSettings::MakeBaseline() const {
     UserSettings base;
