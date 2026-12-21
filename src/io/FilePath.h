@@ -24,8 +24,9 @@ extern bool gForceCaseResolve;
 // убираются, ".." остаётся как есть
 std::string NormalizePath(const char* path);
 
-// Путь с регистром имён как на диске. Ненайденный компонент и всё после него
-// остаются как заданы - так собирается путь для создаваемого файла.
+// Путь с регистром имён как на диске; путь, перекрытый модом (SetModOverlay), - файл
+// мода. Ненайденный компонент и всё после него остаются как заданы - так собирается
+// путь для создаваемого файла.
 std::string ResolvePath(const char* path);
 
 // CP1251 <-> UTF-8 для имён на POSIX; непредставимые в CP1251 символы -> '?'
@@ -33,6 +34,8 @@ std::string GameToUtf8(const std::string& text);
 std::string Utf8ToGame(const std::string& text);
 
 FILE* OpenFile(const char* path, const char* mode);
+// Весь файл в text (дописывается). false - файл не открылся
+bool ReadAll(const char* path, std::string& text);
 bool FileExists(const char* path);
 // При отказе выходы не трогаются; любой из указателей может быть nullptr
 bool GetFileInfo(const char* path, int64* size, int64* modifyTime);
@@ -53,5 +56,22 @@ std::vector<FileEntry> ListFiles(const char* directory, const char* wildcard);
 // Сброс кэша каталогов после создания, удаления или переименования файла в
 // обход этого модуля
 void InvalidateCache();
+
+// Файлы модов поверх каталога игры: путь, который перекрывает мод, - это файл мода для
+// чтения, записи, ResolvePath и переименования на его место, поэтому то, что игра пишет
+// в такой файл, она потом и читает. Удалить файл мода или переименовать его в другое имя
+// нельзя (RemoveFile и RenameFile возвращают false). Путь игры - относительно текущего каталога
+// или абсолютный внутри него, в кодировке игры, с '\' или '/', в любом регистре; ".." и
+// пути вне каталога игры мимо наложения. Задаётся один раз при старте, до первого чтения
+// данных и до потоков загрузки, дальше не меняется
+struct OverlayFile {
+    std::string mGamePath;
+    std::string mSourcePath; // файл мода, в кодировке игры
+};
+void SetModOverlay(const std::vector<OverlayFile>& files);
+
+// Ключ сравнения относительного пути игры так, как его сравнивает поиск файлов: без
+// учёта регистра, '\' и '/' одинаковы, сегменты "." убраны
+std::u16string PathKey(const std::string& gamePath);
 
 } // namespace FilePath
