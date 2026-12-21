@@ -78,20 +78,6 @@ Json ToJson(const Value& value) {
     }
 }
 
-bool ReadText(const std::string& path, std::string& text) {
-    FILE* const file = FilePath::OpenFile(path.c_str(), "rb");
-    if (!file) {
-        return false;
-    }
-    char buffer[4096];
-    size_t read = 0;
-    while ((read = fread(buffer, 1, sizeof(buffer), file)) > 0) {
-        text.append(buffer, read);
-    }
-    fclose(file);
-    return true;
-}
-
 // Все каталоги пути, кроме последнего компонента
 void MakeParentDirectories(const std::string& path) {
     for (size_t i = 0; i < path.size(); ++i) {
@@ -106,6 +92,20 @@ void MakeParentDirectories(const std::string& path) {
 
 } // namespace
 
+bool ParseObject(const std::string& text, Value& root, std::string& error) {
+    try {
+        const Json json = Json::parse(text, nullptr, true, true);
+        if (json.is_object()) {
+            root = FromJson(json);
+            return true;
+        }
+        error = "корень - не объект";
+    } catch (const Json::exception& e) {
+        error = e.what();
+    }
+    return false;
+}
+
 bool File::Exists() const {
     return FilePath::FileExists(mPath.c_str());
 }
@@ -114,7 +114,7 @@ bool File::Load() {
     mRoot         = Value::MakeObject();
     mWriteBlocked = false;
     std::string text;
-    if (!ReadText(mPath, text)) {
+    if (!FilePath::ReadAll(mPath.c_str(), text)) {
         if (!Exists()) {
             return true;
         }
@@ -123,15 +123,8 @@ bool File::Load() {
         return false;
     }
     std::string error;
-    try {
-        const Json json = Json::parse(text, nullptr, true, true);
-        if (json.is_object()) {
-            mRoot = FromJson(json);
-            return true;
-        }
-        error = "корень - не объект";
-    } catch (const Json::exception& e) {
-        error = e.what();
+    if (ParseObject(text, mRoot, error)) {
+        return true;
     }
     // Непрочитанный файл откладывается: следующая запись иначе стёрла бы его целиком
     const std::string broken = mPath + ".bad";

@@ -109,6 +109,18 @@ python tools/harness/run.py --name ui_menus --script tools/harness/scenarios/men
 компьютером можно работать, и несколько прогонов могут идти одновременно (каждый -
 в свою папку).
 
+Папку `mods` ([docs/modding.md](../../docs/modding.md)) проверяют на копии папки игры:
+`make_test_mods.py make` собирает из файлов игры тестовые моды (перечень - в начале
+скрипта): замену фона главного меню и конфликт по ней, пропускаемые файлы, порядок и
+зависимости, список KoTR_ResourceLoader. `make_test_mods.py check` сверяет строки `Mods:`
+журнала прогона с ожидаемыми; `--in-game` - для прогона, дошедшего до игры.
+
+```bash
+python tools/harness/make_test_mods.py make "$KING_GAME_DIR" /path/to/game-copy/mods
+python tools/harness/run.py --name mods_tour --script tools/harness/scenarios/tour.txt --game-dir /path/to/game-copy
+python tools/harness/make_test_mods.py check build-harness/runs/mods_tour --in-game
+```
+
 ## Сценарий
 
 Строка: `[g]<кадр> <команда> [аргумент]`, `#` - комментарий. Кадр без `g` считается от
