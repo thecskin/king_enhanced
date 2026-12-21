@@ -222,6 +222,8 @@ if (IOS)
 endif()
 
 target_link_libraries(king PRIVATE SDL3::SDL3-static freetype)
+# dladdr - начало образа игры для адресов king.symbols
+target_link_libraries(king PRIVATE ${CMAKE_DL_LIBS})
 if (king_have_libavcodec)
     target_include_directories(king SYSTEM AFTER PRIVATE ${KING_AVCODEC_INCLUDE_DIR})
     target_compile_definitions(king PRIVATE KING_HAVE_LIBAVCODEC)
@@ -309,3 +311,34 @@ set_property(
   TARGET king
   PROPERTY VS_DEBUGGER_WORKING_DIRECTORY
   "${KING_GAME_DIR}")
+
+# Адреса функций по именам для нативных плагинов: <имя exe>.symbols рядом с exe, выкладывается
+# вместе с ним. Пишет tools/modding/gen_symbols.py после сборки, если есть Python 3; MSVC для
+# него пишет карту /MAP в папку сборки. На Android игра - библиотека в пакете, файла имён у неё
+# нет; на iOS плагины не загружаются
+find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
+option(KING_SYMBOLS "Write <exe>.symbols for native plugins (needs Python 3)" ${Python3_Interpreter_FOUND})
+if (KING_SYMBOLS AND NOT IOS AND NOT ANDROID)
+    get_target_property(king_output_name king OUTPUT_NAME)
+    if (NOT king_output_name)
+        set(king_output_name king)
+    endif()
+    set(king_symbols_args --src "${CMAKE_CURRENT_SOURCE_DIR}/src" -o "$<TARGET_FILE_DIR:king>/${king_output_name}.symbols")
+    if (UNIX AND NOT APPLE)
+        # Отметка сборки ELF для файла имён (lld без флага её не пишет)
+        target_link_options(king PRIVATE "-Wl,--build-id")
+    endif()
+    if (MSVC)
+        set(king_map "${CMAKE_CURRENT_BINARY_DIR}/${king_output_name}.map")
+        target_link_options(king PRIVATE "/MAP:${king_map}")
+        list(APPEND king_symbols_args --map "${king_map}")
+        get_filename_component(king_linker_dir "${CMAKE_LINKER}" DIRECTORY)
+        find_program(KING_UNDNAME undname HINTS "${king_linker_dir}")
+        if (KING_UNDNAME)
+            list(APPEND king_symbols_args --undname "${KING_UNDNAME}")
+        endif()
+    endif()
+    add_custom_command(TARGET king POST_BUILD
+                       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/modding/gen_symbols.py" "$<TARGET_FILE:king>" ${king_symbols_args}
+                       VERBATIM)
+endif()

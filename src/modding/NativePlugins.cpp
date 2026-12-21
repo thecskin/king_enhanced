@@ -6,6 +6,7 @@
 #include "io/FilePath.h"
 #include "modding/ModManager.h"
 #include "modding/ModsSettings.h"
+#include "modding/Symbols.h"
 #include "platform/Platform.h"
 #include "ui/Font.h"
 
@@ -28,7 +29,7 @@ struct KeDrawContext {
 
 // Таблица - формат для плагинов: поля только добавляются в конец
 static_assert(offsetof(KeApi, version) == 0 && offsetof(KeApi, size) == 4, "заголовок KeApi");
-static_assert(offsetof(KeApi, log) == 8 && offsetof(KeApi, game_version) == 8 + 6 * sizeof(void*), "порядок функций KeApi");
+static_assert(offsetof(KeApi, log) == 8 && offsetof(KeApi, game_version) == 8 + 6 * sizeof(void*) && offsetof(KeApi, find_original) == 8 + 8 * sizeof(void*), "порядок функций KeApi");
 static_assert(sizeof(KeKeyEvent) == 8, "KeKeyEvent");
 
 NativePlugins gNativePlugins;
@@ -108,6 +109,14 @@ const char* KE_CALL NativePlugins::ApiGameVersion() {
     return kGameVersion;
 }
 
+const void* KE_CALL NativePlugins::ApiFind(const char* name) {
+    return name ? gSymbols.Find(name) : nullptr;
+}
+
+const void* KE_CALL NativePlugins::ApiFindOriginal(uint32_t original) {
+    return gSymbols.FindOriginal(original);
+}
+
 void NativePlugins::Load() {
     if (!kPlatformDirectory) {
         return;
@@ -148,7 +157,7 @@ void NativePlugins::LoadFile(const std::string& modId, const std::string& modDir
     } else if (!main) {
         plugin.mError = "нет функции " KE_MOD_MAIN_NAME;
     } else {
-        static const KeApi kApi    = {KE_MOD_API_VERSION, sizeof(KeApi), &ApiLog, &ApiModPath, &ApiOn, &ApiDrawText, &ApiTextWidth, &ApiFrameSize, &ApiGameVersion};
+        static const KeApi kApi    = {KE_MOD_API_VERSION, sizeof(KeApi), &ApiLog, &ApiModPath, &ApiOn, &ApiDrawText, &ApiTextWidth, &ApiFrameSize, &ApiGameVersion, &ApiFind, &ApiFindOriginal};
         const std::string fileName = fileUtf8.substr(fileUtf8.find_last_of("\\/") + 1);
         KeMod* const mod           = mMods.emplace_back(std::make_unique<KeMod>(KeMod {modId, FilePath::GameToUtf8(modId) + "/" + fileName, FilePath::AbsolutePathUtf8(modDir.c_str())})).get();
         if (const int32_t result = main(&kApi, mod); result != 0) {

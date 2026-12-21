@@ -10,14 +10,18 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <dlfcn.h>
 #include <pthread.h>
 #include <sys/time.h>
 #include <unistd.h>
 
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
+#include <mach-o/loader.h>
 #include <pthread/qos.h>
 #else
+#include <elf.h>
+#include <link.h>
 #include <sys/resource.h>
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -50,6 +54,77 @@ const char* ExecutablePath() {
 #endif
     }
     return path;
+}
+
+const void* ExecutableImageBase() {
+    Dl_info info {};
+    // Функция этого образа: dladdr находит образ, в котором она лежит
+    return dladdr(reinterpret_cast<const void*>(&ExecutableImageBase), &info) ? info.dli_fbase : nullptr;
+}
+
+namespace {
+
+std::string Hex(const uint8* bytes, size_t count) {
+    static const char kDigits[] = "0123456789abcdef";
+    std::string text;
+    for (size_t i = 0; i < count; ++i) {
+        text += kDigits[bytes[i] >> 4];
+        text += kDigits[bytes[i] & 15];
+    }
+    return text;
+}
+
+} // namespace
+
+std::string ExecutableImageId() {
+    const uint8* const base = static_cast<const uint8*>(ExecutableImageBase());
+    if (!base) {
+        return {};
+    }
+#ifdef __APPLE__
+    // Загрузочные команды идут за заголовком mach_header_64 (32 байта)
+    const mach_header_64* const header = reinterpret_cast<const mach_header_64*>(base);
+    const uint8* command               = base + sizeof(mach_header_64);
+    for (uint32 i = 0; i < header->ncmds; ++i) {
+        const load_command* const load = reinterpret_cast<const load_command*>(command);
+        if (load->cmd == LC_UUID) {
+            return Hex(reinterpret_cast<const uuid_command*>(load)->uuid, 16);
+        }
+        command += load->cmdsize;
+    }
+    return {};
+#else
+    // Заметка NT_GNU_BUILD_ID в сегменте PT_NOTE; адреса сегментов - от первого PT_LOAD
+    const ElfW(Ehdr)* const header = reinterpret_cast<const ElfW(Ehdr)*>(base);
+    const ElfW(Phdr)* const phdrs  = reinterpret_cast<const ElfW(Phdr)*>(base + header->e_phoff);
+    ElfW(Addr) firstLoad           = 0;
+    for (int32 i = 0; i < header->e_phnum; ++i) {
+        if (phdrs[i].p_type == PT_LOAD) {
+            firstLoad = phdrs[i].p_vaddr;
+            break;
+        }
+    }
+    for (int32 i = 0; i < header->e_phnum; ++i) {
+        if (phdrs[i].p_type != PT_NOTE) {
+            continue;
+        }
+        const uint8* note      = base + (phdrs[i].p_vaddr - firstLoad);
+        const uint8* const end = note + phdrs[i].p_memsz;
+        while (note + sizeof(ElfW(Nhdr)) <= end) {
+            const ElfW(Nhdr)* const nhdr = reinterpret_cast<const ElfW(Nhdr)*>(note);
+            const uint8* const name      = note + sizeof(ElfW(Nhdr));
+            const uint8* const desc      = name + ((nhdr->n_namesz + 3) & ~3u);
+            if (desc + nhdr->n_descsz > end) {
+                break;
+            }
+            if (nhdr->n_type == NT_GNU_BUILD_ID && nhdr->n_namesz == 4 && memcmp(name, "GNU", 4) == 0) {
+                return Hex(desc, nhdr->n_descsz);
+            }
+            note = desc + ((nhdr->n_descsz + 3) & ~3u);
+        }
+    }
+    return {};
+#endif
 }
 
 uint32 ProcessId() {

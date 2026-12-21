@@ -2,6 +2,7 @@
 
 #include <Windows.h>
 #include <csignal>
+#include <cstdio>
 
 // Системные окна (сообщения SDL) в оформлении темы Windows
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -20,6 +21,19 @@ const char* ExecutablePath() {
         GetModuleFileNameA(nullptr, path, MAX_PATH);
     }
     return path;
+}
+
+const void* ExecutableImageBase() {
+    return GetModuleHandleW(nullptr);
+}
+
+std::string ExecutableImageId() {
+    const uint8* const base           = static_cast<const uint8*>(ExecutableImageBase());
+    const IMAGE_DOS_HEADER* const dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    const IMAGE_NT_HEADERS* const nt  = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    char text[32];
+    snprintf(text, sizeof(text), "%08lx%lx", static_cast<unsigned long>(nt->FileHeader.TimeDateStamp), static_cast<unsigned long>(nt->OptionalHeader.SizeOfImage));
+    return text;
 }
 
 uint32 ProcessId() {

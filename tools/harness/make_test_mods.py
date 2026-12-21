@@ -147,6 +147,10 @@ IN_GAME_EXPECTED = "Mods: из списков *.lst - модулей 1, ресу
 # Кортеж - части одной строки журнала
 PLUGIN_EXPECTED = [
     (("Mods: native-example/example_plugin", "example plugin loaded"), True),
+    (("Mods: native-example/example_plugin", "find GameApp::ProcessFrame: found"), True),
+    (("Mods: native-example/example_plugin", "find_original 0x42EC50: LoadEVehiclesFromScheme"), True),
+    (("Mods: native-example/example_plugin", "find_original 0x696CC0: gTheGame"), True),
+    (("Mods: native-example/example_plugin", "alias 0x6D207C: not found"), True),
     (("Mods: плагин ", "example_plugin", " загружен"), True),
     (("Mods: плагин ", "not-a-library", "не работает: библиотека не загрузилась"), True),
     # Мод из одной папки plugins, без mod.json
