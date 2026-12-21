@@ -18,7 +18,7 @@ public:
 
     struct Mod {
         std::string mId;        // имя папки в mods, кодировка игры
-        std::string mDirectory; // "mods\<id>", кодировка игры
+        std::string mDirectory; // "mods\<id>" или папка предмета подписки Steam, кодировка игры
         // Корень файлов поверх игры: "<mDirectory>\data" или, у предмета Мастерской, сама папка
         std::string mDataRoot;
         std::optional<WorkshopItem> mWorkshop; // папка - предмет Мастерской Steam (mod.cfg)
@@ -65,6 +65,7 @@ private:
     Mod& AddMod(const std::string& id, const std::string& directory);
     void ReadManifest(Mod& mod);
     void ReadWorkshopItem(Mod& mod);
+    void ScanSteamWorkshop();
     // Число модов из файла: они встают первыми в его порядке
     size_t ApplyLoadOrderFile();
     void InsertNewByPriority(size_t listed);

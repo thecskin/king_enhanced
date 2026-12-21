@@ -18,6 +18,12 @@ const char* const kLoadOrderFile = "mods\\loadorder.json";
 const char* const kManifestName  = "mod.json";
 const char* const kDataDirectory = "data";
 
+#ifndef _WIN32
+// Папка предметов подписки Steam (4487840 - игра в Steam) от папки игры: библиотека Steam
+// (игра в steamapps/common/<папка>) или steamcmd с force_install_dir (игра в корне)
+const char* const kSteamWorkshopDirectories[] = {"..\\..\\workshop\\content\\4487840", "steamapps\\workshop\\content\\4487840"};
+#endif
+
 // Глубже - скорее всего ссылка папки на саму себя
 const int32 kMaxTreeDepth = 16;
 
@@ -146,6 +152,34 @@ void ModManager::Scan() {
             ReadManifest(mod);
         }
     }
+    ScanSteamWorkshop();
+}
+
+// Предметы подписки Steam - моды прямо из папки Steam, без копирования. На Windows их до
+// запуска игры раскладывает по папке игры синхронизатор издателя (WorkshopModSync.exe), и
+// второй раз они не берутся. Остальные сборки синхронизатор не запускают
+void ModManager::ScanSteamWorkshop() {
+#ifndef _WIN32
+    for (const char* root : kSteamWorkshopDirectories) {
+        int32 items = 0;
+        for (const FileEntry& entry : FilePath::ListFiles(root, "*")) {
+            const std::string directory = std::string(root) + "\\" + entry.mName;
+            if (!entry.mIsDirectory || entry.mName.empty() || entry.mName[0] == '.' || !IsWorkshopItem(directory)) {
+                continue;
+            }
+            const bool known = std::any_of(mMods.begin(), mMods.end(), [&](const Mod& other) { return FilePath::PathKey(other.mId) == FilePath::PathKey(entry.mName); });
+            if (known) {
+                DebugLog("Mods: предмет Steam %s пропущен - мод с тем же id уже есть", FilePath::GameToUtf8(directory).c_str());
+                continue;
+            }
+            ReadWorkshopItem(AddMod(entry.mName, directory));
+            ++items;
+        }
+        if (items) {
+            DebugLog("Mods: подписка Steam (%s) - предметов %d", FilePath::GameToUtf8(root).c_str(), items);
+        }
+    }
+#endif
 }
 
 void ModManager::ReadManifest(Mod& mod) {

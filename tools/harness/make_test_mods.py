@@ -27,6 +27,8 @@ make кладёт моды в <папка mods>, check проверяет стр
                    (~conflicts), 5 грузится после исключительного 4 (~exclusive), у 7 mod.cfg не
                    читается - все три не включаются
   needs-item     - requires предмета 3: не включается
+и в <папка игры>/steamapps/workshop/content/4487840 - предмет 9000000008 (подписка Steam в раскладке
+steamcmd: игра берёт её сама не на Windows)
 и mods/loadorder.json: original-menu, затем invert-menu (побеждает последний - фон
 инвертирован). Файлы игры не меняются.
 """
@@ -169,7 +171,11 @@ EXPECTED = [
     ("Mods: needs-item не включён: нет включённого мода 9000000003", True),
     ("Mods: 9000000003 не включён: конфликтует с 9000000001 (~conflicts)", True),
     ("Mods: 9000000005 не включён: грузится после 9000000004 с ~exclusive", True),
-] + ([("Mods: 9000000007 не включён: mod.cfg не читается", True)] if sys.platform != "win32" else [])
+] + ([
+    ("Mods: 9000000007 не включён: mod.cfg не читается", True),
+    ("Mods: подписка Steam (steamapps\\workshop\\content\\4487840) - предметов 1", True),
+    ("Mods: 9000000008 1.0 - файлов в data: 1", True),
+] if sys.platform != "win32" else [])
 IN_GAME_EXPECTED = "Mods: из списков *.lst - модулей 1, ресурсов 1, звуков 1"
 
 
@@ -212,6 +218,8 @@ def make(game_dir, mods_dir):
     # Без права на чтение; на Windows chmod чтение не запрещает - там строки проверки нет
     (mods_dir / "9000000007" / "mod.cfg").chmod(0)
     write_mod(mods_dir, "needs-item", "Нужен предмет 3", {}, requires=["9000000003"])
+    # Подписка Steam в раскладке steamcmd: игра берёт её сама не на Windows
+    write_workshop_item(game_dir / "steamapps" / "workshop" / "content" / "4487840", "9000000008", {"WSSTEAM.TXT": b"x"}, 0)
     junk = mods_dir / "__MACOSX"
     junk.mkdir(exist_ok=True)
     (junk / "._x").write_bytes(b"x")
