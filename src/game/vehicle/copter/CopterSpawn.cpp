@@ -19,11 +19,54 @@
 #include "game/vrstate/ModuleRegistry.h"
 #include "game/vrstate/VrStateObj.h"
 #include "game/world/NamedResourceStorage.h"
+#include "io/FilePath.h"
+#include "io/Ini.h"
 #include "math/EngineAxes.h"
 #include "ui/menu/MenuControls.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+
+namespace {
+
+// Файл точек вертолётов мода KoTR_HelicoptersMod (формат того мода): в папке игры или в data/ мода
+constexpr const char* kHelicoptersModFile = "KoTR_HelicoptersMod.ini";
+constexpr const char* kNoValue            = "none";
+// Мод KoTR_HelicoptersMod берёт не больше 129 секций; блок записей вертолётов в реестре - 500
+constexpr int32 kMaxModHelicopters = 129;
+constexpr int32 kCopterIdBase      = 300000;
+
+// Точки вертолётов из файла мода KoTR_HelicoptersMod: секции [COPTER_1], [COPTER_2], ... до первой
+// без module или room. Пустой room - комната берётся из дороги под точкой, как у точек игры
+void AddHelicoptersFromModFile(TheGame* game) {
+    for (int32 index = 0; index < kMaxModHelicopters; ++index) {
+        char section[32];
+        snprintf(section, sizeof(section), "COPTER_%d", index + 1);
+        char module[64];
+        char room[64];
+        IniReadString(section, "module", kNoValue, module, sizeof(module), kHelicoptersModFile);
+        IniReadString(section, "room", kNoValue, room, sizeof(room), kHelicoptersModFile);
+        if (strcmp(module, kNoValue) == 0 || strcmp(room, kNoValue) == 0) {
+            break;
+        }
+        const auto coordinate = [&](const char* key) {
+            char value[32];
+            IniReadString(section, key, "0", value, sizeof(value), kHelicoptersModFile);
+            return static_cast<float>(atof(value));
+        };
+        // Запись с этим номером уже есть (вертолёт уровня): AddHelicopter переписал бы её данные
+        if (game->mModuleRegistry.GetById(kCopterIdBase + index)) {
+            DebugLog("Mods: %s, %s - номер %d занят вертолётом уровня, точка пропущена", kHelicoptersModFile, section, kCopterIdBase + index);
+        } else {
+            AddHelicopter(game, room[0] ? room : gPoolFreeListsText, module, coordinate("posX"), coordinate("posY"), coordinate("posZ"), coordinate("radius"), index, 0, 0);
+        }
+        gHelicopterCount = index + 1;
+    }
+    DebugLog("Mods: точек вертолётов из %s: %d", kHelicoptersModFile, gHelicopterCount);
+}
+
+} // namespace
 
 // 0x5687C0 - завести одну вертолётную запись реестра.
 void AddHelicopter(TheGame* game, const char* roomName, const char* moduleName, float x, float y, float z, float memRadius, int32 index, int32 netFlag, int32 netId) {
@@ -91,20 +134,24 @@ void AddHelicopter(TheGame* game, const char* roomName, const char* moduleName, 
     }
 }
 
-// 0x568AA0 - шесть точек вертолёта и пара звуковых ресурсов.
+// 0x568AA0 - шесть точек вертолёта (или точки файла мода) и пара звуковых ресурсов.
 void InitHelicopters(TheGame* game) {
     gHelicopterCount = 0;
     if (!gUseHelicopters) {
         return;
     }
 
-    gHelicopterCount = 1;
-    AddHelicopter(game, gPoolFreeListsText, "db", 2650.0f, -2400.0f, 550.0f, 600.0f, 0, 0, 0);
-    AddHelicopter(game, "room_al_082", "al", -2205.0f, -1983.0f, 65.0f, 600.0f, gHelicopterCount++, 0, 0);
-    AddHelicopter(game, "room_aq_008", "aq", -3400.0f, -3800.0f, 20.0f, 600.0f, gHelicopterCount++, 0, 0);
-    AddHelicopter(game, "room_at_004", "at", -4107.0f, -393.0f, 40.0f, 600.0f, gHelicopterCount++, 0, 0);
-    AddHelicopter(game, gPoolFreeListsText, "am", -600.0f, -2850.0f, 100.0f, 600.0f, gHelicopterCount++, 0, 0);
-    AddHelicopter(game, gPoolFreeListsText, "bb", -3800.0f, 4000.0f, 20.0f, 600.0f, gHelicopterCount++, 0, 0);
+    if (FilePath::FileExists(kHelicoptersModFile)) {
+        AddHelicoptersFromModFile(game);
+    } else {
+        gHelicopterCount = 1;
+        AddHelicopter(game, gPoolFreeListsText, "db", 2650.0f, -2400.0f, 550.0f, 600.0f, 0, 0, 0);
+        AddHelicopter(game, "room_al_082", "al", -2205.0f, -1983.0f, 65.0f, 600.0f, gHelicopterCount++, 0, 0);
+        AddHelicopter(game, "room_aq_008", "aq", -3400.0f, -3800.0f, 20.0f, 600.0f, gHelicopterCount++, 0, 0);
+        AddHelicopter(game, "room_at_004", "at", -4107.0f, -393.0f, 40.0f, 600.0f, gHelicopterCount++, 0, 0);
+        AddHelicopter(game, gPoolFreeListsText, "am", -600.0f, -2850.0f, 100.0f, 600.0f, gHelicopterCount++, 0, 0);
+        AddHelicopter(game, gPoolFreeListsText, "bb", -3800.0f, 4000.0f, 20.0f, 600.0f, gHelicopterCount++, 0, 0);
+    }
 
     gShootSound     = NamedResourceStorage::GetByName("shootSound");
     gHitGroundSound = NamedResourceStorage::GetByName("hitgrndSound");

@@ -1,7 +1,7 @@
 """Тестовые моды для проверки каталога mods: собираются из файлов игры игрока.
 
-  make_test_mods.py make <папка игры> <папка mods>
-  make_test_mods.py check <папка прогона> [--in-game]
+  make_test_mods.py make <папка игры> <папка mods> [--helicopters]
+  make_test_mods.py check <папка прогона> [--in-game] [--helicopters]
 
 make кладёт моды в <папка mods>, check проверяет строки "Mods:" в king_debug.log прогона
 с этими модами (--in-game - прогон дошёл до игры, списки *.lst загружены).
@@ -21,6 +21,8 @@ make кладёт моды в <папка mods>, check проверяет стр
   bad-name       - data/Café.txt: имени нет в CP1251, файл пропускается
   __MACOSX       - служебная папка архиватора (файл "._x"): не мод
   legacy-list    - ещё broken.lst с записью на несуществующий модуль: запись пропускается
+  old-helicopters - с --helicopters: data/KoTR_HelicoptersMod.ini (формат мода KoTR_HelicoptersMod):
+                   шесть точек игры (у одной room пустой - комната берётся из дороги) и седьмая новая
 и mods/loadorder.json: original-menu, затем invert-menu (побеждает последний - фон
 инвертирован). Файлы игры не меняются.
 """
@@ -138,11 +140,29 @@ EXPECTED = [
     ("__MACOSX", False),
 ]
 IN_GAME_EXPECTED = "Mods: из списков *.lst - модулей 1, ресурсов 1, звуков 1"
+HELICOPTERS_EXPECTED = "Mods: точек вертолётов из KoTR_HelicoptersMod.ini: 7"
+
+# Точки вертолётов игры (InitHelicopters) и одна новая; у db room пустой
+HELICOPTER_SPOTS = [("db", "", 2650.0, -2400.0, 550.0), ("al", "room_al_082", -2205.0, -1983.0, 65.0),
+                    ("aq", "room_aq_008", -3400.0, -3800.0, 20.0), ("at", "room_at_004", -4107.0, -393.0, 40.0),
+                    ("am", "", -600.0, -2850.0, 100.0), ("bb", "", -3800.0, 4000.0, 20.0),
+                    ("al", "room_al_082", -2105.0, -1983.0, 90.0)]
 
 
-def check(run_dir, in_game):
+def helicopters_ini():
+    """Как файл мода: BOM UTF-8, комментарии ";", выравнивание пробелами вокруг "="; секция
+    после последней закомментирована"""
+    lines = [";;;;; POSITIONS ;;;;;"]
+    for index, (module, room, x, y, z) in enumerate(HELICOPTER_SPOTS, 1):
+        lines += [f"[COPTER_{index}]", f"module =  {module}", f"room   =  {room}", f"posX   =  {x}", f"posY   = {y}", f"posZ   =  {z}",
+                  "radius =  600.0", ""]
+    lines += [f";[COPTER_{len(HELICOPTER_SPOTS) + 1}]", ";module =  al", ""]
+    return b"\xef\xbb\xbf" + "\r\n".join(lines).encode("cp1251")
+
+
+def check(run_dir, in_game, helicopters=False):
     log = (run_dir / "king_debug.log").read_text(encoding="utf-8", errors="replace")
-    expected = EXPECTED + ([(IN_GAME_EXPECTED, True)] if in_game else [])
+    expected = EXPECTED + ([(IN_GAME_EXPECTED, True)] if in_game else []) + ([(HELICOPTERS_EXPECTED, True)] if helicopters and in_game else [])
     failed = 0
     for text, present in expected:
         if (text in log) != present:
@@ -183,13 +203,17 @@ def main():
     make_parser = commands.add_parser("make")
     make_parser.add_argument("game_dir", type=pathlib.Path)
     make_parser.add_argument("mods_dir", type=pathlib.Path)
+    make_parser.add_argument("--helicopters", action="store_true")
     check_parser = commands.add_parser("check")
     check_parser.add_argument("run_dir", type=pathlib.Path)
     check_parser.add_argument("--in-game", action="store_true")
+    check_parser.add_argument("--helicopters", action="store_true")
     args = parser.parse_args()
     if args.command == "make":
         make(args.game_dir, args.mods_dir)
-    elif not check(args.run_dir, args.in_game):
+        if args.helicopters:
+            write_mod(args.mods_dir, "old-helicopters", "Точки вертолётов (KoTR_HelicoptersMod)", {"KoTR_HelicoptersMod.ini": helicopters_ini()})
+    elif not check(args.run_dir, args.in_game, args.helicopters):
         raise SystemExit(1)
 
 
