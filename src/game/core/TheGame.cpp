@@ -1171,6 +1171,13 @@ static TaskTrafficLight* SpawnWorldObjectByName(TheGame* game, char* moduleName,
         reg->BindAndSyncObj(nullptr, old, 0);
         reg->RemoveById(vrIndex);
     }
+    // Машина или полуприцеп с узлом, которого нет в таблице техники (у другой стороны или
+    // в записи другой набор машин), не создаётся: ей не из чего построиться. Реплей тогда
+    // идёт без этой машины, в том числе без машины игрока
+    if (VehicleStateRecord::IsRecordOfObject(vrIndex) && FindTechIndexByCarNode(nodeName) >= gTechDataCount) {
+        DebugLog("Vehicle: узел %s не найден в таблице техники, машина не создана", nodeName);
+        return nullptr;
+    }
     reg->CreateById(vrIndex, moduleName);
     VrStateObj* const obj = reg->GetById(vrIndex);
     if (!obj) {
@@ -1204,7 +1211,6 @@ static TaskTrafficLight* SpawnWorldObjectByName(TheGame* game, char* moduleName,
         const int32 techIndex = FindTechIndexByCarNode(nodeName);
         VehicleStateRecord data(techIndex, 0, containerName, &pose, gPlayersPool.end(), nullptr, 0.0f, netId, spawnKind);
         reg->SetObjData(vrIndex, moduleName, sizeof(data), &data);
-        // При ненайденном узле индекс = gTechDataCount: чтение за концом таблицы
         OvlBase* const cluster = gVehicleNodes[techIndex].mCarClassRes[0];
         if (cluster) {
             obj->mMemSize = cluster->GetCpuSize();
