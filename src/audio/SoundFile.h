@@ -36,5 +36,13 @@ public:
     static SoundFile* LoadBin(FILE* f, int fileid, int size, bool noload); // 0x5FD020
 
     // 0x5FCE60 - аллок массива gSoundFiles[count] + таблицы каналов.
+    // В конце массива - слоты, зарезервированные ReserveSlots
     static void InitArray(int count);
+
+    // Слоты под звуки, которых нет в ресурсе common (звуки модов): число задаётся при
+    // старте, до первого InitArray. Таблицу каналов читает поток звука, поэтому она не
+    // растёт после создания, а сразу создаётся с запасом
+    static void ReserveSlots(int count);
+    // Номер первого зарезервированного слота после InitArray
+    static int FirstReservedSlot();
 };

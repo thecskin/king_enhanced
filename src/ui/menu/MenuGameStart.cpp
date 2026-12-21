@@ -39,6 +39,7 @@
 #include "io/ConfigHelpers.h"
 #include "io/FilePath.h"
 #include "io/GameFile.h"
+#include "modding/ModContent.h"
 #include "ui/Font.h"
 #include "ui/hud/HudLayout.h"
 #include "ui/menu/ingame/InGameMenu.h"        // SetMasterVolumeScaled (общий хелпер)
@@ -329,6 +330,7 @@ void InitSomeLoadingAndRecordPlayData() {
         const LoadTimer timer("LoadGameResource trucks");
         LoadGameResource("COMMON\\", "trucks")->mLoadProgressCallback = nullptr;
     }
+    LoadModContent();
     if (const char* err = gNamedResourceStorage.ProcessLink()) {
         LogError(err, nullptr);
     }

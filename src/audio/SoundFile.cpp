@@ -196,11 +196,26 @@ SoundFile* SoundFile::LoadBin(FILE* f, int fileid, int size, bool noload) {
     return sf;
 }
 
+namespace {
+int sReservedSlots     = 0;
+int sFirstReservedSlot = 0;
+} // namespace
+
+void SoundFile::ReserveSlots(int count) {
+    sReservedSlots = count;
+}
+
+int SoundFile::FirstReservedSlot() {
+    return sFirstReservedSlot;
+}
+
 // 0x5FCE60 - аллок массива gSoundFiles[count] + таблицы каналов.
 void SoundFile::InitArray(int count) {
     if (!gAudioInitialized) {
         return;
     }
+    sFirstReservedSlot = count;
+    count += sReservedSlots;
     gSoundFilesCount = count;
     gSoundFiles      = new SoundFile*[count];
     for (int i = 0; i < count; ++i) {

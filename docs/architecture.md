@@ -45,6 +45,7 @@
 | [lifecycle.md](lifecycle.md) | Запуск, кадр приложения, заезд, выход |
 | [platform.md](platform.md) | Окно, ввод, звук, ролики, время, файлы, Steam |
 | [config.md](config.md) | Настройки: файлы и как добавить ключ |
+| [modding.md](modding.md) | Моды: папка mods, порядок, наложение файлов |
 | [graphics.md](graphics.md) | Кадр, RHI и бэкенды, масштаб интерфейса |
 | [deferred.md](deferred.md) | Deferred shading |
 | [shadows.md](shadows.md) | Shadow maps |
