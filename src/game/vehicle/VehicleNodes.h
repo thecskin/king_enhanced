@@ -1,5 +1,6 @@
 #pragma once
 #include "core/common.h"
+#include "game/vehicle/tech/TechData.h"
 #include "math/Matrix.h"
 
 class BlockBase;
@@ -9,7 +10,7 @@ class OvlBase;
 class GameApp;
 class TheGame;
 
-// Пер-tech таблица узлов техники, ёмкость 80 (столько же, сколько gTechData). Наполняет её из
+// Пер-tech таблица узлов техники, ёмкость - как у gTechData. Наполняет её из
 // геометрии .b3d InitVehicleNodes, читают конструкторы Vehicle и Viewer::SetupVehicleCab.
 
 struct VehicleNodes {
@@ -86,7 +87,7 @@ struct VehicleNodes {
     BlockBase* mTextureMirrorKey {};  // 0x5CC - "TextureMirrorKey" внутри mCarNode
 };
 
-static const int kVehicleNodesCapacity = 80;
+static const int kVehicleNodesCapacity = kTechDataCapacity;
 
 inline VehicleNodes gVehicleNodes[kVehicleNodesCapacity] = {}; // 0x6D2110
 

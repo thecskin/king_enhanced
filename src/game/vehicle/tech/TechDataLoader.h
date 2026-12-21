@@ -93,7 +93,7 @@ void TechDataCopySectionNames();
 // результатом ReadTechAddCache, так что итог отражает годность обеих половин.
 inline int gTechCacheValid = 0;
 
-// 0x6CE34C - сколько записей gTechData описано (ёмкость таблицы - 80).
+// 0x6CE34C - сколько записей gTechData описано.
 inline int gTechDataCount = 0;
 
 // 0x6C6B88 - таблица trash-box (ёмкость 35) и 0x6CE36C - число описанных записей.

@@ -169,7 +169,7 @@ void CabChan::RenderCabView() {
 void CabChan::Init(TheGame* game) {
     m_pTheGame = game;
 
-    for (int32 i = 0; i < 80; ++i) {
+    for (int32 i = 0; i < kTechDataCapacity; ++i) {
         mRuleSpaceMatrixValid[i] = 0;
         mRuleSpaceMatrix[i]      = gIdentityMatrix;
     }

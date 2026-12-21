@@ -8,6 +8,12 @@
 class BlockContainer;
 class BlockSpace;
 
+// Ёмкость таблиц по записям техники (gTechData, gVehicleNodes, кэш матриц кабины), номер
+// записи - techId. Меньше 1000: в сохранении машина записана как techId + 1000 * окраска
+// (VehicleStateRecord). Записей из кэша vehicle.tech и .tch не больше 80 - это формат кэша;
+// остальные места - под записи, добавленные после загрузки кэша
+constexpr int32 kTechDataCapacity = 256;
+
 // Значения TechData::mTechClass и Vehicle::mCarClass (секции .tch)
 enum : int32 {
     kTechClassCars         = 0,

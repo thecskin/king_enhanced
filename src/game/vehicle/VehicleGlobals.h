@@ -51,7 +51,7 @@ inline Vehicle* gPlayerVehicle = nullptr;
 inline int32 gSaveStatOpt0 = 0; // 0x6F3330
 inline int32 gSaveStatOpt1 = 0; // 0x6F3334
 
-// 0x697888 - таблица tech-параметров (80 записей)
+// 0x697888 - таблица tech-параметров (ёмкость kTechDataCapacity)
 extern TechData* const gTechData;
 
 // 0x6CE350 - границы классов техники (индекс первой записи класса): [0] CARS,
