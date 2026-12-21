@@ -1,12 +1,15 @@
 #include "io/FilePath.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <filesystem>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <sys/stat.h>
 #include <system_error>
+#include <unordered_map>
+#include <unordered_set>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -516,13 +519,120 @@ bool IsWriteMode(const char* mode) {
     return strchr(mode, 'w') || strchr(mode, 'a') || strchr(mode, '+');
 }
 
+// Наложение модов: ключ - NameKey пути относительно корня игры с '/' между частями
+struct ModOverlay {
+    std::u16string mRootKey;                                // NameKey абсолютного пути корня игры с '/' на конце
+    std::unordered_map<std::u16string, std::string> mFiles; // -> путь файла мода в кодировке ОС
+    // Каталог -> записи наложения прямо в нём (файлы и подкаталоги, которых может не быть в игре)
+    std::unordered_map<std::u16string, std::vector<DirEntry>> mDirectories;
+};
+
+// Живёт до выхода и не освобождается, как кэш каталогов: файлы открывают и во время
+// разрушения статических объектов
+const ModOverlay* sOverlay = nullptr;
+
+std::string JoinWithSlash(const std::vector<std::string>& parts, size_t first) {
+    std::string out;
+    for (size_t i = first; i < parts.size(); ++i) {
+        if (!out.empty()) {
+            out += '/';
+        }
+        out += parts[i];
+    }
+    return out;
+}
+
+// Путь игры -> ключ относительно корня; false - путь вне корня или с ".."
+bool OverlayKey(const ModOverlay& overlay, const char* path, std::u16string& key) {
+    PathParts parts = SplitPath(path);
+    for (std::string& part : parts.mParts) {
+        if (part == "..") {
+            return false;
+        }
+        part = GameToUtf8(part);
+    }
+    if (parts.mRoot.empty()) {
+        key = NameKey(JoinWithSlash(parts.mParts, 0));
+        return true;
+    }
+    std::string absolute = GameToUtf8(parts.mRoot);
+    std::replace(absolute.begin(), absolute.end(), '\\', '/');
+    absolute += JoinWithSlash(parts.mParts, 0);
+    const std::u16string absoluteKey = NameKey(absolute);
+    if (absoluteKey.compare(0, overlay.mRootKey.size(), overlay.mRootKey) != 0) {
+        return false;
+    }
+    key = absoluteKey.substr(overlay.mRootKey.size());
+    return true;
+}
+
+const std::string* FindOverlayFile(const char* path) {
+    if (!sOverlay || !path) {
+        return nullptr;
+    }
+    std::u16string key;
+    if (!OverlayKey(*sOverlay, path, key)) {
+        return nullptr;
+    }
+    const auto it = sOverlay->mFiles.find(key);
+    return it != sOverlay->mFiles.end() ? &it->second : nullptr;
+}
+
 } // namespace
+
+void SetModOverlay(const std::vector<OverlayFile>& files) {
+    auto overlay = std::make_unique<ModOverlay>();
+    std::error_code ec;
+    std::string root = FsNameToUtf8(fs::current_path(ec));
+    std::replace(root.begin(), root.end(), '\\', '/');
+    if (root.empty() || root.back() != '/') {
+        root += '/';
+    }
+    overlay->mRootKey = NameKey(root);
+    // Ключи записей каталога, уже внесённых в mDirectories
+    std::unordered_map<std::u16string, std::unordered_set<std::u16string>> listed;
+    for (const OverlayFile& file : files) {
+        PathParts parts = SplitPath(file.mGamePath.c_str());
+        if (!parts.mRoot.empty() || parts.mParts.empty()) {
+            continue;
+        }
+        for (std::string& part : parts.mParts) {
+            part = GameToUtf8(part);
+        }
+        overlay->mFiles[NameKey(JoinWithSlash(parts.mParts, 0))] = Resolve(file.mSourcePath.c_str()).mPath;
+        // Файл и каждый его каталог видны в листинге каталога выше
+        for (size_t depth = 0; depth < parts.mParts.size(); ++depth) {
+            const std::u16string directoryKey = NameKey(JoinWithSlash({parts.mParts.begin(), parts.mParts.begin() + depth}, 0));
+            std::vector<DirEntry>& entries    = overlay->mDirectories[directoryKey];
+            DirEntry entry;
+            entry.mName        = parts.mParts[depth];
+            entry.mKey         = NameKey(entry.mName);
+            entry.mIsDirectory = depth + 1 < parts.mParts.size();
+            if (listed[directoryKey].insert(entry.mKey).second) {
+                entries.push_back(std::move(entry));
+            }
+        }
+    }
+    delete sOverlay;
+    sOverlay = files.empty() ? nullptr : overlay.release();
+}
+
+std::u16string PathKey(const std::string& gamePath) {
+    PathParts parts = SplitPath(gamePath.c_str());
+    for (std::string& part : parts.mParts) {
+        part = GameToUtf8(part);
+    }
+    return NameKey(JoinWithSlash(parts.mParts, 0));
+}
 
 std::string NormalizePath(const char* path) {
     return JoinPath(SplitPath(path));
 }
 
 std::string ResolvePath(const char* path) {
+    if (const std::string* source = FindOverlayFile(path)) {
+        return *source;
+    }
     return Resolve(path).mPath;
 }
 
@@ -558,12 +668,29 @@ FILE* OpenFile(const char* path, const char* mode) {
         }
     }
 #endif
+    if (const std::string* source = FindOverlayFile(path)) {
+        return fopen(source->c_str(), mode);
+    }
     const Resolved r = Resolve(path);
     FILE* f          = fopen(r.mPath.c_str(), mode);
     if (f && !r.mFound && IsWriteMode(mode)) {
         InvalidateCache();
     }
     return f;
+}
+
+bool ReadAll(const char* path, std::string& text) {
+    FILE* const file = OpenFile(path, "rb");
+    if (!file) {
+        return false;
+    }
+    char buffer[4096];
+    size_t read = 0;
+    while ((read = fread(buffer, 1, sizeof(buffer), file)) > 0) {
+        text.append(buffer, read);
+    }
+    fclose(file);
+    return true;
 }
 
 bool GetFileInfo(const char* path, int64* size, int64* modifyTime) {
@@ -593,6 +720,10 @@ bool FileExists(const char* path) {
 }
 
 bool RemoveFile(const char* path) {
+    // Файл мода игра не удаляет: он часть мода, и без него наложение указывало бы в пустоту
+    if (FindOverlayFile(path)) {
+        return false;
+    }
     const bool ok = remove(ResolvePath(path).c_str()) == 0;
     if (ok) {
         InvalidateCache();
@@ -601,12 +732,21 @@ bool RemoveFile(const char* path) {
 }
 
 bool RenameFile(const char* from, const char* to) {
+    // Файл мода с места не уводится (как и не удаляется); на его место - можно, это запись
+    if (FindOverlayFile(from)) {
+        return false;
+    }
     const std::string source = ResolvePath(from);
     const std::string target = ResolvePath(to);
+    // Цель может лежать в папке мода на другом томе, чем папка игры: там - копия и удаление
 #ifdef _WIN32
-    const bool ok = MoveFileExA(source.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    const bool ok = MoveFileExA(source.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH | MOVEFILE_COPY_ALLOWED) != 0;
 #else
-    const bool ok = rename(source.c_str(), target.c_str()) == 0;
+    bool ok = rename(source.c_str(), target.c_str()) == 0;
+    if (!ok && errno == EXDEV) {
+        std::error_code ec;
+        ok = fs::copy_file(ToFsPath(source), ToFsPath(target), fs::copy_options::overwrite_existing, ec) && remove(source.c_str()) == 0;
+    }
 #endif
     if (ok) {
         InvalidateCache();
@@ -637,7 +777,9 @@ void ClearReadOnly(const char* path) {
 #endif
 }
 
-std::vector<FileEntry> ListFiles(const char* directory, const char* wildcard) {
+namespace {
+
+std::vector<FileEntry> ListDiskFiles(const char* directory, const char* wildcard) {
     std::vector<FileEntry> out;
     if (!CaseMode()) {
 #ifdef _WIN32
@@ -672,6 +814,43 @@ std::vector<FileEntry> ListFiles(const char* directory, const char* wildcard) {
             entry.mIsDirectory = e.mIsDirectory;
             out.push_back(std::move(entry));
         }
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<FileEntry> ListFiles(const char* directory, const char* wildcard) {
+    std::vector<FileEntry> out = ListDiskFiles(directory, wildcard);
+    std::u16string key;
+    if (!sOverlay || !OverlayKey(*sOverlay, directory && *directory ? directory : ".", key)) {
+        return out;
+    }
+    const auto it = sOverlay->mDirectories.find(key);
+    if (it == sOverlay->mDirectories.end()) {
+        return out;
+    }
+    // Маска - как у листинга диска на этой платформе: FindFirstFile отдаёт на "*.*" и
+    // имена без точки
+    std::u16string filter = NameKey(GameToUtf8(wildcard));
+    if (!CaseMode() && filter == u"*.*") {
+        filter = u"*";
+    }
+    std::unordered_set<std::u16string> onDisk;
+    for (const FileEntry& entry : out) {
+        onDisk.insert(NameKey(GameToUtf8(entry.mName)));
+    }
+    const size_t diskCount = out.size();
+    for (const DirEntry& e : it->second) {
+        if (!onDisk.count(e.mKey) && MatchKey(e.mKey, filter)) {
+            FileEntry entry;
+            entry.mName        = Utf8ToGame(e.mName);
+            entry.mIsDirectory = e.mIsDirectory;
+            out.push_back(std::move(entry));
+        }
+    }
+    if (out.size() != diskCount) {
+        std::stable_sort(out.begin(), out.end(), [](const FileEntry& a, const FileEntry& b) { return NameKey(GameToUtf8(a.mName)) < NameKey(GameToUtf8(b.mName)); });
     }
     return out;
 }

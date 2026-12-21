@@ -5,6 +5,9 @@
 
 namespace config {
 
+// Разбор текста JSON с объектом в корне (комментарии разрешены). false - error с причиной
+bool ParseObject(const std::string& text, Value& root, std::string& error);
+
 // Один файл JSON (UTF-8): корень - объект разделов. Запись - через файл .tmp и
 // переименование; ключи, которых игра не знает, переживают перезапись
 class File {
