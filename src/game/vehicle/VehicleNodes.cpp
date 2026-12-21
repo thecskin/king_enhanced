@@ -628,21 +628,9 @@ BlockBase* InitVehicleNodes() {
         }
 
         // --- P11. Ресурсы класса машины + милицейские ключи ---
-        sprintf(msg, "%s_car_cl", td.mResourcePrefix);
-        vn.mCarClassRes[0]  = NamedResourceStorage::GetByName<OvlBase>(msg);
-        vn.mCarClassFlag[0] = 0;
-        if (vn.mCarClassRes[0]) {
-            for (int32 i = 1; i < 6; ++i) {
-                vn.mCarClassRes[i]  = nullptr;
-                vn.mCarClassFlag[i] = 0;
-            }
-        } else {
-            // Единого ресурса нет - берём шесть пронумерованных
-            for (int32 i = 0; i < 6; ++i) {
-                sprintf(msg, "%s%d_car_cl", td.mResourcePrefix, i + 1);
-                vn.mCarClassRes[i]  = NamedResourceStorage::GetByName<OvlBase>(msg);
-                vn.mCarClassFlag[i] = 0;
-            }
+        for (int32 i = 0; i < 6; ++i) {
+            vn.mCarClassRes[i]  = FindCarClassResource(td.mResourcePrefix, i);
+            vn.mCarClassFlag[i] = 0;
         }
 
         vn.mCopSirenKey = BlockContainer::FindBlockByName(vn.mCarNode, "CopSirenKey");
@@ -790,6 +778,17 @@ BlockBase* InitVehicleNodes() {
     BlockBase* result   = BlockContainer::FindBlockByName(nullptr, "BLRKeyR");
     gBlrKeyR            = result;
     return result;
+}
+
+OvlBase* FindCarClassResource(const char* prefix, int32 paint) {
+    char name[64];
+    snprintf(name, sizeof(name), "%s_car_cl", prefix);
+    OvlBase* const single = NamedResourceStorage::GetByName<OvlBase>(name);
+    if (single) {
+        return paint == 0 ? single : nullptr;
+    }
+    snprintf(name, sizeof(name), "%s%d_car_cl", prefix, paint + 1);
+    return NamedResourceStorage::GetByName<OvlBase>(name);
 }
 
 // 0x53FCA0 - вход игровой сессии

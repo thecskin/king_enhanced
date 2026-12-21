@@ -16,12 +16,14 @@
 #include "graphics/Mask.h"
 #include "graphics/SurfaceStore.h"
 #include "graphics/Texture.h"
+#include "io/FilePath.h"
 #include "io/Joystick.h"
 #include "platform/Events.h"
 #include "ui/ControllerData.h"
 #include "ui/Font.h"
 #include "ui/Locale.h"
 #include "ui/hud/HudLayout.h"
+#include "ui/menu/VehicleChoices.h"
 #include "ui/menu/ingame/InGameMenu.h"
 #include "ui/menu/ingame/MenuInGameMy.h" // gMenuInGameMy - фото/бейджи
 #include "ui/sprite/Sprite.h"
@@ -30,34 +32,13 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <string>
 #include <vector>
-
-// Имена грузовиков для масок выбора (m1x\<name><1..4>.msk); читаются только в mode 1/3.
-static const char* const kTruckNames[27]       = {"Daf", "Freightliner", "International", "Kamaz", "Kenworth", "Mack", "Mercedes", "Peterbilt", "Renault", "Scania", "Storm", "Volvo", "Zil", "DafR", "Sobol", "KamazR", "MercedesR", "RenaultR", "ScaniaR", "StormR", "VolvoR", "ZilR", "BmwM5", "Patrol", "Gazelle", "Toyota", "Cayman"}; // 0x675B38
-static const char* const* const kTruckNamesEnd = kTruckNames + 27;
 
 // Код действия по кнопке-вопросу (индекс id-190): битовая маска для
 // queryBribeSum/offerBribe. -1 = "вопрос без действия" (сразу выход в игру).
 // 1/2/4 полиция, 8/4/4 мафия, 0x20/0x10 оппонент, 0x40 сосед (платная техпомощь).
 static const int kRadioActionCodes[16] = {1, 2, 4, -1, 8, 4, 4, -1, 32, 16, -1, -1, 64, 64, -1, -1}; // 0x675C50
-
-// Имена моделей (не масок) для запроса дилеру: 27 базовых имён, из которых
-// MakeTruckModelName использует 0..22 и дописывает номер расцветки 1..4, и
-// плоская таблица 4x4 готовых имён для машин 23..26.
-static const char* const kTruckModelNames[27]        = {"DAF_TRACTOR", "FREIGHTLINER_TRACTOR", "INTERNATIONAL_TRACTOR", "KAMAZ_TRACTOR", "KENWORTH_TRACTOR", "MACK_TRACTOR", "MERCEDES_TRACTOR", "PETERBILT_TRACTOR", "RENAULT_TRACTOR", "SCANIA_TRACTOR", "URAGAN_TRACTOR", "VOLVO_TRACTOR", "ZIL_TRACTOR", "DAF_LORRY", "GAZEL_LORRY", "KAMAZ_LORRY", "MERCEDES_LORRY", "RENAULT_LORRY", "SCANIA_LORRY", "STORM_LORRY", "VOLVO_LORRY", "ZIL_LORRY", "BMW_M5_", "BMW_M5_", "BMW_M5_", "BMW_M5_", "BMW_M5_"}; // 0x675BA4
-static const char* const kTruckModelNamesByColor[16] = {"JEEP_NISSAN_GREEN", "JEEP_NISSAN_BLACK", "JEEP_NISSAN_WHITE", "JEEP_NISSAN_VIOLET", "GAZEL_BLUE_VAN", "GAZEL_GREEN_VAN", "GAZEL_GRAY_VAN", "GAZEL_RED_VAN", "JEEP_TOYOTA_GREEN", "JEEP_TOYOTA_BLACK", "JEEP_TOYOTA_PINK", "JEEP_TOYOTA_BROWN", "CAYMAN1", "CAYMAN2", "CAYMAN3", "CAYMAN4"};                                                                                                                                                          // 0x675C10
-// 0x6CE8D4 - общий буфер имени модели
-static char kTruckModelNameBuf[132] = {};
-
-// 0x5231A0 - собрать имя модели по индексам грузовика и расцветки. Возврат - общий буфер.
-static char* MakeTruckModelName(int truckIndex, int colorIndex) {
-    if (truckIndex >= 23) {
-        sprintf(kTruckModelNameBuf, "%s", kTruckModelNamesByColor[4 * truckIndex + colorIndex - 92]);
-    } else {
-        sprintf(kTruckModelNameBuf, "%s%d", kTruckModelNames[truckIndex], colorIndex + 1);
-    }
-    return kTruckModelNameBuf;
-}
 
 // Хендл игрока копируется плоско, без refcount.
 // Каталог ресурсов внутриигрового меню (m_15/m_16 по глубине) - с подчёркиванием.
@@ -201,12 +182,17 @@ MenuInGameRadio::MenuInGameRadio(ScreenElement* screen, int mode)
 
     // Таблица масок грузовиков 27x4 (только мафия/сосед): m1x\<name><1..4>.msk
     if (mMode == kModeMafia || mMode == kModeNeighbour) {
-        Mask** dst = mTruckMasks;
-        char name[64];
-        for (const char* const* names = kTruckNames; names < kTruckNamesEnd; ++names) {
-            for (int color = 1; color <= 4; ++color) {
-                sprintf(name, "%s\\%s%d.msk", GetDepthModeForRes() == kResDepth15 ? "m15" : "m16", *names, color);
-                *dst++ = NamedResourceStorage::GetByName<Mask>(name);
+        // Машины игры - все, машины модов - только те, чьи окраски есть в реестре
+        const char* const depthDir = GetDepthModeForRes() == kResDepth15 ? "m15" : "m16";
+        for (const VehicleChoice& choice : RadioVehicleChoices()) {
+            if (choice.mFromMod && !IsModChoiceUsable(choice)) {
+                DebugLog("Mods: машины %s нет в списке дилера - не у всех её окрасок есть запись реестра этой машины и кластер", FilePath::GameToUtf8(choice.mTechPrefix).c_str());
+                continue;
+            }
+            mTruckChoices.push_back(&choice);
+            for (int color = 1; color <= VehicleChoice::kPaints; ++color) {
+                const std::string name = std::string(depthDir) + "\\" + choice.mImage + std::to_string(color) + ".msk";
+                mTruckMasks.push_back(choice.mImage.empty() ? nullptr : NamedResourceStorage::GetByName<Mask>(name.c_str()));
             }
         }
     }
@@ -306,7 +292,7 @@ int MenuInGameRadio::RenderMenu(GfxSurface* data) {
             // Крутим модели, пока дилер не предложит очередную (1 = "такой у него
             // нет"); направление - последняя нажатая стрелка.
             for (;;) {
-                const char* model = MakeTruckModelName(mTruckIndex, mColorIndex);
+                const char* model = mTruckChoices[mTruckIndex]->mModels[mColorIndex].c_str();
                 if (queryVehicleOffer(gViewerInstance->mAttachedVehicle->mPlayerId,
                         mPartner,
                         model,
@@ -314,13 +300,13 @@ int MenuInGameRadio::RenderMenu(GfxSurface* data) {
                     break;
                 }
                 if (mTruckScrollDir) {
-                    mTruckIndex = (mTruckIndex + 1) % 27;
+                    mTruckIndex = (mTruckIndex + 1) % TruckCount();
                 } else if (--mTruckIndex < 0) {
-                    mTruckIndex += 27;
+                    mTruckIndex += TruckCount();
                 }
             }
 
-            DrawMask2(pGraphicsData, baseX + 60, baseY + 18, mTruckMasks[4 * mTruckIndex + mColorIndex], -1);
+            DrawMask2(pGraphicsData, baseX + 60, baseY + 18, mTruckMasks[VehicleChoice::kPaints * mTruckIndex + mColorIndex], -1);
 
             snprintf(text, sizeof(text), "%s", info.mDisplayName);
             DrawMenuText(pGraphicsData, baseX + 103, baseY + 235, gMatrix1Font, text, 4, 0);
@@ -488,18 +474,18 @@ void MenuInGameRadio::SpriteClicked(int spriteId) {
     switch (spriteId) {
         case kBtnTruckNext: // следующий грузовик
             mTruckScrollDir = 1;
-            mTruckIndex     = (mTruckIndex + 1) % 27;
+            mTruckIndex     = (mTruckIndex + 1) % TruckCount();
             break;
 
         case kBtnTruckPrev: // предыдущий грузовик
             mTruckScrollDir = 0;
             if (--mTruckIndex < 0) {
-                mTruckIndex += 27;
+                mTruckIndex += TruckCount();
             }
             break;
 
         case kBtnTruckColor: // следующая расцветка
-            mColorIndex = (mColorIndex + 1) % 4;
+            mColorIndex = (mColorIndex + 1) % VehicleChoice::kPaints;
             break;
 
         case kBtnDealOk:
@@ -511,7 +497,7 @@ void MenuInGameRadio::SpriteClicked(int spriteId) {
             }
             if (mTruckContainer && mTruckContainer->mIsDisabled != 1) {
                 // Открыт экран выбора грузовика - заказываем выбранную модель
-                const char* model = MakeTruckModelName(mTruckIndex, mColorIndex);
+                const char* model = mTruckChoices[mTruckIndex]->mModels[mColorIndex].c_str();
                 orderVehicle(gViewerInstance->mAttachedVehicle->mPlayerId, mPartner, model);
             } else if (mActionCode == static_cast<int>(kBribePaidAssistance)) {
                 // Платная техпомощь (сосед): счёт посчитан в mState 1

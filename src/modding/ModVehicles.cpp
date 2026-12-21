@@ -6,6 +6,7 @@
 #include "io/FilePath.h"
 #include "io/Ini.h"
 #include "modding/ModManager.h"
+#include "ui/menu/VehicleChoices.h"
 
 #include <cstring>
 #include <string>
@@ -75,6 +76,14 @@ std::string AppendRecord(const std::string& path) {
     strcpy(record.mSectionTech, section.c_str());
     record.mTechFile[0] = '\0';
     DebugLog("Mods: машина %s (основа %s) - запись техники %d", FilePath::GameToUtf8(prefix).c_str(), FilePath::GameToUtf8(base).c_str(), gTechDataCount);
+    // В списках меню - если задана основа scheme-имён окрасок
+    const std::string models = ReadKey(section, "models", "", path);
+    const bool multiplayer   = IniReadInt(section.c_str(), "multiplayer", 0, path.c_str()) != 0;
+    if (!models.empty()) {
+        AddModVehicleChoice({prefix, base, models, ReadKey(section, "radioImage", "", path), ReadKey(section, "multiplayerImage", "", path), multiplayer});
+    } else if (multiplayer) {
+        DebugLog("Mods: машина %s - multiplayer без models, в списках меню её нет", FilePath::GameToUtf8(prefix).c_str());
+    }
     ++gTechDataCount;
     return {};
 }

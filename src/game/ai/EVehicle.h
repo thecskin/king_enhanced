@@ -77,6 +77,10 @@ void LoadEVehiclesFromScheme();
 // Вызывается после разбора всех конфигов уровня.
 void EVehicle_ResolveTrailerIds();
 
+// Номер записи техники у записи реестра с таким scheme-именем; -1 - такой записи нет.
+// Без сообщения об ошибке
+int32 EVehicle_TechOfRecord(const char* schemeName);
+
 // 0x4306E0 - посчитать gAverageLoadPerVolume.
 void EVehicle_ComputeAverageLoadPerVolume();
 

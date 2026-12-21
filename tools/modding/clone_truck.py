@@ -458,12 +458,24 @@ def clone_scheme(game_dir, prefix, new_prefix, display_name):
         raise ValueError(f"в evehicles.sch нет записей машины {prefix}")
     out_records = []
     names = []
+    new_names = []
     for record, name in records:
         new_name = new_scheme_name(name, prefix, new_prefix)
         renamed = record.replace(name, new_name, 1).replace(f'"{prefix}"', f'"{new_prefix}"', 1)
         out_records.append("  " + " ".join(renamed.split()))
         names.append(f'  ( {new_name} . "{display_name}" )')
-    return "(\n" + "\n".join(out_records) + "\n)\n", "(\n" + "\n".join(names) + "\n)\n"
+        new_names.append(new_name)
+    # Меню (дилер, сетевая игра) берут окраски по именам <основа>1..4
+    menu = {}
+    base = new_names[0][:-1]
+    # Полуприцепы у дилера не продаются, в сетевой игре выбирают только тягачи
+    kind = re.match(r'\(\s*vehicle\s+\S+\s+"[^"]*"\s+\S+\s+(\S+)', records[0][0])
+    kind = kind.group(1) if kind else ""
+    if sorted(new_names)[:4] == [f"{base}{paint}" for paint in range(1, 5)] and kind != "semitrailer":
+        menu["models"] = base
+        if kind == "tractor":
+            menu["multiplayer"] = "1"
+    return "(\n" + "\n".join(out_records) + "\n)\n", "(\n" + "\n".join(names) + "\n)\n", menu
 
 
 PREFIX_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9]{1,14}")
@@ -536,9 +548,9 @@ def main():
         modules.append(name + suffix)
         report.append(f"{source}: блоков {len(ranges)}, переименовано полей {renamed}, кластеров {sum(1 for l in ovl if l.startswith('CLUSTER'))}")
     files["list.lst"] = "".join(f"[MODULE_{i}]\r\npath = res\\\\\r\nname = {m}\r\n\r\n" for i, m in enumerate(modules, 1)).encode("cp1251")
-    files[f"vehicles/{args.new_prefix}.tch"] = (f"[{args.new_prefix}]\r\nbase = {args.prefix}\r\nprefix = {args.new_prefix}\r\n"
-                                                f"prefixCab = {args.new_prefix if has_cab else cab_prefix.decode('cp1251')}\r\n").encode("cp1251")
-    evehicles, names = clone_scheme(args.game_dir, args.prefix, args.new_prefix, args.name or args.new_prefix)
+    evehicles, names, menu = clone_scheme(args.game_dir, args.prefix, args.new_prefix, args.name or args.new_prefix)
+    tch = {"base": args.prefix, "prefix": args.new_prefix, "prefixCab": args.new_prefix if has_cab else cab_prefix.decode("cp1251"), **menu}
+    files[f"vehicles/{args.new_prefix}.tch"] = (f"[{args.new_prefix}]\r\n" + "".join(f"{key} = {value}\r\n" for key, value in tch.items())).encode("cp1251")
     files["vehicles/evehicles.sch"] = evehicles.replace("\n", "\r\n").encode("cp1251")
     files["vehicles/vd.sch"] = names.replace("\n", "\r\n").encode("cp1251")
 

@@ -24,7 +24,10 @@ make кладёт моды в <папка mods>, check проверяет стр
 С --vehicle ещё (сценарий tour_truck.txt - тур в режиме грузовика):
   westrunner     - копия Kenworth под префиксом Westrunner (tools/modding/clone_truck.py)
   westrunner-start - data/ENV/GAME.CNF: игра начинается на Westrunner
-  bad-vehicles   - машина без модели (Ghostmod) и записи реестра с неизвестным родом,
+  bad-vehicles   - машина без модели (Ghostmod, в списке дилера без окрасок в реестре),
+                   Copycat (окраски models - записи Kenworth), Lonely (multiplayer без
+                   models) и
+                   записи реестра с неизвестным родом,
                    ролью, полуприцепом и с хвостом не списком: всё пропускается с
                    причиной, игра идёт
 и mods/loadorder.json: original-menu, затем invert-menu (побеждает последний - фон
@@ -149,11 +152,14 @@ EXPECTED = [
 VEHICLE_EXPECTED = [
     ("Mods: машина Westrunner (основа Kenworth) - запись техники", True),
     ("Mods: машина Ghostmod (основа Kenworth) - запись техники", True),
+    ("Mods: машина Lonely - multiplayer без models, в списках меню её нет", True),
 ]
 VEHICLE_IN_GAME_EXPECTED = [
-    ("Mods: нет модели машины Ghostmod - запись техники 44 не строится", True),
+    ("Mods: нет модели машины Ghostmod - запись техники", True),
     ("запись пропущена: нет машины с таким узлом в таблице техники или её модели", True),
     ("запись пропущена: запись не в формате evehicles.sch", True),
+    ("Mods: машины Ghostmod нет в списке дилера", True),
+    ("Mods: машины Copycat нет в списке дилера", True),
     ("запись пропущена: неизвестный род техники", True),
     ("запись пропущена: неизвестная роль", True),
     ("запись пропущена: неизвестный полуприцеп", True),
@@ -200,7 +206,10 @@ def make_vehicle(game_dir, mods_dir):
     write_mod(mods_dir, "bad-vehicles", "Негодные машины", {})
     vehicles = bad / "vehicles"
     vehicles.mkdir()
-    (vehicles / "Ghostmod.tch").write_bytes(b"[Ghostmod]\r\nbase = Kenworth\r\n")
+    (vehicles / "Ghostmod.tch").write_bytes(b"[Ghostmod]\r\nbase = Kenworth\r\nmodels = GHOSTMOD_TRACTOR\r\n")
+    # В списках меню: окраски - записи машины игры, а не своей; multiplayer без models
+    (vehicles / "Copycat.tch").write_bytes(b"[Copycat]\r\nbase = Kenworth\r\nmodels = KENWORTH_TRACTOR\r\nmultiplayer = 1\r\n")
+    (vehicles / "Lonely.tch").write_bytes(b"[Lonely]\r\nbase = Kenworth\r\nmultiplayer = 1\r\n")
     (vehicles / "evehicles.sch").write_bytes(
         b"(\r\n"
         b'  ( vehicle GHOSTMOD_TRACTOR1 "Ghostmod" 0 tractor trucker 1000 400 ( SEMITRAILER1 ))\r\n'

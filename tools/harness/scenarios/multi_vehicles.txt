@@ -1,0 +1,22 @@
+# Экран сетевой игры: выбор машины по кругу назад - после первой машины списка идёт
+# последняя (машина мода, если она есть в списке)
+20 key Escape
+40 key Escape
+60 key Escape
+80 key Escape
+100 key Escape
+120 key Escape
+140 key Escape
+160 key Escape
+190 click 698 252
+230 shot v00_multi
+240 click 337 213
+270 shot v01_prev
+280 click 337 213
+310 shot v02_prev2
+320 click 541 213
+330 click 541 213
+360 shot v03_back
+370 click 393 500
+400 quit
+20000 quit

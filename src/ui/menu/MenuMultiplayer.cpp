@@ -14,8 +14,10 @@
 #include "game/world/NamedResourceStorage.h"
 #include "graphics/Mask.h"
 #include "graphics/Texture.h"
+#include "io/FilePath.h"
 #include "net/NetSession.h"
 #include "ui/Font.h"
+#include "ui/menu/VehicleChoices.h"
 #include "ui/sprite/Sprite.h"
 #include "ui/sprite/SpriteContainer.h"
 #include "ui/sprite/SpriteList.h"
@@ -24,36 +26,43 @@
 #include <cstdio>
 #include <cstring>
 
-static const char* gVehicleImageNames[11] = {"Peter", "Mers", "Frei", "Volvo", "Scania", "Zil", "Daf", "Kamaz", "Reno", "Kenw", "Mack"}; // 0x675AB4
-
-// Префиксы ресурсов тех же 11 машин ("PETERBILT_TRACTOR", ...), индекс - mSelectedVehicle.
-// Читает только BuildMpCarResourceName.
-static const char* gCarPrefixes[11] = {"PETERBILT_TRACTOR", "MERCEDES_TRACTOR", "FREIGHTLINER_TRACTOR", "VOLVO_TRACTOR", "SCANIA_TRACTOR", "ZIL_TRACTOR", "DAF_TRACTOR", "KAMAZ_TRACTOR", "RENAULT_TRACTOR", "KENWORTH_TRACTOR", "MACK_TRACTOR"}; // 0x675AE0
-
-// Префиксы техданных тех же 11 машин - именно они лежат в TechData::mResourcePrefix
-// (ключ .tch "prefix"/"car_node"). Имена "<...>_TRACTOR" в техданных не встречаются,
-// поиск по ним не сходится.
-static const char* gTechPrefixes[11] = {"Peterbilt", "Mercedes", "Freightliner", "Volvo", "Scania", "Zil", "Daf", "Kamaz", "Renault", "Kenworth", "Mack"}; // 0x675B0C
-
 // Общий статический буфер имени ресурса машины игрока: вызыватель кладёт указатель
 // в AiWorldStartInfo::mLiveVehicleName, копии не делает.
 static char gMpCarResourceName[68] = {}; // 0x6CE9CC
 
-// 0x51A370. Цвет инкрементируется до вызова sprintf.
+// Выбранная машина. Машина мода, чьих окрасок нет в реестре (запись пропущена при загрузке),
+// заменяется машиной своей основы: поиск записи по имени остановил бы игру
+static const VehicleChoice& SelectedChoice() {
+    const VehicleChoice& choice = MultiplayerVehicleChoices()[gMenuMultiplayer->GetSelectedVehicle()];
+    if (!choice.mFromMod || IsModChoiceUsable(choice)) {
+        return choice;
+    }
+    // Без своей основы в списке (основа - не тягач списка) - первая машина списка
+    const VehicleChoice* replacement = &MultiplayerVehicleChoices().front();
+    for (const VehicleChoice& base : MultiplayerVehicleChoices()) {
+        if (!base.mFromMod && base.mTechPrefix == choice.mBasePrefix) {
+            replacement = &base;
+        }
+    }
+    DebugLog("Mods: окраски машины %s неполны (записи реестра, кластеры) - в сетевой игре вместо неё %s", FilePath::GameToUtf8(choice.mTechPrefix).c_str(), replacement->mTechPrefix.c_str());
+    return *replacement;
+}
+
+// 0x51A370
 char* BuildMpCarResourceName() {
-    sprintf(gMpCarResourceName, "%s%d", gCarPrefixes[gMenuMultiplayer->GetSelectedVehicle()], gMenuMultiplayer->GetSelectedColor() + 1);
+    snprintf(gMpCarResourceName, sizeof(gMpCarResourceName), "%s", SelectedChoice().mModels[gMenuMultiplayer->GetSelectedColor()].c_str());
     return gMpCarResourceName;
 }
 
 // 0x51A3B0. При нулевом gTechDataCount сразу уходит в ветку ошибки.
 int32 FindTechIndexByMpCarPrefix() {
-    const char* const prefix = gTechPrefixes[gMenuMultiplayer->GetSelectedVehicle()];
+    const char* const prefix = SelectedChoice().mTechPrefix.c_str();
     for (int32 i = 0; i < gTechDataCount; ++i) {
         if (strcmp(prefix, gTechData[i].mResourcePrefix) == 0) {
             return i;
         }
     }
-    LogError("Incorrect prefix", gTechPrefixes[gMenuMultiplayer->GetSelectedVehicle()]);
+    LogError("Incorrect prefix", prefix);
     return 0;
 }
 
@@ -119,21 +128,21 @@ MenuMultiplayer::MenuMultiplayer(ScreenElement* a2)
     multiplayerBlock->RecalcBoundsFromContent();
     mParent->AddChild(multiplayerBlock);
 
-    for (int colorId = 0; colorId < 4; ++colorId) {
-        for (int v = 0; v < 11; ++v) {
-            char buf[24];
-            sprintf(buf, "n\\%s%d.msk", gVehicleImageNames[v], colorId);
-            m_pVehicleMasks[v][colorId] = NamedResourceStorage::GetByName<Mask>(buf);
+    for (const VehicleChoice& choice : MultiplayerVehicleChoices()) {
+        std::array<Mask*, VehicleChoice::kPaints>& masks = mVehicleMasks.emplace_back();
+        for (int colorId = 0; colorId < VehicleChoice::kPaints; ++colorId) {
+            const std::string name = "n\\" + choice.mImage + std::to_string(colorId) + ".msk";
+            masks[colorId]         = choice.mImage.empty() ? nullptr : NamedResourceStorage::GetByName<Mask>(name.c_str());
         }
     }
 }
 
 // 0x51AA20. Контейнер меню плюс маска выбранной машины поверх него: плоский индекс
-// mSelectedColor + mSelectedVehicle*4 по m_pVehicleMasks[11][4], рисуется в
+// mSelectedColor + mSelectedVehicle*4 по mVehicleMasks, рисуется в
 // собственную поверхность экрана (pGraphicsData), а не в data.
 int MenuMultiplayer::RenderMenu(GfxSurface* data) {
     DrawContainer(data);
-    DrawMask2(pGraphicsData, 0x168, 0x86, m_pVehicleMasks[mSelectedVehicle][mSelectedColor], -1);
+    DrawMask2(pGraphicsData, 0x168, 0x86, mVehicleMasks[mSelectedVehicle][mSelectedColor], -1);
     return 0;
 }
 
@@ -166,15 +175,15 @@ void MenuMultiplayer::SpriteClicked(int spriteId) {
             gNetSession.mConnectionIndex = m_pConnectionsSpriteList->GetActiveRowIndex();
             break;
         case kBtnNextVehicle: // следующая машина
-            mSelectedVehicle = (mSelectedVehicle + 1) % 11;
+            mSelectedVehicle = (mSelectedVehicle + 1) % VehicleCount();
             break;
         case kBtnPrevVehicle: // предыдущая машина
             if (--mSelectedVehicle < 0) {
-                mSelectedVehicle += 11;
+                mSelectedVehicle += VehicleCount();
             }
             break;
         case kBtnNextColor: // следующая раскраска
-            mSelectedColor = (mSelectedColor + 1) % 4;
+            mSelectedColor = (mSelectedColor + 1) % VehicleChoice::kPaints;
             break;
         default:
             break;

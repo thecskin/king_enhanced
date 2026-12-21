@@ -268,6 +268,15 @@ static int32 FindEVehicleIndexBySchemeName(SchemeValue name) {
     return static_cast<int32>(index);
 }
 
+int32 EVehicle_TechOfRecord(const char* schemeName) {
+    for (EVehicle* vehicle : gEVehicles) {
+        if (SchemeSymbol_NameEquals(&vehicle->mSchemeName, schemeName)) {
+            return vehicle->mTechIndex;
+        }
+    }
+    return -1;
+}
+
 // 0x430490. mTrailerIds не очищается: записи создаются заново на каждой
 // загрузке уровня, вектор всегда пуст.
 void EVehicle_ResolveTrailerIds() {

@@ -115,6 +115,10 @@ void BlockSpaceGetTheMatrix(BlockSpace* space, Matrix* out);
 // найденный блок ("BLRKeyR").
 BlockBase* InitVehicleNodes();
 
+// Ресурс класса машины (кластер) для окраски paint (0..5): единый "<prefix>_car_cl" есть только
+// у окраски 0, иначе - "<prefix><paint+1>_car_cl"; nullptr - нет ресурса
+OvlBase* FindCarClassResource(const char* prefix, int32 paint);
+
 // 0x53FCA0 - вход сессии: сетевые id, sin-таблица, CabChan и узлы машин. Единственный
 // вызыватель - TheGame::OnSessionStart.
 void InitGameSessionVehicles(TheGame* game, int32 netIdBase);

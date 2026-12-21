@@ -1,5 +1,10 @@
 #pragma once
+
 #include "MainMenuElement.h"
+#include "ui/menu/VehicleChoices.h"
+
+#include <array>
+#include <vector>
 
 class Mask;
 class SpriteList;
@@ -17,16 +22,18 @@ public:
     };
 
 protected:
-    Mask* m_pVehicleMasks[11][4] {};
+    std::vector<std::array<Mask*, VehicleChoice::kPaints>> mVehicleMasks; // по машине списка
     SpriteList* m_pConnectionsSpriteList;
-    // Выбор машины игрока на экране мультиплеера: индекс модели (0..10) и
-    // раскраски (0..3) - вместе адресуют m_pVehicleMasks[модель][цвет],
-    // который рисует RenderMenu.
+    // Выбор машины игрока на экране мультиплеера: индекс машины в
+    // MultiplayerVehicleChoices и раскраски (0..3) - вместе адресуют
+    // mVehicleMasks[машина][цвет], который рисует RenderMenu.
     int mSelectedVehicle {};
     int mSelectedColor {};
 
 public:
     MenuMultiplayer(ScreenElement* a2);
+
+    int VehicleCount() const { return static_cast<int>(mVehicleMasks.size()); }
 
     // Индекс модели и раскраски машины игрока в сетевой игре: их читают
     // BuildMpCarResourceName / FindTechIndexByMpCarPrefix и загрузчик уровня
@@ -43,12 +50,12 @@ public:
 // TheGame::PreLoadGame.
 
 // 0x51A370 - имя ресурса машины игрока в сетевой игре:
-// sprintf("%s%d", gCarPrefixes[выбранная модель], выбранный цвет + 1) в общий
-// статический буфер; возврат - он же.
+// scheme-имя выбранной окраски выбранной машины в общий статический буфер;
+// возврат - он же.
 char* BuildMpCarResourceName();
 
 // 0x51A3B0 - индекс записи gTechData, чей mResourcePrefix совпал с
-// gTechPrefixes[выбранная модель] ("Mercedes", не "MERCEDES_TRACTOR"); при неудаче
+// префиксом выбранной машины ("Mercedes", не "MERCEDES_TRACTOR"); при неудаче
 // LogError("Incorrect prefix", префикс), фатальная.
 int32 FindTechIndexByMpCarPrefix();
 
